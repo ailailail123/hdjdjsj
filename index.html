@@ -2,8 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>مختبر الشطرنج الذكي | Stockfish + Gemini</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>مختبر الشطرنج الذكي | Stockfish GM + Gemini</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -24,7 +24,7 @@
       --sq-last-light: #f5f682;
       --sq-last-dark: #b9ca43;
       --sq-select: rgba(255, 255, 51, 0.52);
-      --sq-premove: rgba(244, 67, 54, 0.48);
+      --sq-premove: rgba(244, 67, 54, 0.5);
     }
 
     * {
@@ -35,19 +35,27 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    body {
+    html, body {
       background-color: var(--bg-main);
       color: var(--text-main);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
+      width: 100%;
+      max-width: 100%;
+      min-height: 100dvh;
       overflow-x: hidden;
+      touch-action: pan-y;
+      -webkit-text-size-adjust: 100%;
     }
 
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
     header {
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
-      padding: 9px 14px;
+      padding: 8px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -60,7 +68,7 @@
       align-items: center;
       gap: 8px;
       font-weight: 800;
-      font-size: 1.02rem;
+      font-size: 1rem;
     }
 
     .brand span.logo {
@@ -76,7 +84,7 @@
     }
 
     .engine-pill {
-      font-size: 0.74rem;
+      font-size: 0.73rem;
       background: var(--bg-card);
       border: 1px solid var(--border);
       padding: 3px 9px;
@@ -113,7 +121,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 6px 10px;
-      font-size: 0.81rem;
+      font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.12s ease, transform 0.08s ease;
@@ -154,6 +162,7 @@
       border-color: #e58f2a;
     }
 
+    /* Main Layout */
     .app-container {
       display: grid;
       grid-template-columns: 1fr 400px;
@@ -173,11 +182,88 @@
       }
     }
 
+    /* Board Section */
     .board-section {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 7px;
+      width: 100%;
+    }
+
+    /* Fullscreen Theatre Mode for Board + Navigation */
+    body.board-fullscreen {
+      overflow: hidden;
+      height: 100dvh;
+    }
+
+    body.board-fullscreen header,
+    body.board-fullscreen .side-panel,
+    body.board-fullscreen .gesture-hint {
+      display: none !important;
+    }
+
+    body.board-fullscreen .app-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 8px;
+      height: 100dvh;
+      max-width: 100%;
+    }
+
+    body.board-fullscreen .board-section {
+      height: 100%;
+      justify-content: space-between;
+      max-width: min(96vw, calc(100dvh - 125px));
+    }
+
+    body.board-fullscreen .player-bar,
+    body.board-fullscreen .board-stage,
+    body.board-fullscreen .board-controls {
+      max-width: 100%;
+    }
+
+    body.board-fullscreen .board-stage {
+      flex: 1;
+      min-height: 0;
+      align-items: center;
+    }
+
+    body.board-fullscreen .board-wrapper {
+      width: auto;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 1 / 1;
+    }
+
+    body.board-fullscreen .eval-bar-wrap {
+      height: 100%;
+    }
+
+    body.board-fullscreen .nav-group button {
+      padding: 9px 14px;
+      font-size: 0.95rem;
+    }
+
+    .fs-verdict-strip {
+      display: none;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-main);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+      direction: ltr;
+    }
+
+    body.board-fullscreen .fs-verdict-strip.has-data {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
 
     .player-bar {
@@ -191,6 +277,7 @@
       align-items: center;
       justify-content: space-between;
       font-size: 0.84rem;
+      flex-shrink: 0;
     }
 
     .player-info {
@@ -221,6 +308,7 @@
       border-radius: 6px;
       font-size: 0.77rem;
       color: #96bc4b;
+      direction: ltr;
     }
 
     .board-stage {
@@ -426,7 +514,6 @@
       100% { transform: scale(1); opacity: 1; }
     }
 
-    /* SVG Arrow & Square Highlight Overlay */
     .arrow-layer {
       position: absolute;
       inset: 0;
@@ -444,6 +531,7 @@
       justify-content: space-between;
       gap: 6px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
 
     .nav-group {
@@ -472,7 +560,7 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      height: calc(100vh - 74px);
+      height: calc(100dvh - 74px);
       min-height: 500px;
     }
 
@@ -704,6 +792,11 @@
       background: var(--bg-card);
     }
 
+    /* 16px font-size prevents iOS Safari auto-zoom on input focus */
+    .chat-input-row input, .modal-box input, .modal-box textarea {
+      font-size: 16px;
+    }
+
     .chat-input-row input {
       flex: 1;
       background: var(--bg-main);
@@ -711,7 +804,6 @@
       border-radius: 8px;
       padding: 8px 10px;
       color: var(--text-main);
-      font-size: 0.84rem;
       outline: none;
     }
 
@@ -766,7 +858,6 @@
       border-radius: 8px;
       padding: 9px 10px;
       color: var(--text-main);
-      font-size: 0.84rem;
       direction: ltr;
     }
 
@@ -814,7 +905,7 @@
       <span>مختبر الشطرنج الذكي</span>
       <span class="engine-pill">
         <span class="dot-live" id="engineDot"></span>
-        <span id="engineStatusText">Stockfish Worker جاهز</span>
+        <span id="engineStatusText">تهيئة Stockfish...</span>
       </span>
     </div>
 
@@ -826,9 +917,9 @@
       </select>
       <select id="levelSelect" title="مستوى المحرك">
         <option value="1">مبتدئ (800)</option>
-        <option value="2">متوسط (1300)</option>
-        <option value="3" selected>متقدم (1800)</option>
-        <option value="4">أستاذ (2400+)</option>
+        <option value="2">متوسط (1350)</option>
+        <option value="3">متقدم (1900)</option>
+        <option value="4" selected>أستاذ كبير (2650+)</option>
       </select>
       <button id="newGameBtn" class="primary">مباراة جديدة</button>
       <button id="reviewGameBtn">مراجعة شاملة</button>
@@ -843,9 +934,12 @@
       <div class="player-bar">
         <div class="player-info">
           <span id="topPlayerIcon">♚</span>
-          <span id="topPlayerName">Stockfish Engine</span>
+          <span id="topPlayerName">Stockfish GM (2650+)</span>
         </div>
-        <span class="acc-badge" id="topAccuracy">الدقة: --%</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="fs-verdict-strip" id="fsVerdictStrip"></span>
+          <span class="acc-badge" id="topAccuracy">الدقة: --%</span>
+        </div>
       </div>
 
       <div class="board-stage">
@@ -881,10 +975,11 @@
           <button id="hintBtn">💡 اقتراح</button>
           <button id="arrowModeBtn" title="وضع رسم الأسهم">🏹 سهم</button>
           <button id="flipBtn" title="قلب الرقعة">🔄</button>
+          <button id="fullscreenBtn" title="ملء الشاشة للرقعة">⛶ ملء الشاشة</button>
           <button id="soundBtn" title="الصوت">🔊</button>
         </div>
       </div>
-      <div class="gesture-hint">💡 تلميح: يمكنك تجهيز نقلة مسبقة أثناء دور الخصم، أو وضع إصبعك على مربع فارغ وسحب الإصبع الثاني لرسم سهم تكتيكي!</div>
+      <div class="gesture-hint">💡 تلميح: جهّز نقلة مسبقة أثناء دور الخصم، أو ضع إصبعك على مربع فارغ واسحب الإصبع الثاني لرسم سهم تكتيكي!</div>
     </section>
 
     <!-- Right Column: Analysis & Gemini Coach -->
@@ -987,6 +1082,16 @@
     'use strict';
 
     /* =========================================================
+       0. Strict iPadOS / Mobile Pinch-Zoom & Double-Tap Lock
+    ========================================================= */
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+
+    /* =========================================================
        1. Crisp Embedded SVG Chess Pieces (Standard Staunton)
     ========================================================= */
     const PIECE_SVGS = {
@@ -1028,6 +1133,7 @@
       { moves: 'e4 e5 Nf3', name: 'افتتاح حصان الملك' },
       { moves: 'e4 e5 Nf3 Nc6', name: 'دفاع الحصانين المزدوج' },
       { moves: 'e4 e5 Nf3 Nc6 Bb5', name: 'الافتتاح الإسباني (Ruy Lopez)' },
+      { moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O', name: 'الإسباني المغلق (Morphy Defense)' },
       { moves: 'e4 e5 Nf3 Nc6 Bc4', name: 'الافتتاح الإيطالي (Italian Game)' },
       { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5', name: 'جيوكو بيانو (Giuoco Piano)' },
       { moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6', name: 'دفاع الحصانين (Two Knights)' },
@@ -1035,7 +1141,8 @@
       { moves: 'e4 e5 Nf3 Nf6', name: 'دفاع بتروف (Petrov\'s Defense)' },
       { moves: 'e4 e5 Nc3', name: 'افتتاح فيينا (Vienna Game)' },
       { moves: 'e4 c5', name: 'الدفاع الصقلي (Sicilian Defense)' },
-      { moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4', name: 'الصقلي المفتوح (Open Sicilian)' },
+      { moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3', name: 'الصقلي المفتوح (Open Sicilian)' },
+      { moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', name: 'صقلي ناجدورف (Sicilian Najdorf)' },
       { moves: 'e4 c5 Nf3 Nc6', name: 'الصقلي الكلاسيكي' },
       { moves: 'e4 c5 Nf3 e6', name: 'الصقلي الفرنسي' },
       { moves: 'e4 c5 c3', name: 'صقلي ألابين (Alapin Sicilian)' },
@@ -1053,7 +1160,7 @@
       { moves: 'd4 d5 c4 dxc4', name: 'مناورة الوزير المقبولة (QGA)' },
       { moves: 'd4 d5 Bf4', name: 'نظام لندن (London System)' },
       { moves: 'd4 Nf6', name: 'الدفاع الهندي (Indian Defense)' },
-      { moves: 'd4 Nf6 c4 g6', name: 'الدفاع الهندي الملكي (King\'s Indian)' },
+      { moves: 'd4 Nf6 c4 g6 Nc3 Bg7', name: 'الدفاع الهندي الملكي (King\'s Indian)' },
       { moves: 'd4 Nf6 c4 e6', name: 'الدفاع الهندي للوزير / نيمزو' },
       { moves: 'd4 Nf6 c4 e6 Nc3 Bb4', name: 'دفاع نيمزو-الهندي (Nimzo-Indian)' },
       { moves: 'c4', name: 'الافتتاح الإنجليزي (English Opening)' },
@@ -1076,111 +1183,59 @@
     }
 
     /* =========================================================
-       3. Off-Main-Thread Background Web Worker Engine
-          (Zero UI Thread Blocking + Stockfish + Fast AlphaBeta)
+       3. Dedicated Stockfish Engine Worker + Fast Backup Worker
     ========================================================= */
-    const WORKER_SOURCE = `
+    const BACKUP_WORKER_SRC = `
       importScripts('https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js');
-
-      let sf = null;
-      let sfReady = false;
-      try {
-        importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');
-        if (typeof STOCKFISH === 'function') {
-          sf = STOCKFISH();
-          sf.onmessage = function(line) {
-            const s = String(line || '');
-            if (s.includes('uciok')) {
-              sfReady = true;
-              self.postMessage({ type: 'status', sfReady: true });
-            }
-            if (currentSfHandler) currentSfHandler(s);
-          };
-          sf.postMessage('uci');
-        }
-      } catch (e) {
-        sfReady = false;
-      }
-
-      let currentSfHandler = null;
-
       const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-      const PST_P = [
-        0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10,
-        5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5,
-        5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0
-      ];
-      const PST_N = [
-        -50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40,
-        -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30,
-        -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30,
-        -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50
-      ];
-      const PST_B = [
-        -20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10,
-        -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10,
-        -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10,
-        -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20
-      ];
-      const PST_R = [
-        0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5,
-        -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5,
-        -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0
-      ];
-      const PST_Q = [
-        -20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10,
-        -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5,
-        0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10,
-        -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20
-      ];
-      const PST_K = [
-        -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30,
-        -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30,
-        -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10,
-        20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20
-      ];
+      const PST = {
+        p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,27,27,10,5,5, 0,0,0,22,22,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-22,-22,10,10,5, 0,0,0,0,0,0,0,0],
+        n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,5,5,0,-20,-40, -30,5,12,18,18,12,5,-30, -30,5,18,22,22,18,5,-30, -30,5,18,22,22,18,5,-30, -30,5,12,15,15,12,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+        b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,8,12,12,8,0,-10, -10,5,8,12,12,8,5,-10, -10,0,12,12,12,12,0,-10, -10,10,10,10,10,10,10,-10, -10,6,0,0,0,0,6,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+        r: [0,0,0,0,0,0,0,0, 6,12,12,12,12,12,12,6, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,6,6,0,0,0],
+        q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,6,6,5,0,-5, 0,0,5,6,6,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+        k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,32,12,0,0,12,32,20]
+      };
+      const tt = new Map();
 
-      function evalWhite(c) {
+      function evalW(c) {
         if (c.in_checkmate()) return c.turn() === 'w' ? -99000 : 99000;
         if (c.in_draw() || c.in_stalemate() || c.in_threefold_repetition()) return 0;
         const b = c.board();
-        let s = 0;
+        let s = 0, wB = 0, bB = 0;
         for (let r = 0; r < 8; r++) {
           for (let col = 0; col < 8; col++) {
             const p = b[r][col];
             if (!p) continue;
             const idx = p.color === 'w' ? r * 8 + col : (7 - r) * 8 + col;
-            let v = VAL[p.type];
-            if (p.type === 'p') v += PST_P[idx];
-            else if (p.type === 'n') v += PST_N[idx];
-            else if (p.type === 'b') v += PST_B[idx];
-            else if (p.type === 'r') v += PST_R[idx];
-            else if (p.type === 'q') v += PST_Q[idx];
-            else if (p.type === 'k') v += PST_K[idx];
-            s += p.color === 'w' ? v : -v;
+            const v = VAL[p.type] + PST[p.type][idx];
+            if (p.color === 'w') { s += v; if (p.type === 'b') wB++; }
+            else { s -= v; if (p.type === 'b') bB++; }
           }
         }
+        if (wB >= 2) s += 35;
+        if (bB >= 2) s -= 35;
         return s;
       }
 
-      function sortMoves(moves) {
+      function order(moves) {
         return moves.sort((a, b) => {
-          const sa = (a.captured ? VAL[a.captured] * 10 - VAL[a.piece] : 0) + (a.promotion ? 800 : 0);
-          const sb = (b.captured ? VAL[b.captured] * 10 - VAL[b.piece] : 0) + (b.promotion ? 800 : 0);
+          const sa = (a.captured ? VAL[a.captured] * 12 - VAL[a.piece] : 0) + (a.promotion ? 850 : 0) + (a.san.includes('+') ? 60 : 0);
+          const sb = (b.captured ? VAL[b.captured] * 12 - VAL[b.piece] : 0) + (b.promotion ? 850 : 0) + (b.san.includes('+') ? 60 : 0);
           return sb - sa;
         });
       }
 
-      function quiesce(c, alpha, beta, qd) {
-        const sp = evalWhite(c);
-        if (qd >= 2) return sp;
+      function qSearch(c, alpha, beta, qd) {
+        const sp = evalW(c);
+        if (qd >= 4) return sp;
         if (c.turn() === 'w') {
           if (sp >= beta) return beta;
           if (sp > alpha) alpha = sp;
-          const caps = sortMoves(c.moves({ verbose: true }).filter(m => m.captured));
+          const caps = order(c.moves({ verbose: true }).filter(m => m.captured || m.promotion));
           for (let i = 0; i < caps.length; i++) {
             c.move(caps[i]);
-            const sc = quiesce(c, alpha, beta, qd + 1);
+            const sc = qSearch(c, alpha, beta, qd + 1);
             c.undo();
             if (sc >= beta) return beta;
             if (sc > alpha) alpha = sc;
@@ -1189,10 +1244,10 @@
         } else {
           if (sp <= alpha) return alpha;
           if (sp < beta) beta = sp;
-          const caps = sortMoves(c.moves({ verbose: true }).filter(m => m.captured));
+          const caps = order(c.moves({ verbose: true }).filter(m => m.captured || m.promotion));
           for (let i = 0; i < caps.length; i++) {
             c.move(caps[i]);
-            const sc = quiesce(c, alpha, beta, qd + 1);
+            const sc = qSearch(c, alpha, beta, qd + 1);
             c.undo();
             if (sc <= alpha) return alpha;
             if (sc < beta) beta = sc;
@@ -1201,53 +1256,47 @@
         }
       }
 
-      function fastAlphaBeta(fen, depth) {
+      function searchRoot(fen, depth) {
+        if (tt.size > 40000) tt.clear();
         const root = new Chess(fen);
-        const moves = sortMoves(root.moves({ verbose: true }));
+        const moves = order(root.moves({ verbose: true }));
         if (!moves.length) {
-          const ev = evalWhite(root);
+          const ev = evalW(root);
           return { best: null, second: null, evalWhite: ev, secondEvalWhite: ev };
         }
         const isW = root.turn() === 'w';
         const res = [];
 
         function ab(node, d, alpha, beta) {
-          if (d === 0 || node.game_over()) return quiesce(node, alpha, beta, 0);
-          const legal = sortMoves(node.moves({ verbose: true }));
-          if (node.turn() === 'w') {
-            let best = -Infinity;
-            for (let i = 0; i < legal.length; i++) {
-              node.move(legal[i]);
-              const v = ab(node, d - 1, alpha, beta);
-              node.undo();
+          const key = node.fen().split(' ').slice(0, 4).join(' ');
+          const hit = tt.get(key);
+          if (hit && hit.d >= d) return hit.v;
+          if (d === 0 || node.game_over()) return qSearch(node, alpha, beta, 0);
+          const legal = order(node.moves({ verbose: true }));
+          let best = node.turn() === 'w' ? -Infinity : Infinity;
+          for (let i = 0; i < legal.length; i++) {
+            node.move(legal[i]);
+            const v = ab(node, d - 1, alpha, beta);
+            node.undo();
+            if (node.turn() === 'w') {
               if (v > best) best = v;
               if (v > alpha) alpha = v;
-              if (beta <= alpha) break;
-            }
-            return best;
-          } else {
-            let best = Infinity;
-            for (let i = 0; i < legal.length; i++) {
-              node.move(legal[i]);
-              const v = ab(node, d - 1, alpha, beta);
-              node.undo();
+            } else {
               if (v < best) best = v;
               if (v < beta) beta = v;
-              if (beta <= alpha) break;
             }
-            return best;
+            if (beta <= alpha) break;
           }
+          tt.set(key, { d, v: best });
+          return best;
         }
 
-        // Level 1 adds slight natural variety for beginner play
         for (let i = 0; i < moves.length; i++) {
           root.move(moves[i]);
-          let ev = ab(root, Math.max(1, depth - 1), -Infinity, Infinity);
+          const ev = ab(root, Math.max(1, depth - 1), -Infinity, Infinity);
           root.undo();
-          if (depth === 1) ev += (Math.random() - 0.5) * 140;
           res.push({ move: moves[i], evalWhite: ev });
         }
-
         res.sort((a, b) => isW ? b.evalWhite - a.evalWhite : a.evalWhite - b.evalWhite);
         return {
           best: res[0].move,
@@ -1258,114 +1307,192 @@
       }
 
       self.onmessage = function(e) {
-        const { id, fen, level } = e.data;
-        const depthMap = { 1: 1, 2: 2, 3: 2, 4: 3 };
-        const fb = fastAlphaBeta(fen, depthMap[level] || 2);
-
-        if (!sfReady || !sf) {
-          self.postMessage({ type: 'result', id, result: fb });
-          return;
-        }
-
-        const sfDepth = level === 1 ? 3 : level === 2 ? 7 : level === 3 ? 10 : 13;
-        const turn = fen.split(' ')[1];
-        let pv1 = null, sc1 = null, pv2 = null, sc2 = null;
-        let finished = false;
-
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          currentSfHandler = null;
-          if (!pv1) {
-            self.postMessage({ type: 'result', id, result: fb });
-            return;
-          }
-          const tmp = new Chess(fen);
-          const bObj = tmp.move({ from: pv1.slice(0,2), to: pv1.slice(2,4), promotion: pv1[4] || 'q' });
-          tmp.undo();
-          let sObj = null;
-          if (pv2) {
-            sObj = tmp.move({ from: pv2.slice(0,2), to: pv2.slice(2,4), promotion: pv2[4] || 'q' });
-            tmp.undo();
-          }
-          const mult = turn === 'w' ? 1 : -1;
-          self.postMessage({
-            type: 'result',
-            id,
-            result: {
-              best: bObj || fb.best,
-              evalWhite: sc1 !== null ? sc1 * mult : fb.evalWhite,
-              second: sObj || fb.second,
-              secondEvalWhite: sc2 !== null ? sc2 * mult : fb.secondEvalWhite
-            }
-          });
-        };
-
-        const timer = setTimeout(finish, 900);
-        currentSfHandler = (line) => {
-          if (line.startsWith('info') && line.includes(' pv ')) {
-            const mpv = (line.match(/multipv (\d+)/) || [])[1] || '1';
-            const pv = (line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/) || [])[1];
-            const mate = line.match(/score mate (-?\d+)/);
-            const cp = line.match(/score cp (-?\d+)/);
-            let score = null;
-            if (mate) {
-              const m = parseInt(mate[1], 10);
-              score = m > 0 ? 90000 - m * 100 : -90000 - m * 100;
-            } else if (cp) {
-              score = parseInt(cp[1], 10);
-            }
-            if (pv && score !== null) {
-              if (mpv === '1') { pv1 = pv; sc1 = score; }
-              if (mpv === '2') { pv2 = pv; sc2 = score; }
-            }
-          } else if (line.startsWith('bestmove')) {
-            clearTimeout(timer);
-            finish();
-          }
-        };
-
-        sf.postMessage('setoption name MultiPV value 2');
-        sf.postMessage('position fen ' + fen);
-        sf.postMessage('go depth ' + sfDepth);
+        const { id, fen, depth } = e.data;
+        const result = searchRoot(fen, depth || 3);
+        self.postMessage({ id, result });
       };
     `;
 
-    class AsyncEngineClient {
+    class StockfishOrchestrator {
       constructor() {
-        this.pending = new Map();
+        this.sfWorker = null;
+        this.sfReady = false;
+        this.queue = Promise.resolve();
         this.cache = new Map();
-        this.reqId = 1;
-        const blob = new Blob([WORKER_SOURCE], { type: 'application/javascript' });
-        this.worker = new Worker(URL.createObjectURL(blob));
-        this.worker.onmessage = (e) => {
-          const msg = e.data;
-          if (msg.type === 'status' && msg.sfReady) {
-            document.getElementById('engineStatusText').textContent = 'Stockfish NNUE متصل';
-          } else if (msg.type === 'result') {
-            const resolver = this.pending.get(msg.id);
-            if (resolver) {
-              this.pending.delete(msg.id);
-              resolver(msg.result);
-            }
+        this.backupReqId = 1;
+        this.backupPending = new Map();
+
+        // Start fast backup worker immediately
+        const bBlob = new Blob([BACKUP_WORKER_SRC], { type: 'application/javascript' });
+        this.backupWorker = new Worker(URL.createObjectURL(bBlob));
+        this.backupWorker.onmessage = (e) => {
+          const { id, result } = e.data;
+          const fn = this.backupPending.get(id);
+          if (fn) {
+            this.backupPending.delete(id);
+            fn(result);
           }
         };
+
+        // Start clean standalone Stockfish Worker (no self.onmessage collision!)
+        this.initStockfish();
       }
 
-      analyze(fen, level = 3) {
-        const key = `${level}|${fen}`;
-        if (this.cache.has(key)) {
-          return Promise.resolve(this.cache.get(key));
+      initStockfish() {
+        try {
+          const sfBlob = new Blob(
+            [`importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');`],
+            { type: 'application/javascript' }
+          );
+          this.sfWorker = new Worker(URL.createObjectURL(sfBlob));
+          const onBoot = (e) => {
+            const line = String(e.data || '');
+            if (line.includes('uciok')) {
+              this.sfReady = true;
+              this.sfWorker.removeEventListener('message', onBoot);
+              this.sfWorker.postMessage('setoption name MultiPV value 2');
+              this.sfWorker.postMessage('isready');
+              const txt = document.getElementById('engineStatusText');
+              if (txt) txt.textContent = 'Stockfish GM متصل (2650+)';
+            }
+          };
+          this.sfWorker.addEventListener('message', onBoot);
+          this.sfWorker.postMessage('uci');
+        } catch (err) {
+          this.sfReady = false;
+          const txt = document.getElementById('engineStatusText');
+          if (txt) txt.textContent = 'المحرك المحلي جاهز';
         }
+      }
+
+      runBackup(fen, depth = 3) {
         return new Promise((resolve) => {
-          const id = this.reqId++;
-          this.pending.set(id, (res) => {
-            if (this.cache.size > 400) this.cache.clear();
-            this.cache.set(key, res);
-            resolve(res);
-          });
-          this.worker.postMessage({ id, fen, level });
+          const id = this.backupReqId++;
+          this.backupPending.set(id, resolve);
+          this.backupWorker.postMessage({ id, fen, depth });
         });
+      }
+
+      // Serialized UCI command runner so commands never overlap
+      queryStockfish(fen, { skill = 20, movetime = 320, depth = 12, multipv = 2 }) {
+        this.queue = this.queue.then(() => this._execStockfish(fen, { skill, movetime, depth, multipv }));
+        return this.queue;
+      }
+
+      async _execStockfish(fen, { skill, movetime, depth, multipv }) {
+        if (!this.sfReady || !this.sfWorker) {
+          return this.runBackup(fen, skill >= 18 ? 3 : 2);
+        }
+
+        return new Promise((resolve) => {
+          const turn = fen.split(' ')[1];
+          let pv1 = null, sc1 = null, pv2 = null, sc2 = null;
+          let done = false;
+
+          const finish = async () => {
+            if (done) return;
+            done = true;
+            this.sfWorker.removeEventListener('message', onLine);
+            if (!pv1) {
+              const fb = await this.runBackup(fen, 3);
+              resolve(fb);
+              return;
+            }
+            const tmp = new Chess(fen);
+            const bObj = tmp.move({ from: pv1.slice(0,2), to: pv1.slice(2,4), promotion: pv1[4] || 'q' });
+            tmp.undo();
+            let sObj = null;
+            if (pv2) {
+              sObj = tmp.move({ from: pv2.slice(0,2), to: pv2.slice(2,4), promotion: pv2[4] || 'q' });
+              tmp.undo();
+            }
+            const mult = turn === 'w' ? 1 : -1;
+            resolve({
+              best: bObj,
+              evalWhite: sc1 !== null ? sc1 * mult : 0,
+              second: sObj,
+              secondEvalWhite: sc2 !== null ? sc2 * mult : (sc1 !== null ? sc1 * mult : 0)
+            });
+          };
+
+          const guard = setTimeout(() => {
+            this.sfWorker.postMessage('stop');
+            finish();
+          }, movetime + 650);
+
+          const onLine = (e) => {
+            const line = String(e.data || '');
+            if (line.startsWith('info') && line.includes(' pv ')) {
+              const mpv = (line.match(/multipv (\d+)/) || [])[1] || '1';
+              const pv = (line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/) || [])[1];
+              const mate = line.match(/score mate (-?\d+)/);
+              const cp = line.match(/score cp (-?\d+)/);
+              let score = null;
+              if (mate) {
+                const m = parseInt(mate[1], 10);
+                score = m > 0 ? 90000 - m * 100 : -90000 - m * 100;
+              } else if (cp) {
+                score = parseInt(cp[1], 10);
+              }
+              if (pv && score !== null) {
+                if (mpv === '1') { pv1 = pv; sc1 = score; }
+                if (mpv === '2') { pv2 = pv; sc2 = score; }
+              }
+            } else if (line.startsWith('bestmove')) {
+              clearTimeout(guard);
+              finish();
+            }
+          };
+
+          this.sfWorker.addEventListener('message', onLine);
+          this.sfWorker.postMessage(`setoption name Skill Level value ${skill}`);
+          this.sfWorker.postMessage(`setoption name MultiPV value ${multipv}`);
+          this.sfWorker.postMessage(`position fen ${fen}`);
+          if (movetime) {
+            this.sfWorker.postMessage(`go movetime ${movetime}`);
+          } else {
+            this.sfWorker.postMessage(`go depth ${depth}`);
+          }
+        });
+      }
+
+      // Full-strength objective position evaluation (for grading BOTH players fairly)
+      async evaluateObjective(fen) {
+        if (this.cache.has(fen)) return this.cache.get(fen);
+        const res = await this.queryStockfish(fen, { skill: 20, movetime: 280, multipv: 2 });
+        if (this.cache.size > 500) this.cache.clear();
+        this.cache.set(fen, res);
+        return res;
+      }
+
+      // Opponent move selection tailored to chosen difficulty level
+      async pickBotMove(fen, level) {
+        // Check opening book for natural GM/Master opening play
+        if (level >= 3 && game.history().length < 10) {
+          const hist = game.history();
+          const candidates = OPENING_BOOK.filter(o => {
+            const parts = o.moves.split(' ');
+            if (parts.length !== hist.length + 1) return false;
+            return hist.every((m, idx) => parts[idx] === m);
+          });
+          if (candidates.length > 0) {
+            const pick = candidates[Math.floor(Math.random() * candidates.length)];
+            const nextSan = pick.moves.split(' ').pop();
+            const tmp = new Chess(fen);
+            const mv = tmp.move(nextSan);
+            if (mv) return mv;
+          }
+        }
+
+        const cfg = {
+          1: { skill: 0,  movetime: 140, multipv: 1 },
+          2: { skill: 6,  movetime: 240, multipv: 1 },
+          3: { skill: 14, movetime: 420, multipv: 1 },
+          4: { skill: 20, movetime: 850, multipv: 1 } // True Grandmaster depth!
+        }[level] || { skill: 20, movetime: 850, multipv: 1 };
+
+        const res = await this.queryStockfish(fen, cfg);
+        return res ? res.best : null;
       }
     }
 
@@ -1373,12 +1500,13 @@
        4. Chess.com Win% & Move Classification Algorithm
     ========================================================= */
     function cpToWinPercent(cpMover) {
-      const clamped = Math.max(-1500, Math.min(1500, cpMover));
+      const clamped = Math.max(-1200, Math.min(1200, cpMover));
       return 100 / (1 + Math.exp(-0.00368208 * clamped));
     }
 
     function computeAccuracy(winDiff) {
-      const acc = 103.1668 * Math.exp(-0.04354 * Math.max(0, winDiff)) - 3.1669;
+      if (winDiff <= 0.6) return 100;
+      const acc = 103.1668 * Math.exp(-0.04354 * winDiff) - 3.1669;
       return Math.max(0, Math.min(100, acc));
     }
 
@@ -1396,7 +1524,7 @@
       const capturedVal = moveObj.captured ? PIECE_VAL[moveObj.captured] : 0;
       const cheapestAttacker = Math.min(...capturesOnDest.map(m => PIECE_VAL[m.piece]));
 
-      return (movedVal > capturedVal + 100) && (cheapestAttacker < movedVal) && (evalAfterMover >= -40);
+      return (movedVal > capturedVal + 100) && (cheapestAttacker < movedVal) && (evalAfterMover >= -35);
     }
 
     function classifyMove({ fenBefore, moveObj, preAnalysis, postAnalysis, sanHistory, prevMoveRecord }) {
@@ -1426,7 +1554,7 @@
       const accuracy = computeAccuracy(winDiff);
 
       const isSac = detectSacrifice(fenBefore, moveObj, playedEvalMover);
-      if (isSac && winDiff <= 3 && winPlayed >= 48 && winBest <= 89) {
+      if (isSac && winDiff <= 2.8 && winPlayed >= 48 && winBest <= 89) {
         return {
           type: 'brilliant',
           accuracy: 100,
@@ -1435,7 +1563,7 @@
         };
       }
 
-      if (winDiff <= 2 && (winBest - winSecond) >= 13 && winPlayed >= 40) {
+      if (winDiff <= 2.0 && (winBest - winSecond) >= 13 && winPlayed >= 42) {
         return {
           type: 'great',
           accuracy: 100,
@@ -1449,7 +1577,7 @@
           type: 'best',
           accuracy: 100,
           openingName: opening ? opening.name : null,
-          reason: 'أقوى نقلة متاحة في هذا الموقف بحسب حسابات المحرك.'
+          reason: 'أقوى نقلة متاحة في هذا الموقف بحسب حسابات Stockfish.'
         };
       }
 
@@ -1481,7 +1609,8 @@
         };
       }
 
-      const oppBlundered = prevMoveRecord && (prevMoveRecord.classification.type === 'blunder' || prevMoveRecord.classification.type === 'mistake');
+      const oppBlundered = prevMoveRecord && prevMoveRecord.classification &&
+        (prevMoveRecord.classification.type === 'blunder' || prevMoveRecord.classification.type === 'mistake');
       if (oppBlundered && winBest >= 74 && winPlayed <= 58) {
         const bestSan = preAnalysis.best ? preAnalysis.best.san : '--';
         return {
@@ -1536,8 +1665,6 @@
 
       woodTap(delay = 0, pitch = 155, clickFreq = 950, vol = 0.42) {
         const t = this.ctx.currentTime + delay;
-
-        // 1. Crisp wooden impact transient (filtered noise burst)
         const noise = this.ctx.createBufferSource();
         noise.buffer = this.noiseBuf;
         const filter = this.ctx.createBiquadFilter();
@@ -1554,7 +1681,6 @@
         nGain.connect(this.ctx.destination);
         noise.start(t);
 
-        // 2. Warm hollow board body resonance
         const osc = this.ctx.createOscillator();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(pitch, t);
@@ -1660,7 +1786,7 @@
     /* =========================================================
        7. Main Application State & Fast In-Place Board Renderer
     ========================================================= */
-    const engine = new AsyncEngineClient();
+    const engine = new StockfishOrchestrator();
     const sfx = new WoodenSoundFX();
 
     let game = new Chess();
@@ -1670,9 +1796,9 @@
     let selectedSq = null;
     let legalTargets = [];
     let premoveTargets = [];
-    let queuedPremove = null; // { from, to, promotion }
+    let queuedPremove = null;
     let hintArrow = null;
-    let userArrows = [];      // [{ from, to }]
+    let userArrows = [];
     let userCircles = new Set();
     let liveDraftArrow = null;
     let arrowModeManual = false;
@@ -1681,7 +1807,6 @@
     let currentOpening = 'وضعية البداية';
     let latestEvalWhite = 20;
     let latestBestMove = null;
-    let lastKnownEval = null; // Cached evaluation of current board position
     let chatHistory = [];
 
     const boardGrid = document.getElementById('boardGrid');
@@ -1692,9 +1817,9 @@
     const evalBottomText = document.getElementById('evalBottomText');
     const dragGhost = document.getElementById('dragGhost');
     const premoveChip = document.getElementById('premoveChip');
+    const fsVerdictStrip = document.getElementById('fsVerdictStrip');
     const squareCells = [];
 
-    // Build 64 square DOM nodes ONCE for ultra-smooth 60fps updates
     for (let i = 0; i < 64; i++) {
       const sqDiv = document.createElement('div');
       sqDiv.className = 'square';
@@ -1769,7 +1894,8 @@
 
         if (piece) {
           const key = piece.color + piece.type.toUpperCase();
-          html += `<div class="piece-layer">${PIECE_SVGS[key]}</div>`;
+          const isDragOrigin = pieceDrag && pieceDrag.active && pieceDrag.fromSq === sqName;
+          html += `<div class="piece-layer ${isDragOrigin ? 'dragging-origin' : ''}">${PIECE_SVGS[key]}</div>`;
         }
 
         if (activeRec && activeRec.move.to === sqName && activeRec.classification) {
@@ -1962,12 +2088,14 @@
       if (viewIndex < 0 || !moveRecords[viewIndex]) {
         verdictEl.innerHTML = '<span>ابدأ اللعب لرؤية تقييم كل نقلة وشارتها</span>';
         bestBox.textContent = `أفضل نقلة مقترحة الآن: ${latestBestMove ? latestBestMove.san : 'e4 / d4'}`;
+        fsVerdictStrip.classList.remove('has-data');
         return;
       }
 
       const rec = moveRecords[viewIndex];
       if (!rec.classification) {
         verdictEl.innerHTML = `<span>${rec.move.san} — جارٍ التقييم...</span>`;
+        fsVerdictStrip.classList.remove('has-data');
         return;
       }
       const meta = BADGE_META[rec.classification.type];
@@ -1976,6 +2104,9 @@
         <span>${rec.move.san} — ${meta.label}</span>
       `;
       bestBox.textContent = rec.classification.reason;
+
+      fsVerdictStrip.innerHTML = `<span style="background:${meta.color};color:#fff;padding:0 5px;border-radius:4px;">${meta.sym}</span> <span>${rec.move.san}</span>`;
+      fsVerdictStrip.classList.add('has-data');
     }
 
     function drawEvalChart() {
@@ -2018,13 +2149,12 @@
     }
 
     /* =========================================================
-       8. Zero-Latency Optimistic Move Execution + Worker Pipeline
+       8. Zero-Latency Optimistic Move + Objective Stockfish Grading
     ========================================================= */
     async function executeMove(from, to, promotion = 'q') {
       if (viewIndex < moveRecords.length - 1) {
         game = getDisplayChess();
         moveRecords = moveRecords.slice(0, viewIndex + 1);
-        lastKnownEval = null;
       }
 
       const fenBefore = game.fen();
@@ -2037,7 +2167,7 @@
         return true;
       }
 
-      // 1. INSTANT UI & SOUND UPDATE (0ms latency!)
+      // 1. INSTANT MOVE & SOUND (0ms latency)
       const moveObj = game.move({ from, to, promotion: legal.promotion ? promotion : undefined });
       if (!moveObj) return false;
 
@@ -2049,6 +2179,14 @@
       else if (moveObj.captured) sfx.play('capture');
       else sfx.play('move');
 
+      // Immediate baseline badge so badge NEVER stays blank even during rapid play
+      const openingHit = detectOpening(sanHistory);
+      const instantClass = (openingHit && sanHistory.length <= 12 && openingHit.moves === sanHistory.join(' '))
+        ? { type: 'book', accuracy: 100, openingName: openingHit.name, reason: `نقلة نظرية من كتاب الافتتاحيات: ${openingHit.name}` }
+        : { type: 'good', accuracy: 92, openingName: openingHit ? openingHit.name : null, reason: 'جارٍ تدقيق النقلة بعمق Stockfish...' };
+
+      if (instantClass.openingName) currentOpening = instantClass.openingName;
+
       const recordIdx = moveRecords.length;
       const record = {
         move: moveObj,
@@ -2056,7 +2194,7 @@
         fenAfter,
         evalWhite: latestEvalWhite,
         bestMove: null,
-        classification: null
+        classification: instantClass
       };
       moveRecords.push(record);
       viewIndex = recordIdx;
@@ -2069,67 +2207,65 @@
       renderMovesAndStats();
       checkGameEnd();
 
-      // 2. ASYNC BACKGROUND ANALYSIS IN WORKER (Never blocks touch/drag)
-      const level = parseInt(document.getElementById('levelSelect').value, 10);
-      const prevRec = recordIdx > 0 ? moveRecords[recordIdx - 1] : null;
-
-      const prePromise = lastKnownEval ? Promise.resolve(lastKnownEval) : engine.analyze(fenBefore, level);
-      const postPromise = engine.analyze(fenAfter, level);
-
-      const [preAnalysis, postAnalysis] = await Promise.all([prePromise, postPromise]);
-      lastKnownEval = postAnalysis;
-      latestEvalWhite = postAnalysis.evalWhite;
-      latestBestMove = postAnalysis.best;
-
-      const classification = classifyMove({
-        fenBefore,
-        moveObj,
-        preAnalysis,
-        postAnalysis,
-        sanHistory,
-        prevMoveRecord: prevRec
-      });
-
-      if (classification.openingName) currentOpening = classification.openingName;
-
-      record.evalWhite = postAnalysis.evalWhite;
-      record.bestMove = postAnalysis.best;
-      record.classification = classification;
-
-      if (viewIndex === recordIdx) {
-        renderBoard();
-        updateEvalBar(postAnalysis.evalWhite);
-      }
-      renderMovesAndStats();
-
-      // 3. TRIGGER AI TURN IF NEEDED
+      // 2. TRIGGER AI TURN IMMEDIATELY IF APPLICABLE
       const playSide = document.getElementById('playSideSelect').value;
-      if (!game.game_over() && playSide !== 'both' && game.turn() !== playSide) {
-        requestEngineResponse(postAnalysis);
+      const shouldAiRespond = (!game.game_over() && playSide !== 'both' && game.turn() !== playSide);
+      if (shouldAiRespond) {
+        requestEngineResponse();
       }
+
+      // 3. OBJECTIVE FULL-STRENGTH STOCKFISH EVALUATION FOR THIS MOVE
+      const prevRec = recordIdx > 0 ? moveRecords[recordIdx - 1] : null;
+      const [preAnalysis, postAnalysis] = await Promise.all([
+        engine.evaluateObjective(fenBefore),
+        engine.evaluateObjective(fenAfter)
+      ]);
+
+      if (moveRecords[recordIdx] === record && preAnalysis && postAnalysis) {
+        const refined = classifyMove({
+          fenBefore,
+          moveObj,
+          preAnalysis,
+          postAnalysis,
+          sanHistory,
+          prevMoveRecord: prevRec
+        });
+        if (refined.openingName) currentOpening = refined.openingName;
+
+        record.evalWhite = postAnalysis.evalWhite;
+        record.bestMove = postAnalysis.best;
+        record.classification = refined;
+
+        if (recordIdx === moveRecords.length - 1) {
+          latestEvalWhite = postAnalysis.evalWhite;
+          latestBestMove = postAnalysis.best;
+        }
+        if (viewIndex === recordIdx) {
+          renderBoard();
+          updateEvalBar(postAnalysis.evalWhite);
+        }
+        renderMovesAndStats();
+      }
+
       return true;
     }
 
-    async function requestEngineResponse(cachedAnalysis) {
+    async function requestEngineResponse() {
       if (isEngineThinking || game.game_over()) return;
       isEngineThinking = true;
       document.getElementById('engineDot').classList.add('busy');
 
       try {
         const level = parseInt(document.getElementById('levelSelect').value, 10);
-        // Tiny natural human-like pacing (120ms) while worker computes
-        const [analysis] = await Promise.all([
-          cachedAnalysis && cachedAnalysis.best ? Promise.resolve(cachedAnalysis) : engine.analyze(game.fen(), level),
-          new Promise(r => setTimeout(r, 120))
-        ]);
+        const fenToPlay = game.fen();
+        const bestMove = await engine.pickBotMove(fenToPlay, level);
 
         isEngineThinking = false;
         document.getElementById('engineDot').classList.remove('busy');
 
-        if (analysis && analysis.best && !game.game_over()) {
-          await executeMove(analysis.best.from, analysis.best.to, analysis.best.promotion || 'q');
+        if (bestMove && !game.game_over() && game.fen() === fenToPlay) {
+          await executeMove(bestMove.from, bestMove.to, bestMove.promotion || 'q');
 
-          // Execute queued Premove immediately if valid!
           if (queuedPremove && !game.game_over()) {
             const pm = queuedPremove;
             setPremove(null);
@@ -2161,7 +2297,7 @@
        9. 60fps Pointer Drag + Premoves + 2-Finger Arrow Gesture
     ========================================================= */
     const activePointers = new Map();
-    let pieceDrag = null;   // { pointerId, fromSq, isPremove, x, y, rafPending }
+    let pieceDrag = null;    // { pointerId, fromSq, isPremove, startX, startY, x, y, active, rafPending }
     let arrowGesture = null; // { pointerId, startSq, currentSq }
 
     function getSquareFromPoint(clientX, clientY) {
@@ -2170,14 +2306,28 @@
       return sqEl ? sqEl.dataset.sq : null;
     }
 
-    function startPieceDrag(pointerId, sq, piece, isPremove, clientX, clientY) {
-      pieceDrag = { pointerId, fromSq: sq, isPremove, x: clientX, y: clientY, rafPending: false };
-      const key = piece.color + piece.type.toUpperCase();
-      dragGhost.innerHTML = PIECE_SVGS[key];
-      dragGhost.style.display = 'block';
-      dragGhost.style.transform = `translate3d(${clientX - 32}px, ${clientY - 32}px, 0) scale(1.22)`;
+    function preparePieceDrag(pointerId, sq, piece, isPremove, clientX, clientY) {
+      pieceDrag = {
+        pointerId,
+        fromSq: sq,
+        isPremove,
+        startX: clientX,
+        startY: clientY,
+        x: clientX,
+        y: clientY,
+        active: false,
+        rafPending: false,
+        pieceKey: piece.color + piece.type.toUpperCase()
+      };
+    }
 
-      const originEl = boardGrid.querySelector(`[data-sq="${sq}"] .piece-layer`);
+    function activateDragVisuals() {
+      if (!pieceDrag || pieceDrag.active) return;
+      pieceDrag.active = true;
+      dragGhost.innerHTML = PIECE_SVGS[pieceDrag.pieceKey];
+      dragGhost.style.display = 'block';
+      dragGhost.style.transform = `translate3d(${pieceDrag.x - 32}px, ${pieceDrag.y - 32}px, 0) scale(1.22)`;
+      const originEl = boardGrid.querySelector(`[data-sq="${pieceDrag.fromSq}"] .piece-layer`);
       if (originEl) originEl.classList.add('dragging-origin');
     }
 
@@ -2198,7 +2348,7 @@
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startSq: sq });
 
       // Right-click OR Manual Arrow Mode OR Second Finger while Finger 1 holds an empty square!
-      const isSecondFingerArrow = activePointers.size >= 2 && !pieceDrag;
+      const isSecondFingerArrow = activePointers.size >= 2 && (!pieceDrag || !pieceDrag.active);
       if (e.button === 2 || arrowModeManual || isSecondFingerArrow) {
         cancelPieceDrag();
         arrowGesture = { pointerId: e.pointerId, startSq: sq, currentSq: sq };
@@ -2230,12 +2380,11 @@
         return;
       }
 
-      // 3. Selecting / Dragging own piece (either on our turn OR for premove during opponent's turn!)
+      // 3. Selecting / Dragging own piece
       if (piece) {
         const canControlPiece = (playSide === 'both' && piece.color === dispChess.turn()) ||
                                 (playSide !== 'both' && piece.color === playSide && isLiveTail);
         if (canControlPiece) {
-          // Clear any drawn arrows when interacting with pieces
           if (userArrows.length || userCircles.size) {
             userArrows = [];
             userCircles.clear();
@@ -2247,22 +2396,20 @@
             legalTargets = dispChess.moves({ square: sq, verbose: true });
             premoveTargets = [];
             renderBoard();
-            startPieceDrag(e.pointerId, sq, piece, false, e.clientX, e.clientY);
+            preparePieceDrag(e.pointerId, sq, piece, false, e.clientX, e.clientY);
           } else {
-            // Opponent's turn -> Premove mode!
             setPremove(null);
             selectedSq = sq;
             legalTargets = [];
             premoveTargets = getPremoveTargets(dispChess, sq);
             renderBoard();
-            startPieceDrag(e.pointerId, sq, piece, true, e.clientX, e.clientY);
+            preparePieceDrag(e.pointerId, sq, piece, true, e.clientX, e.clientY);
           }
           return;
         }
       }
 
       // 4. Tapped empty square or opponent piece -> Clear selections, premoves & arrows
-      // (Note: keeping this pointer in activePointers allows Finger 2 to draw arrows while Finger 1 holds this empty square!)
       selectedSq = null;
       legalTargets = [];
       premoveTargets = [];
@@ -2288,7 +2435,11 @@
       if (pieceDrag && pieceDrag.pointerId === e.pointerId) {
         pieceDrag.x = e.clientX;
         pieceDrag.y = e.clientY;
-        if (!pieceDrag.rafPending) {
+        const dist = Math.hypot(pieceDrag.x - pieceDrag.startX, pieceDrag.y - pieceDrag.startY);
+        if (!pieceDrag.active && dist >= 8) {
+          activateDragVisuals();
+        }
+        if (pieceDrag.active && !pieceDrag.rafPending) {
           pieceDrag.rafPending = true;
           requestAnimationFrame(() => {
             if (!pieceDrag) return;
@@ -2322,21 +2473,24 @@
       }
 
       if (pieceDrag && pieceDrag.pointerId === e.pointerId) {
-        const { fromSq, isPremove } = pieceDrag;
+        const { fromSq, isPremove, active } = pieceDrag;
         cancelPieceDrag();
 
-        const toSq = getSquareFromPoint(e.clientX, e.clientY);
-        if (toSq && toSq !== fromSq) {
-          if (!isPremove) {
-            const target = legalTargets.find(m => m.to === toSq);
-            if (target) {
-              executeMove(fromSq, toSq, target.promotion ? null : undefined);
+        // Only execute drag-drop if the user actually dragged past threshold (prevents micro-slip on taps)
+        if (active) {
+          const toSq = getSquareFromPoint(e.clientX, e.clientY);
+          if (toSq && toSq !== fromSq) {
+            if (!isPremove) {
+              const target = legalTargets.find(m => m.to === toSq);
+              if (target) {
+                executeMove(fromSq, toSq, target.promotion ? null : undefined);
+              }
+            } else if (premoveTargets.includes(toSq)) {
+              setPremove({ from: fromSq, to: toSq, promotion: 'q' });
+              selectedSq = null;
+              premoveTargets = [];
+              renderBoard();
             }
-          } else if (premoveTargets.includes(toSq)) {
-            setPremove({ from: fromSq, to: toSq, promotion: 'q' });
-            selectedSq = null;
-            premoveTargets = [];
-            renderBoard();
           }
         }
       }
@@ -2399,18 +2553,16 @@
         game = startFen ? new Chess(startFen) : new Chess();
         moveRecords = [];
         setPremove(null);
-        lastKnownEval = null;
         currentOpening = 'وضعية البداية';
-        const level = parseInt(document.getElementById('levelSelect').value, 10);
 
-        let prevEval = await engine.analyze(game.fen(), level);
+        let prevEval = await engine.evaluateObjective(game.fen());
 
         for (const m of movesToReplay) {
           const fenBefore = game.fen();
           const preAnalysis = prevEval;
           const moveObj = game.move({ from: m.from, to: m.to, promotion: m.promotion });
           const fenAfter = game.fen();
-          const postAnalysis = await engine.analyze(fenAfter, level);
+          const postAnalysis = await engine.evaluateObjective(fenAfter);
           prevEval = postAnalysis;
 
           const sanHistory = game.history();
@@ -2436,7 +2588,6 @@
           latestBestMove = postAnalysis.best;
         }
 
-        lastKnownEval = prevEval;
         viewIndex = moveRecords.length - 1;
         renderBoard();
         renderMovesAndStats();
@@ -2525,8 +2676,15 @@
     }
 
     /* =========================================================
-       12. Event Bindings & Initialization
+       12. Event Bindings, Fullscreen Toggle & Initialization
     ========================================================= */
+    function updatePlayerLabels() {
+      const side = document.getElementById('playSideSelect').value;
+      const lvlText = document.getElementById('levelSelect').selectedOptions[0].text;
+      document.getElementById('bottomPlayerName').textContent = side === 'b' ? 'أنت (الأسود)' : side === 'w' ? 'أنت (الأبيض)' : 'الأبيض';
+      document.getElementById('topPlayerName').textContent = side === 'both' ? 'الأسود' : `Stockfish (${lvlText})`;
+    }
+
     function resetGame() {
       game = new Chess();
       moveRecords = [];
@@ -2541,25 +2699,40 @@
       currentOpening = 'وضعية البداية';
       latestEvalWhite = 20;
       latestBestMove = null;
-      lastKnownEval = null;
+      isEngineThinking = false;
+      document.getElementById('engineDot').classList.remove('busy');
 
       const side = document.getElementById('playSideSelect').value;
       flipped = (side === 'b');
-      document.getElementById('bottomPlayerName').textContent = side === 'b' ? 'أنت (الأسود)' : side === 'w' ? 'أنت (الأبيض)' : 'الأبيض';
-      document.getElementById('topPlayerName').textContent = side === 'both' ? 'الأسود' : 'Stockfish Engine';
+      updatePlayerLabels();
 
       renderBoard();
       renderMovesAndStats();
       updateEvalBar(20);
 
       if (side === 'b') {
-        requestEngineResponse(null);
+        requestEngineResponse();
       }
     }
 
     document.getElementById('newGameBtn').addEventListener('click', resetGame);
     document.getElementById('playSideSelect').addEventListener('change', resetGame);
+    document.getElementById('levelSelect').addEventListener('change', updatePlayerLabels);
     document.getElementById('reviewGameBtn').addEventListener('click', () => runFullReview());
+
+    // Board Fullscreen Mode Toggle
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    fullscreenBtn.addEventListener('click', () => {
+      const active = document.body.classList.toggle('board-fullscreen');
+      fullscreenBtn.textContent = active ? '✕ خروج' : '⛶ ملء الشاشة';
+      fullscreenBtn.classList.toggle('active-toggle', active);
+      if (active && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (!active && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      renderBoard();
+    });
 
     document.getElementById('arrowModeBtn').addEventListener('click', (e) => {
       arrowModeManual = !arrowModeManual;
@@ -2579,8 +2752,7 @@
 
     document.getElementById('hintBtn').addEventListener('click', async () => {
       const dispChess = getDisplayChess();
-      const level = parseInt(document.getElementById('levelSelect').value, 10);
-      const res = await engine.analyze(dispChess.fen(), level);
+      const res = await engine.evaluateObjective(dispChess.fen());
       if (res && res.best) {
         hintArrow = { from: res.best.from, to: res.best.to };
         latestBestMove = res.best;
