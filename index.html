@@ -65,118 +65,12 @@
       display: block;
       width: 100vw;
       height: 100vh;
-    }
-
-    .hud-top {
-      position: fixed;
-      top: max(10px, env(safe-area-inset-top));
-      left: 12px;
-      right: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      pointer-events: none;
-      z-index: 20;
-    }
-    .status-card {
-      background: rgba(18, 13, 30, 0.84);
-      border: 1px solid rgba(244, 63, 94, 0.45);
-      border-radius: 14px;
-      padding: 9px 13px;
-      min-width: 225px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    }
-    .status-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      font-weight: 800;
-      color: #fda4af;
-      margin-bottom: 6px;
-    }
-    .meter {
-      width: 100%;
-      height: 7px;
-      background: rgba(255, 255, 255, 0.14);
-      border-radius: 99px;
-      overflow: hidden;
-      margin-bottom: 5px;
-    }
-    .meter-hp {
-      width: 100%;
-      height: 100%;
-      background: linear-gradient(90deg, #e11d48, #fb7185);
-    }
-    .meter-en {
-      width: 100%;
-      height: 100%;
-      background: linear-gradient(90deg, #d97706, #facc15);
-    }
-    .status-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      color: #cbd5e1;
-    }
-    #stage-badge {
-      color: #facc15;
-      font-weight: 700;
-    }
-
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      gap: 6px;
-      pointer-events: auto;
-    }
-    .tool-btn {
-      background: rgba(18, 13, 30, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      color: #f8fafc;
-      padding: 7px 11px;
-      border-radius: 10px;
-      font-size: 11.5px;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    .tool-btn:active {
-      transform: scale(0.94);
-    }
-    .tool-btn.active {
-      border-color: #facc15;
-      background: rgba(190, 24, 93, 0.78);
-      color: #fef08a;
-    }
-    #fps-pill {
-      background: rgba(6, 78, 59, 0.92);
-      border: 1px solid #34d399;
-      color: #a7f3d0;
-      padding: 7px 10px;
-      border-radius: 10px;
-      font-size: 11.5px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-    #modules-pill {
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid #64748b;
-      color: #e2e8f0;
-      padding: 7px 10px;
-      border-radius: 10px;
-      font-size: 11px;
-      font-weight: 700;
+      touch-action: none;
     }
 
     #combo-tag {
       position: fixed;
-      top: 192px;
+      top: 132px;
       left: 18px;
       font-size: 22px;
       font-weight: 900;
@@ -186,81 +80,19 @@
       transform: scale(0.85);
       transition: opacity 0.14s, transform 0.14s;
       pointer-events: none;
-      z-index: 18;
+      z-index: 25;
     }
     #combo-tag.visible {
       opacity: 1;
       transform: scale(1);
     }
 
-    #joy-zone {
-      position: fixed;
-      bottom: max(22px, env(safe-area-inset-bottom));
-      left: 22px;
-      width: 128px;
-      height: 128px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.1);
-      border: 2px solid rgba(255, 255, 255, 0.24);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 25;
-    }
-    #joy-knob {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #fb7185, #be123c);
-      border: 2px solid rgba(255, 255, 255, 0.8);
-      box-shadow: 0 4px 14px rgba(225, 29, 72, 0.55);
-      pointer-events: none;
-    }
-
-    .action-cluster {
-      position: fixed;
-      bottom: max(20px, env(safe-area-inset-bottom));
-      right: 20px;
-      width: 212px;
-      height: 212px;
-      z-index: 25;
-      pointer-events: none;
-    }
-    .skill-btn {
-      position: absolute;
-      border-radius: 50%;
-      border: 2px solid rgba(255, 255, 255, 0.28);
-      background: rgba(20, 14, 34, 0.88);
-      color: #fff;
-      font-weight: 800;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      pointer-events: auto;
-      touch-action: manipulation;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
-    }
-    .skill-btn:active {
-      transform: scale(0.9);
-    }
-    .skill-btn small {
-      font-size: 9px;
-      opacity: 0.9;
-    }
-    #btn-atk { right: 2px; bottom: 2px; width: 76px; height: 76px; background: radial-gradient(circle, #e11d48, #881337); border-color: #fda4af; font-size: 21px; }
-    #btn-bang { right: 88px; bottom: 6px; width: 56px; height: 56px; border-color: #facc15; font-size: 17px; }
-    #btn-chains { right: 80px; bottom: 72px; width: 54px; height: 54px; border-color: #fb7185; font-size: 16px; }
-    #btn-crush { right: 10px; bottom: 88px; width: 54px; height: 54px; border-color: #c084fc; font-size: 16px; }
-    #btn-jump { right: 144px; bottom: 54px; width: 50px; height: 50px; font-size: 15px; }
-    #btn-dash { right: 138px; bottom: 114px; width: 48px; height: 48px; font-size: 14px; }
-
     #dmg-layer {
       position: fixed;
       inset: 0;
       pointer-events: none;
       overflow: hidden;
-      z-index: 19;
+      z-index: 24;
     }
     .dmg-popup {
       position: absolute;
@@ -279,46 +111,7 @@
 <body>
   <canvas id="game-canvas"></canvas>
   <div id="dmg-layer"></div>
-
-  <div class="hud-top">
-    <div class="status-card">
-      <div class="status-head">
-        <span id="char-label">ماكيما — شيطان السيطرة</span>
-        <span id="zone-badge" style="color:#facc15;font-size:12px;">طوكيو</span>
-      </div>
-      <div class="meter"><div class="meter-hp" id="hp-bar"></div></div>
-      <div class="meter" style="height:5px;"><div class="meter-en" id="en-bar"></div></div>
-      <div class="status-meta">
-        <span>القضاء: <strong id="kills-badge">0</strong></span>
-        <span id="stage-badge">الطور العادي</span>
-        <span id="state-badge">IDLE</span>
-      </div>
-    </div>
-
-    <div class="toolbar">
-      <div id="fps-pill">60 FPS</div>
-      <div id="modules-pill">جاري التحميل...</div>
-      <button class="tool-btn" id="btn-transform">🔥 تحول</button>
-      <button class="tool-btn" id="btn-sound">🔊 الصوت</button>
-      <button class="tool-btn" id="btn-coat">🧥 المعطف</button>
-      <button class="tool-btn" id="btn-fly">✨ طيران</button>
-      <button class="tool-btn" id="btn-preset">🎭 نمط</button>
-      <button class="tool-btn active" id="btn-perf">⚡ 60+ FPS</button>
-    </div>
-  </div>
-
   <div id="combo-tag">1x COMBO!</div>
-
-  <div id="joy-zone"><div id="joy-knob"></div></div>
-
-  <div class="action-cluster">
-    <button class="skill-btn" id="btn-atk">⚔️<small>ضرب</small></button>
-    <button class="skill-btn" id="btn-bang">👈<small>بانغ</small></button>
-    <button class="skill-btn" id="btn-chains">⛓️<small>سلاسل</small></button>
-    <button class="skill-btn" id="btn-crush">🔮<small>سحق</small></button>
-    <button class="skill-btn" id="btn-jump">⬆️<small>قفز</small></button>
-    <button class="skill-btn" id="btn-dash">💨<small>اندفاع</small></button>
-  </div>
 
   <script type="module">
     import * as THREE from 'three';
@@ -329,7 +122,8 @@
       { TokyoCityWorld },
       { EffectsSystem },
       { CityNPCManager },
-      { AuraTransformationSystem }
+      { AuraTransformationSystem },
+      { GameControlsUI }
     ] = await Promise.all([
       import('./city.js').catch((e) => {
         window.__logGameError('Import city.js', e);
@@ -345,6 +139,10 @@
       }),
       import('./aura-system.js').catch((e) => {
         window.__logGameError('Import aura-system.js', e);
+        throw e;
+      }),
+      import('./controls.js').catch((e) => {
+        window.__logGameError('Import controls.js', e);
         throw e;
       })
     ]);
@@ -1458,6 +1256,9 @@
         this.joints.coat.visible = !this.joints.coat.visible;
         return this.joints.coat.visible;
       }
+      isCoatVisible() {
+        return Boolean(this.joints.coat && this.joints.coat.visible);
+      }
       setControlHalo(active) {
         if (this.joints.backHalo) this.joints.backHalo.visible = active;
       }
@@ -1672,8 +1473,6 @@
     const rig = new MakimaCharacterRig(scene, art, CHARACTER_PRESETS[presetIdx]);
     const auraSystem = new AuraTransformationSystem(scene, rig, effects);
 
-    document.getElementById('modules-pill').textContent = '4 ملفات متصلة ✓';
-
     const spawnPt = cityWorld.getSpawnPoint();
     const player = {
       pos: spawnPt.clone(),
@@ -1684,9 +1483,11 @@
       jumpCount: 0,
       isDoubleJumping: false,
       isLevitating: false,
+      flyHeightOffset: 1.65,
       comboStep: 0,
       comboCount: 0,
       comboTimer: 0,
+      queuedAttack: false,
       actionTimer: 0,
       actionDuration: 0,
       hitSet: new Set(),
@@ -1696,6 +1497,8 @@
     let kills = 0;
     let playerHp = 100;
     let playerEnergy = 100;
+    let soundMuted = false;
+    let highPerf = true;
 
     function syncHaloState() {
       rig.setControlHalo(player.isLevitating || auraSystem.stage.showHalo);
@@ -1747,22 +1550,37 @@
       }
     }
 
-    function triggerAttack() {
-      if (player.state === 'BANG' || player.state === 'CRUSH') return;
+    function executeAttackStep() {
       player.comboStep = (player.comboStep % 3) + 1;
       player.state = 'ATTACK';
       player.actionDuration = 0.34;
       player.actionTimer = 0.34;
       player.hitSet.clear();
+      player.queuedAttack = false;
       const spdMult = auraSystem.getModifiers().speedMultiplier;
       player.vel.x += Math.sin(player.yaw) * 4.5 * spdMult;
       player.vel.z += Math.cos(player.yaw) * 4.5 * spdMult;
       soundEngine.playSlash(player.comboStep);
     }
 
+    function triggerAttack() {
+      if (player.state === 'BANG' || player.state === 'CRUSH') return;
+      if (player.state === 'ATTACK') {
+        const atkProg = 1 - (player.actionTimer / Math.max(0.01, player.actionDuration));
+        if (atkProg >= 0.48) {
+          executeAttackStep();
+        } else {
+          player.queuedAttack = true;
+        }
+        return;
+      }
+      executeAttackStep();
+    }
+
     function triggerBang() {
       if (playerEnergy < 20) return;
       playerEnergy -= 20;
+      player.queuedAttack = false;
       player.state = 'BANG';
       player.actionDuration = 0.45;
       player.actionTimer = 0.45;
@@ -1791,6 +1609,7 @@
     function triggerChains() {
       if (playerEnergy < 25) return;
       playerEnergy -= 25;
+      player.queuedAttack = false;
       player.state = 'CHAINS';
       player.actionDuration = 0.55;
       player.actionTimer = 0.55;
@@ -1811,6 +1630,7 @@
     function triggerCrush() {
       if (playerEnergy < 35) return;
       playerEnergy -= 35;
+      player.queuedAttack = false;
       player.state = 'CRUSH';
       player.actionDuration = 0.65;
       player.actionTimer = 0.65;
@@ -1835,21 +1655,17 @@
       const st = auraSystem.cycleStage(player.pos);
       syncHaloState();
       soundEngine.playTransform(st.index);
-
-      const btn = document.getElementById('btn-transform');
-      if (btn) {
-        btn.classList.toggle('active', st.index > 0);
-        btn.textContent = st.index === 0 ? '🔥 تحول' : `⚡ ${st.name}`;
-      }
       const stageBadge = document.getElementById('stage-badge');
-      if (stageBadge) {
-        stageBadge.textContent = st.name;
-      }
+      if (stageBadge) stageBadge.textContent = st.name;
       player.shake = st.index > 0 ? 0.28 : 0.08;
     }
 
     function triggerJump() {
-      if (player.isLevitating) return;
+      if (player.isLevitating) {
+        player.flyHeightOffset = player.flyHeightOffset >= 5.5 ? 1.65 : player.flyHeightOffset + 1.4;
+        soundEngine.playJump();
+        return;
+      }
       if (player.isGrounded) {
         player.vel.y = 9.2;
         player.isGrounded = false;
@@ -1867,6 +1683,7 @@
     function triggerDash() {
       if (playerEnergy < 12) return;
       playerEnergy -= 12;
+      player.queuedAttack = false;
       player.state = 'DASH';
       player.actionDuration = 0.24;
       player.actionTimer = 0.24;
@@ -1876,138 +1693,41 @@
       soundEngine.playDash();
     }
 
-    const joy = { x: 0, y: 0 };
-    const joyZone = document.getElementById('joy-zone');
-    const joyKnob = document.getElementById('joy-knob');
-    let joyTouchId = null;
-
-    function updateJoy(cx, cy) {
-      const rect = joyZone.getBoundingClientRect();
-      const maxR = 44;
-      let dx = cx - (rect.left + rect.width / 2);
-      let dy = cy - (rect.top + rect.height / 2);
-      const d = Math.hypot(dx, dy);
-      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
-      joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
-      joy.x = dx / maxR;
-      joy.y = dy / maxR;
-    }
-
-    joyZone.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      const t = e.changedTouches[0];
-      joyTouchId = t.identifier;
-      updateJoy(t.clientX, t.clientY);
-    }, { passive: false });
-
-    joyZone.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === joyTouchId) updateJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
-      }
-    }, { passive: false });
-
-    const clearJoy = (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === joyTouchId) {
-          joyTouchId = null; joy.x = 0; joy.y = 0;
-          joyKnob.style.transform = 'translate(0,0)';
-        }
-      }
-    };
-    joyZone.addEventListener('touchend', clearJoy);
-    joyZone.addEventListener('touchcancel', clearJoy);
-
-    let camYaw = 0, camPitch = 0.34;
-    const camDist = 5.4;
-    let camTouchId = null, lastX = 0, lastY = 0;
-
-    canvas.addEventListener('touchstart', (e) => {
-      if (camTouchId === null && e.changedTouches.length > 0) {
-        const t = e.changedTouches[0];
-        camTouchId = t.identifier; lastX = t.clientX; lastY = t.clientY;
+    // ربط ملف الأزرار والجويستيك المعزول controls.js
+    const controlsUI = new GameControlsUI(canvas, {
+      onAttack: triggerAttack,
+      onBang: triggerBang,
+      onChains: triggerChains,
+      onCrush: triggerCrush,
+      onJump: triggerJump,
+      onDash: triggerDash,
+      onTransform: triggerTransform,
+      onToggleFly: () => {
+        player.isLevitating = !player.isLevitating;
+        player.flyHeightOffset = 1.65;
+        syncHaloState();
+        if (player.isLevitating) player.vel.y = 4.0;
+      },
+      onToggleCoat: () => {
+        rig.toggleCoat();
+      },
+      onCyclePreset: () => {
+        presetIdx = (presetIdx + 1) % CHARACTER_PRESETS.length;
+        const next = CHARACTER_PRESETS[presetIdx];
+        rig.setPreset(next);
+        auraSystem.attachToRig();
+        syncHaloState();
+        document.getElementById('char-label').textContent = next.name;
+      },
+      onToggleSound: () => {
+        soundMuted = !soundMuted;
+        soundEngine.setMuted(soundMuted);
+      },
+      onTogglePerf: () => {
+        highPerf = !highPerf;
+        renderer.setPixelRatio(highPerf ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 2));
       }
     });
-    canvas.addEventListener('touchmove', (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        const t = e.changedTouches[i];
-        if (t.identifier === camTouchId) {
-          camYaw -= (t.clientX - lastX) * 0.0075;
-          camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - lastY) * 0.0055, 0.08, 1.15);
-          lastX = t.clientX; lastY = t.clientY;
-        }
-      }
-    });
-    canvas.addEventListener('touchend', (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === camTouchId) camTouchId = null;
-      }
-    });
-
-    const keys = {};
-    window.addEventListener('keydown', (e) => {
-      keys[e.code] = true;
-      if (e.code === 'Space') triggerJump();
-      if (e.code === 'ShiftLeft') triggerDash();
-      if (e.code === 'KeyJ') triggerAttack();
-      if (e.code === 'KeyK') triggerBang();
-      if (e.code === 'KeyL') triggerChains();
-      if (e.code === 'KeyU') triggerCrush();
-      if (e.code === 'KeyT') triggerTransform();
-    });
-    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-    const bindBtn = (id, fn) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
-      el.addEventListener('click', fn);
-    };
-    bindBtn('btn-atk', triggerAttack);
-    bindBtn('btn-bang', triggerBang);
-    bindBtn('btn-chains', triggerChains);
-    bindBtn('btn-crush', triggerCrush);
-    bindBtn('btn-jump', triggerJump);
-    bindBtn('btn-dash', triggerDash);
-
-    document.getElementById('btn-transform').onclick = triggerTransform;
-
-    let soundMuted = false;
-    document.getElementById('btn-sound').onclick = (e) => {
-      soundMuted = !soundMuted;
-      soundEngine.setMuted(soundMuted);
-      e.currentTarget.classList.toggle('active', !soundMuted);
-      e.currentTarget.textContent = soundMuted ? '🔇 مكتوم' : '🔊 الصوت';
-    };
-    document.getElementById('btn-sound').classList.add('active');
-
-    document.getElementById('btn-coat').onclick = (e) => {
-      e.currentTarget.classList.toggle('active', rig.toggleCoat());
-    };
-
-    document.getElementById('btn-fly').onclick = (e) => {
-      player.isLevitating = !player.isLevitating;
-      syncHaloState();
-      e.currentTarget.classList.toggle('active', player.isLevitating);
-      if (player.isLevitating) player.vel.y = 4.0;
-    };
-
-    document.getElementById('btn-preset').onclick = () => {
-      presetIdx = (presetIdx + 1) % CHARACTER_PRESETS.length;
-      const next = CHARACTER_PRESETS[presetIdx];
-      rig.setPreset(next);
-      auraSystem.attachToRig();
-      syncHaloState();
-      document.getElementById('char-label').textContent = next.name;
-    };
-
-    let highPerf = true;
-    document.getElementById('btn-perf').onclick = (e) => {
-      highPerf = !highPerf;
-      e.currentTarget.classList.toggle('active', highPerf);
-      e.currentTarget.textContent = highPerf ? '⚡ 60+ FPS' : '🎨 جودة عالية';
-      renderer.setPixelRatio(highPerf ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 2));
-    };
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -2057,29 +1777,30 @@
         }
       }
 
-      let inX = joy.x, inZ = joy.y;
-      if (keys['KeyW'] || keys['ArrowUp']) inZ -= 1;
-      if (keys['KeyS'] || keys['ArrowDown']) inZ += 1;
-      if (keys['KeyA'] || keys['ArrowLeft']) inX -= 1;
-      if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
-
-      const mag = Math.min(1, Math.hypot(inX, inZ));
+      const moveInput = controlsUI.getMovementWorldVector();
       const locked = ['ATTACK', 'BANG', 'CHAINS', 'CRUSH', 'DASH'].includes(player.state);
 
       if (locked) {
         player.actionTimer -= dt;
-        if (player.actionTimer <= 0) player.state = 'IDLE';
+        if (player.actionTimer <= 0) {
+          if (player.state === 'ATTACK' && player.queuedAttack) {
+            executeAttackStep();
+          } else {
+            player.state = 'IDLE';
+          }
+        }
       }
 
-      if (!locked && mag > 0.05) {
-        const ang = Math.atan2(inX, inZ) + camYaw;
-        const spd = (mag > 0.65 ? 8.2 : 4.2) * auraMods.speedMultiplier;
-        player.vel.x = Math.sin(ang) * spd * mag;
-        player.vel.z = Math.cos(ang) * spd * mag;
-        let diff = ang - player.yaw;
+      if (!locked && moveInput.magnitude > 0.05) {
+        const targetYaw = Math.atan2(moveInput.moveX, moveInput.moveZ);
+        const spd = (moveInput.magnitude > 0.65 ? 8.2 : 4.2) * auraMods.speedMultiplier;
+        player.vel.x = moveInput.moveX * spd;
+        player.vel.z = moveInput.moveZ * spd;
+
+        let diff = targetYaw - player.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        player.yaw += diff * Math.min(1, dt * 14);
+        player.yaw += diff * Math.min(1, dt * 15);
       } else if (!locked) {
         player.vel.x *= Math.pow(0.05, dt);
         player.vel.z *= Math.pow(0.05, dt);
@@ -2087,7 +1808,7 @@
 
       const groundY = cityWorld.getGroundHeightAt(player.pos.x, player.pos.z);
       if (player.isLevitating) {
-        const targetY = groundY + 1.65 + Math.sin(elapsed * 2.5) * 0.15;
+        const targetY = groundY + player.flyHeightOffset + Math.sin(elapsed * 2.5) * 0.15;
         player.vel.y = (targetY - player.pos.y) * 5.0;
         player.isGrounded = false;
       } else {
@@ -2150,9 +1871,9 @@
         player.shake = 0.18;
       });
 
-      const targetCamX = player.pos.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-      const targetCamY = player.pos.y + 1.45 + Math.sin(camPitch) * camDist;
-      const targetCamZ = player.pos.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+      const targetCamX = player.pos.x - Math.sin(controlsUI.camYaw) * Math.cos(controlsUI.camPitch) * controlsUI.camDist;
+      const targetCamY = player.pos.y + 1.45 + Math.sin(controlsUI.camPitch) * controlsUI.camDist;
+      const targetCamZ = player.pos.z - Math.cos(controlsUI.camYaw) * Math.cos(controlsUI.camPitch) * controlsUI.camDist;
 
       camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX, Math.min(1, dt * 12));
       camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCamY, Math.min(1, dt * 12));
@@ -2169,6 +1890,15 @@
       enBar.style.width = `${playerEnergy}%`;
       stateBadge.textContent = player.state;
       zoneBadge.textContent = getZoneName(player.pos.x, player.pos.z);
+
+      controlsUI.updateButtonStates({
+        energy: playerEnergy,
+        isFlying: player.isLevitating,
+        isCoatOn: rig.isCoatVisible(),
+        transformStage: auraSystem.stage,
+        isMuted: soundMuted,
+        highPerf
+      });
 
       renderer.render(scene, camera);
     }
