@@ -1,11 +1,8 @@
 // ============================================================================
-// npcs.js — شخصيات مدينة طوكيو، المشاة المنظمون، الذكاء الاصطناعي القتالي، والزعماء
+// npcs.js — شخصيات مدينة طوكيو، السحب بالسلاسل، وتأثير السحق السماوي
 // ============================================================================
 import * as THREE from 'three';
 
-// ============================================================================
-// 1. إعدادات أنواع الشخصيات (يمكنك تعديلها أو إضافة أنواع جديدة هنا مستقبلاً)
-// ============================================================================
 export const NPC_ARCHETYPES = {
   SWORD: {
     type: 'SWORD',
@@ -13,7 +10,7 @@ export const NPC_ARCHETYPES = {
     clothColor: 0x1e3a8a,
     hairColor: 0x38bdf8,
     barColor: 0x38bdf8,
-    maxHp: 120,
+    maxHp: 130,
     damage: 12,
     moveSpeed: 4.5,
     preferredRange: 2.1,
@@ -27,7 +24,7 @@ export const NPC_ARCHETYPES = {
     clothColor: 0x581c87,
     hairColor: 0xe879f9,
     barColor: 0xc084fc,
-    maxHp: 100,
+    maxHp: 110,
     damage: 14,
     moveSpeed: 4.1,
     preferredRange: 8.5,
@@ -41,7 +38,7 @@ export const NPC_ARCHETYPES = {
     clothColor: 0x9a3412,
     hairColor: 0xfacc15,
     barColor: 0xf97316,
-    maxHp: 140,
+    maxHp: 150,
     damage: 9,
     moveSpeed: 5.2,
     preferredRange: 1.55,
@@ -49,14 +46,13 @@ export const NPC_ARCHETYPES = {
     cooldown: 1.05,
     scale: 1.0
   },
-  // [جاهز للمستقبل] نموذج زعيم طوكيو
   BOSS: {
     type: 'BOSS',
     name: 'زعيم شيبويا',
     clothColor: 0x450a0a,
     hairColor: 0xfef08a,
     barColor: 0xef4444,
-    maxHp: 450,
+    maxHp: 480,
     damage: 22,
     moveSpeed: 4.8,
     preferredRange: 2.6,
@@ -66,9 +62,6 @@ export const NPC_ARCHETYPES = {
   }
 };
 
-// ============================================================================
-// 2. مدير شخصيات المدينة والذكاء الاصطناعي (CityNPCManager)
-// ============================================================================
 export class CityNPCManager {
   constructor(scene, cityWorld) {
     this.scene = scene;
@@ -78,7 +71,6 @@ export class CityNPCManager {
     this.projectiles = [];
     this.walkNodes = [];
 
-    // خامة تظليل الأنمي للشخصيات
     const toonColors = new Uint8Array([
       110, 115, 135, 255,
       165, 170, 190, 255,
@@ -90,21 +82,16 @@ export class CityNPCManager {
     this.gradientMap.magFilter = THREE.LinearFilter;
     this.gradientMap.needsUpdate = true;
 
-    // [ANTI-GLITCH] مشاركة شكل المقذوفات السحرية لتخفيف الضغط على ذاكرة الآيباد والموبايل
     this.sharedOrbGeo = new THREE.SphereGeometry(0.24, 12, 12);
 
     this.buildWalkwayNetwork();
     this.spawnCityNPCs();
   }
 
-  // إرجاع قائمة الأعداء الأحياء فقط لملف القدرات (abilities.js)
   getActiveNPCs() {
     return this.npcs.filter((n) => n.hp > 0);
   }
 
-  // ==========================================================================
-  // 3. شبكة مسارات المشي المنظمة على أرصفة طوكيو
-  // ==========================================================================
   buildWalkwayNetwork() {
     const ringCoords = [-51, -34, -26, -9, 9, 26, 34, 51];
     const sidewalkY = this.city ? this.city.Y_SIDEWALK : 0.14;
@@ -131,9 +118,6 @@ export class CityNPCManager {
     return candidates[Math.floor(Math.random() * candidates.length)].clone();
   }
 
-  // ==========================================================================
-  // 4. بناء مجسم الشخصية حسب تخصصها (سيف / سحر / يدوي / زعيم)
-  // ==========================================================================
   createCitizenFighterMesh(arch) {
     const group = new THREE.Group();
     if (arch.scale && arch.scale !== 1.0) {
@@ -149,14 +133,12 @@ export class CityNPCManager {
     hips.position.y = 0.92;
     group.add(hips);
 
-    // الجذع
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.125, 0.44, 14), clothMat);
     torso.position.y = 0.22;
     torso.scale.set(1.05, 1, 0.8);
     torso.castShadow = true;
     hips.add(torso);
 
-    // الرأس والشعر
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), skinMat);
     head.position.y = 0.58;
     hips.add(head);
@@ -169,12 +151,10 @@ export class CityNPCManager {
     hair.rotation.x = -0.22;
     hips.add(hair);
 
-    // الأذرع
     const buildArm = (side) => {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.18, 0.40, 0);
       hips.add(shoulder);
-
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.42, 10), clothMat);
       arm.position.y = -0.20;
       shoulder.add(arm);
@@ -183,7 +163,6 @@ export class CityNPCManager {
     const lArm = buildArm(-1);
     const rArm = buildArm(1);
 
-    // سلاح أو هالة حسب تخصص المقاتل
     let weaponMesh = null;
     if (arch.type === 'SWORD' || arch.type === 'BOSS') {
       const bladeLen = arch.type === 'BOSS' ? 1.25 : 0.95;
@@ -219,7 +198,6 @@ export class CityNPCManager {
       weaponMesh = gloveR;
     }
 
-    // الأرجل
     const buildLeg = (side) => {
       const hip = new THREE.Group();
       hip.position.set(side * 0.085, 0, 0);
@@ -232,7 +210,6 @@ export class CityNPCManager {
     const lLeg = buildLeg(-1);
     const rLeg = buildLeg(1);
 
-    // شريط الصحة فوق رأس الشخصية (يظهر عند القتال أو للزعماء)
     const hpBarGroup = new THREE.Group();
     hpBarGroup.position.y = 1.88;
     hpBarGroup.visible = arch.type === 'BOSS';
@@ -252,20 +229,9 @@ export class CityNPCManager {
     hpFill.position.z = 0.005;
     hpBarGroup.add(hpFill);
 
-    return {
-      group,
-      hips,
-      lArm,
-      rArm,
-      lLeg,
-      rLeg,
-      weaponMesh,
-      hpBarGroup,
-      hpFill
-    };
+    return { group, hips, lArm, rArm, lLeg, rLeg, weaponMesh, hpBarGroup, hpFill };
   }
 
-  // توزيع 18 شخصية في أرجاء طوكيو
   spawnCityNPCs() {
     const baseTypes = [NPC_ARCHETYPES.SWORD, NPC_ARCHETYPES.MAGIC, NPC_ARCHETYPES.BRAWLER];
 
@@ -287,7 +253,7 @@ export class CityNPCManager {
         hp: arch.maxHp,
         maxHp: arch.maxHp,
         radius: 0.44 * (arch.scale || 1),
-        state: 'PATROL', // PATROL (مشي منظم) أو COMBAT (قتال تفاعلي)
+        state: 'PATROL',
         isBoss: false,
         prevNode: startNode.clone(),
         targetNode,
@@ -295,77 +261,47 @@ export class CityNPCManager {
         attackCooldown: 0,
         attackAnimTimer: 0,
         staggerTimer: 0,
+        crushTimer: 0,
         respawnTimer: 0,
         hasDealtDamageThisSwing: false
       });
     }
   }
 
-  // [جاهز للمستقبل] استدعاء زعيم (Boss) في المدينة
-  spawnBoss(customArch = null, spawnPos = null) {
-    const arch = { ...NPC_ARCHETYPES.BOSS, ...(customArch || {}) };
-    const pos = spawnPos ? spawnPos.clone() : new THREE.Vector3(0, 0, -14);
-    if (this.city) {
-      pos.y = this.city.getGroundHeightAt(pos.x, pos.z);
-    }
-
-    const rig = this.createCitizenFighterMesh(arch);
-    rig.group.position.copy(pos);
-    this.scene.add(rig.group);
-
-    const bossObj = {
-      id: Date.now() + Math.random(),
-      ...rig,
-      arch,
-      type: arch.type,
-      name: arch.name,
-      hp: arch.maxHp,
-      maxHp: arch.maxHp,
-      radius: 0.56,
-      state: 'COMBAT',
-      isBoss: true,
-      prevNode: pos.clone(),
-      targetNode: pos.clone(),
-      facing: 0,
-      attackCooldown: 0.5,
-      attackAnimTimer: 0,
-      staggerTimer: 0,
-      respawnTimer: 0,
-      hasDealtDamageThisSwing: false
-    };
-
-    this.npcs.push(bossObj);
-    return bossObj;
-  }
-
-  // ==========================================================================
-  // 5. استقبال الضرر من قدرات ماكيما أو السيف (تستدعيه abilities.js)
-  // ==========================================================================
-  applyDamage(npc, damage, sourcePos, knockbackDist = 0, stunSeconds = 0.35) {
-    if (!npc || npc.hp <= 0) return { killed: false, remainingHp: 0 };
+  // تطبيق الضرر + الدفع للخلف + فحص الارتطام بالجدار (Wall-Slam) + السحق الأرضي
+  applyDamage(npc, damage, sourcePos, knockbackDist = 0, stunSeconds = 0.35, crushSeconds = 0) {
+    if (!npc || npc.hp <= 0) return { killed: false, hitWall: false, remainingHp: 0 };
 
     npc.hp = Math.max(0, npc.hp - damage);
     npc.state = 'COMBAT';
     npc.hpBarGroup.visible = true;
     npc.staggerTimer = Math.max(npc.staggerTimer, stunSeconds);
+    if (crushSeconds > 0) {
+      npc.crushTimer = Math.max(npc.crushTimer, crushSeconds);
+    }
 
-    // تحديث شريط الصحة فوق رأس العدو
     const ratio = Math.max(0.01, npc.hp / npc.maxHp);
     npc.hpFill.scale.x = ratio;
     npc.hpFill.position.x = -(1 - ratio) * 0.455;
 
-    // [ANTI-GLITCH] دفع العدو للخلف على خطوات صغيرة مع فحص التصادم لمنع اختراق المباني
+    let hitWall = false;
     if (knockbackDist > 0 && sourcePos) {
       const pushDir = npc.group.position.clone().sub(sourcePos);
       pushDir.y = 0;
       if (pushDir.lengthSq() > 0.001) {
         pushDir.normalize();
-        const steps = 4;
+        const steps = 6;
         const stepLen = knockbackDist / steps;
         for (let s = 0; s < steps; s++) {
+          const beforeX = npc.group.position.x;
+          const beforeZ = npc.group.position.z;
           npc.group.position.addScaledVector(pushDir, stepLen);
           if (this.city) {
             this.city.resolveCircleCollision(npc.group.position, npc.radius);
+            const actualMoved = Math.hypot(npc.group.position.x - beforeX, npc.group.position.z - beforeZ);
+            if (actualMoved < stepLen * 0.45) {
+              hitWall = true;
+            }
           }
         }
       }
@@ -374,15 +310,27 @@ export class CityNPCManager {
     const killed = npc.hp <= 0;
     if (killed) {
       npc.group.visible = false;
-      npc.respawnTimer = npc.isBoss ? -1 : 8.0;
+      npc.respawnTimer = npc.isBoss ? -1 : 7.5;
     }
 
-    return { killed, remainingHp: npc.hp };
+    return { killed, hitWall, remainingHp: npc.hp };
   }
 
-  // ==========================================================================
-  // 6. المقذوفات السحرية الخاصة بسحرة طوكيو
-  // ==========================================================================
+  // سحب العدو نحو ماكيما بواسطة سلاسل السيطرة مع احترام الجدران
+  pullNPCToward(npc, targetPos, pullSpeed, dt) {
+    if (!npc || npc.hp <= 0) return;
+    const toMakima = targetPos.clone().sub(npc.group.position);
+    toMakima.y = 0;
+    const dist = toMakima.length();
+    if (dist > 2.35) {
+      toMakima.normalize();
+      npc.group.position.addScaledVector(toMakima, pullSpeed * dt);
+      if (this.city) {
+        this.city.resolveCircleCollision(npc.group.position, npc.radius);
+      }
+    }
+  }
+
   spawnMagicProjectile(originPos, targetPos, damage = 14) {
     const dir = targetPos.clone().sub(originPos);
     dir.y = 0;
@@ -394,16 +342,9 @@ export class CityNPCManager {
     orb.position.copy(originPos).add(new THREE.Vector3(0, 1.05, 0));
     this.scene.add(orb);
 
-    this.projectiles.push({
-      mesh: orb,
-      mat,
-      vel: dir.multiplyScalar(13.5),
-      life: 2.6,
-      damage
-    });
+    this.projectiles.push({ mesh: orb, mat, vel: dir.multiplyScalar(13.5), life: 2.6, damage });
   }
 
-  // [ANTI-GLITCH] فحص اصطدام المقذوف السحري بجدران المباني
   isPointInsideBuilding(pos) {
     if (!this.city || !this.city.colliders) return false;
     for (const box of this.city.colliders) {
@@ -414,14 +355,10 @@ export class CityNPCManager {
     return false;
   }
 
-  // ==========================================================================
-  // 7. حلقة التحديث الرئيسية لشخصيات المدينة والذكاء الاصطناعي
-  // ==========================================================================
   update(dt, elapsed, playerPos, cameraPos, onPlayerDamaged) {
     for (let i = this.npcs.length - 1; i >= 0; i--) {
       const npc = this.npcs[i];
 
-      // إدارة إعادة الإحياء أو حذف الزعماء المهزومين
       if (npc.hp <= 0) {
         if (npc.isBoss) {
           this.scene.remove(npc.group);
@@ -435,12 +372,12 @@ export class CityNPCManager {
           npc.hpBarGroup.visible = false;
           npc.hpFill.scale.x = 1;
           npc.hpFill.position.x = 0;
+          npc.hips.scale.set(1, 1, 1);
           npc.group.visible = true;
         }
         continue;
       }
 
-      // تدوير شريط الصحة ليواجه الكاميرا دائماً
       if (npc.hpBarGroup.visible && cameraPos) {
         npc.hpBarGroup.lookAt(cameraPos);
       }
@@ -448,12 +385,19 @@ export class CityNPCManager {
       if (npc.staggerTimer > 0) npc.staggerTimer -= dt;
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
 
+      // تأثير السحق الأرضي عند تعرض العدو للسحق السماوي
+      if (npc.crushTimer > 0) {
+        npc.crushTimer -= dt;
+        npc.hips.scale.y = THREE.MathUtils.lerp(npc.hips.scale.y, 0.56, 0.35);
+      } else {
+        npc.hips.scale.y = THREE.MathUtils.lerp(npc.hips.scale.y, 1.0, 0.2);
+      }
+
       const toPlayer = playerPos.clone().sub(npc.group.position);
       toPlayer.y = 0;
       const distToPlayer = toPlayer.length();
 
-      // إذا ابتعد اللاعب مسافة كبيرة، يعود المواطن لوضعه الطبيعي
-      if (!npc.isBoss && npc.state === 'COMBAT' && distToPlayer > 28) {
+      if (!npc.isBoss && npc.state === 'COMBAT' && distToPlayer > 32) {
         npc.state = 'PATROL';
         npc.hpBarGroup.visible = false;
       }
@@ -461,7 +405,6 @@ export class CityNPCManager {
       let moveSpeed = 0;
 
       if (npc.state === 'PATROL') {
-        // المشي المنظم على الرصيف من نقطة إلى نقطة
         const toTarget = npc.targetNode.clone().sub(npc.group.position);
         toTarget.y = 0;
         const dist = toTarget.length();
@@ -477,7 +420,6 @@ export class CityNPCManager {
           npc.facing = Math.atan2(toTarget.x, toTarget.z);
         }
       } else {
-        // وضع القتال التفاعلي حسب تخصص الشخصية
         const dirToPlayer = distToPlayer > 0.001 ? toPlayer.clone().normalize() : new THREE.Vector3(0, 0, 1);
         npc.facing = Math.atan2(dirToPlayer.x, dirToPlayer.z);
 
@@ -487,14 +429,12 @@ export class CityNPCManager {
             moveSpeed = arch.moveSpeed;
             npc.group.position.addScaledVector(dirToPlayer, moveSpeed * dt);
           } else if (npc.type === 'MAGIC' && distToPlayer < 5.0) {
-            // الساحر يتراجع للخلف إذا اقترب اللاعب منه كثيراً
             moveSpeed = 3.6;
             npc.group.position.addScaledVector(dirToPlayer, -moveSpeed * dt);
           } else if (npc.attackCooldown <= 0) {
             npc.attackAnimTimer = 0.45;
             npc.hasDealtDamageThisSwing = false;
             npc.attackCooldown = arch.cooldown;
-
             if (npc.type === 'MAGIC') {
               this.spawnMagicProjectile(npc.group.position, playerPos, arch.damage);
             }
@@ -502,14 +442,12 @@ export class CityNPCManager {
         }
       }
 
-      // [ANTI-GLITCH] منع اختراق الجدران والحفاظ على الارتفاع الدقيق للشارع أو الرصيف
       if (this.city) {
         this.city.resolveCircleCollision(npc.group.position, npc.radius);
         npc.group.position.y = this.city.getGroundHeightAt(npc.group.position.x, npc.group.position.z);
       }
       npc.group.rotation.y = npc.facing;
 
-      // تحريك أطراف الشخصية والهجوم
       if (npc.attackAnimTimer > 0) {
         npc.attackAnimTimer -= dt;
         const swing = Math.sin((1 - npc.attackAnimTimer / 0.45) * Math.PI);
@@ -525,7 +463,6 @@ export class CityNPCManager {
           npc.lArm.rotation.x = -1.9 * swing;
         }
 
-        // احتساب الضرر للاعب في منتصف ضربة السيف أو القتال اليدوي
         if (
           !npc.hasDealtDamageThisSwing &&
           npc.attackAnimTimer < 0.25 &&
@@ -551,13 +488,11 @@ export class CityNPCManager {
       }
     }
 
-    // تحديث المقذوفات السحرية
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
       p.mesh.position.addScaledVector(p.vel, dt);
 
-      // فحص إصابة اللاعب
       const playerCenter = playerPos.clone().add(new THREE.Vector3(0, 1.0, 0));
       if (p.mesh.position.distanceTo(playerCenter) < 0.85) {
         if (onPlayerDamaged) onPlayerDamaged(p.damage, 'ساحر طوكيو', 'MAGIC');
@@ -567,7 +502,6 @@ export class CityNPCManager {
         continue;
       }
 
-      // فحص الاصطدام بجدار مبنى أو انتهاء مدة المقذوف
       if (p.life <= 0 || this.isPointInsideBuilding(p.mesh.position)) {
         this.scene.remove(p.mesh);
         p.mat.dispose();
