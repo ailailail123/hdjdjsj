@@ -13,7 +13,6 @@
   <link rel="stylesheet" href="./style.css" />
 
   <style>
-    /* تنسيق أساسي مضمون حتى لو كان style.css قديماً أو لم يُحدّث بعد */
     html, body {
       margin: 0;
       padding: 0;
@@ -106,8 +105,16 @@
     #player-stats {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
       pointer-events: auto;
+    }
+
+    .player-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.85rem;
+      color: #e2e8f0;
     }
 
     .stat-row {
@@ -330,12 +337,15 @@
     </div>
   </div>
 
-  <!-- عنصر الكانفاس الرئيسي لـ WebGLRenderer -->
   <canvas id="game-canvas"></canvas>
 
   <div id="game-ui">
     <div id="hud-top">
       <div id="player-stats">
+        <div class="player-meta">
+          <span>المستوى: <strong id="player-level">1</strong></span>
+          <span>الأرواح: <strong id="souls-count">0</strong></span>
+        </div>
         <div class="stat-row">
           <span class="stat-label">الصحة</span>
           <div id="hp-bar-wrap" class="bar-wrap">
