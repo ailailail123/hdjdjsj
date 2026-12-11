@@ -10,8 +10,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Anime Souls 3D</title>
 
+  <!-- ربط ملف التنسيقات -->
   <link rel="stylesheet" href="./style.css" />
 
+  <!-- تعريف Three.js وإضافاتها بنفس الإصدار 0.169.0 -->
   <script type="importmap">
     {
       "imports": {
@@ -20,13 +22,61 @@
       }
     }
   </script>
+
+  <!-- إظهار أي خطأ برمجي أو خطأ تحميل ملفات مباشرة على الشاشة -->
+  <script>
+    (function () {
+      function showErrorBox(title, detail) {
+        var box = document.getElementById("error-banner");
+        var text = document.getElementById("error-banner-text");
+        if (!box || !text) return;
+        box.classList.remove("hidden");
+        box.style.display = "block";
+        text.textContent = title + (detail ? " — " + detail : "");
+      }
+
+      window.addEventListener("error", function (event) {
+        var file = event && event.filename ? event.filename.split("/").pop() : "ملف غير معروف";
+        var line = event && event.lineno ? " (السطر " + event.lineno + ")" : "";
+        var msg = event && event.message ? event.message : "خطأ غير متوقع";
+        showErrorBox("خلل في " + file + line, msg);
+      });
+
+      window.addEventListener("unhandledrejection", function (event) {
+        var reason = event && event.reason ? (event.reason.message || String(event.reason)) : "فشل تحميل مورد";
+        showErrorBox("خلل في تحميل الموارد أو الوحدات", reason);
+      });
+
+      window.addEventListener("DOMContentLoaded", function () {
+        var btnCloseErr = document.getElementById("btn-close-error");
+        if (btnCloseErr) {
+          btnCloseErr.addEventListener("click", function () {
+            var box = document.getElementById("error-banner");
+            if (box) {
+              box.classList.add("hidden");
+              box.style.display = "none";
+            }
+          });
+        }
+      });
+    })();
+  </script>
 </head>
 <body>
+  <!-- شريط تنبيه الأخطاء المباشر -->
+  <div id="error-banner" class="error-banner hidden" role="alert">
+    <div class="error-banner-header">
+      <strong>تنبيه بوجود خلل:</strong>
+      <button id="btn-close-error" class="close-btn" type="button">إخفاء</button>
+    </div>
+    <div id="error-banner-text" class="error-banner-text"></div>
+  </div>
+
   <!-- شاشة التحميل -->
   <div id="loading-screen" class="loading-screen">
     <div class="loading-card">
       <h1 class="game-title">Anime Souls 3D</h1>
-      <p id="loading-text" class="loading-text">جاري تجهيز المحرك وتحميل الشخصية...</p>
+      <p id="loading-text" class="loading-text">جاري تحميل اللعبة والشخصية...</p>
       <div class="loading-bar-track">
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
@@ -38,7 +88,7 @@
 
   <!-- واجهة المستخدم أثناء اللعب -->
   <div id="game-ui" class="game-ui">
-    <!-- الشريط العلوي: الطاقة والتحمل وأزرار القوائم -->
+    <!-- الشريط العلوي -->
     <div id="hud-top" class="hud-top">
       <div id="player-stats" class="player-stats">
         <div class="stat-row">
@@ -69,7 +119,7 @@
       <div id="inventory-list" class="inventory-list"></div>
     </div>
 
-    <!-- أدوات التحكم باللمس للآيباد والموبايل -->
+    <!-- أدوات التحكم باللمس للآيباد -->
     <div id="touch-controls" class="touch-controls">
       <div id="joystick-zone" class="joystick-zone"></div>
       <div id="action-buttons" class="action-buttons">
