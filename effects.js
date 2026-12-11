@@ -1,98 +1,300 @@
 // ============================================================================
-// effects.js — نظام القدرات القتالية والمؤثرات البصرية ثلاثية الأبعاد (60+ FPS)
+// effects.js — نظام المؤثرات البصرية (BANG المعاد بناؤها بأسلوب Anime VFX + باقي القدرات)
 // ============================================================================
 import * as THREE from 'three';
 
-export class EffectsSystem {
-  constructor(scene) {
-    this.scene = scene;
-    this.activeEffects = [];
-    this.sparks = [];
-    this._tmpVec = new THREE.Vector3();
-    this._tmpVec2 = new THREE.Vector3();
-    this._upAxis = new THREE.Vector3(0, 1, 0);
+const BANG_BEAM_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uProgress;
+  uniform float uDistortStrength;
 
-    this.textures = {
-      sigil: this._createControlSigilTexture(),
-      vortex: this._createVortexStreakTexture()
-    };
+  varying vec2 vUv;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
 
-    this.shared = {
-      chainLinkGeo: this._createChainLinkGeometry(),
-      sparkGeo: new THREE.OctahedronGeometry(0.085, 0),
-      ringGeo: new THREE.TorusGeometry(1, 0.045, 8, 32),
-      thinRingGeo: new THREE.TorusGeometry(1, 0.022, 8, 36),
-      pillarCoreGeo: new THREE.CylinderGeometry(0.28, 0.36, 22, 14, 1, true),
-      pillarOuterGeo: new THREE.CylinderGeometry(0.75, 1.05, 22, 16, 1, true)
-    };
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
 
-    this._initSlashRibbon();
-    this._initLevitationRings();
+    // تشويه عضوي على طول الشعاع وحوله بدون الاعتماد على شبكة كثيفة
+    float waveA = sin(uv.x * 18.0 - uTime * 26.0 + pos.y * 9.0);
+    float waveB = cos(uv.x * 11.0 - uTime * 19.0 + pos.z * 9.0);
+    float taper = sin(clamp(uv.x, 0.0, 1.0) * 3.14159265);
+
+    pos.y += waveA * uDistortStrength * taper;
+    pos.z += waveB * uDistortStrength * taper;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPosition.xyz);
+
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const BANG_BEAM_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uTex;
+  uniform float uTime;
+  uniform float uProgress;
+  uniform float uDissolve;
+  uniform vec3 uCoreColor;
+  uniform vec3 uMidColor;
+  uniform vec3 uRimColor;
+  uniform float uOpacity;
+  uniform float uImpactFlash;
+
+  varying vec2 vUv;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(234.34, 435.345));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
   }
 
-  // --------------------------------------------------------------------------
-  // 1. نسيج ختم السيطرة الدائري لقدرة السحق (Canvas Procedural Seal)
-  // --------------------------------------------------------------------------
-  _createControlSigilTexture() {
-    const size = 256;
+  float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  void main() {
+    // تشويه UV لتدفق خطوط الطاقة وقص الحواف عبر Dissolve
+    vec2 flowUv = vec2(
+      vUv.x * 2.2 - uTime * 3.4,
+      vUv.y + valueNoise(vec2(vUv.x * 9.0, vUv.y * 5.0 - uTime * 6.0)) * 0.14 - 0.07
+    );
+
+    vec4 texSample = texture2D(uTex, fract(flowUv));
+    float streak = texSample.r;
+
+    // Fresnel / Rim ناعم لإبراز الحواف القرمزية العميقة
+    float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+    float fresnel = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.85);
+
+    // تلاشي الذيل والمقدمة + ذوبان Dissolve تدريجي مع تقدم عمر المؤثر
+    float headFade = smoothstep(0.0, 0.12, vUv.x);
+    float tailFade = smoothstep(1.0, 0.18 + uProgress * 0.65, vUv.x);
+    float edgeMask = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.75, vUv.y);
+
+    float noiseMask = valueNoise(vec2(vUv.x * 14.0 - uTime * 8.0, vUv.y * 7.0));
+    float dissolveCut = smoothstep(uDissolve - 0.18, uDissolve + 0.18, noiseMask * 0.75 + streak * 0.45);
+
+    float intensity = clamp(streak * 0.85 + fresnel * 0.75, 0.0, 1.35);
+    vec3 col = mix(uMidColor, uCoreColor, clamp(streak * 0.7, 0.0, 1.0));
+    col = mix(col, uRimColor, fresnel * 0.65);
+
+    // ومضة إطار أنمي قصيرة جداً عند بداية الانطلاق
+    col = mix(col, vec3(0.95, 0.16, 0.24), uImpactFlash * 0.45);
+
+    float alpha = headFade * tailFade * edgeMask * dissolveCut * uOpacity * clamp(intensity, 0.15, 1.0);
+    if (alpha < 0.015) discard;
+
+    gl_FragColor = vec4(col * (1.0 + fresnel * 0.45), alpha);
+  }
+`;
+
+const PRESSURE_CORE_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vUv;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    float pulse = 1.0 + sin(uTime * 28.0 + pos.y * 12.0) * 0.08;
+    pos *= pulse;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPosition.xyz);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const PRESSURE_CORE_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uDissolve;
+  uniform vec3 uDeepCrimson;
+  uniform vec3 uBrightCrimson;
+  uniform float uOpacity;
+
+  varying vec2 vUv;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+
+  void main() {
+    float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+    float rim = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.5);
+    float n = noise(vUv * 8.0 - vec2(uTime * 5.0, uTime * 3.5));
+    float dissolve = smoothstep(uDissolve - 0.2, uDissolve + 0.2, n);
+
+    vec3 col = mix(uDeepCrimson, uBrightCrimson, rim * 0.8 + n * 0.35);
+    float alpha = (0.35 + rim * 0.65) * dissolve * uOpacity;
+    if (alpha < 0.02) discard;
+
+    gl_FragColor = vec4(col * (1.0 + rim * 0.5), alpha);
+  }
+`;
+
+export class EffectsSystem {
+  constructor(scene, qualityPreset = 'HIGH') {
+    this.scene = scene;
+    this.effects = [];
+    this.qualityPreset = 'HIGH';
+
+    // خامة مرسومة يدوياً (Hand-Painted Canvas Texture) لشعاع بانغ وموجات السيطرة
+    this.bangStreakTexture = this._createBangHandPaintedTexture();
+
+    // خامات أخرى للمؤثرات المتبقية (سيتم تطويرها لاحقاً مرحلة بمرحلة)
+    this.sigilTexture = this._createControlSigilTexture();
+    this.vortexTexture = this._createVortexStreakTexture();
+    this.chainLinkGeo = this._createChainLinkGeometry();
+
+    this.slashRibbon = this._initSlashRibbon();
+    this.levitationRings = this._initLevitationRings();
+
+    this.setQualityPreset(qualityPreset);
+  }
+
+  setQualityPreset(preset) {
+    const normalized = (preset || 'HIGH').toUpperCase();
+    if (normalized === 'LOW' || normalized === 'MEDIUM' || normalized === 'HIGH') {
+      this.qualityPreset = normalized;
+    } else {
+      this.qualityPreset = 'HIGH';
+    }
+  }
+
+  _getQualityConfig() {
+    if (this.qualityPreset === 'LOW') {
+      return {
+        radialSegments: 12,
+        lengthSegments: 16,
+        shardCount: 6,
+        includeOuterSheath: false,
+        impactFlashDuration: 0.035
+      };
+    }
+    if (this.qualityPreset === 'MEDIUM') {
+      return {
+        radialSegments: 18,
+        lengthSegments: 24,
+        shardCount: 12,
+        includeOuterSheath: true,
+        impactFlashDuration: 0.045
+      };
+    }
+    return {
+      radialSegments: 24,
+      lengthSegments: 32,
+      shardCount: 18,
+      includeOuterSheath: true,
+      impactFlashDuration: 0.055
+    };
+  }
+
+  // خامة مرسومة بفرشاة أنمي/حبر قرمزية داكنة لشعاع BANG (بدون أي ضجيج عشوائي)
+  _createBangHandPaintedTexture() {
     const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = 512;
+    canvas.height = 128;
     const ctx = canvas.getContext('2d');
-    const c = size / 2;
 
-    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#090306';
+    ctx.fillRect(0, 0, 512, 128);
 
-    // توهج خارجي ناعم
-    const radial = ctx.createRadialGradient(c, c, 12, c, c, c - 4);
-    radial.addColorStop(0, 'rgba(250, 204, 21, 0.35)');
-    radial.addColorStop(0.55, 'rgba(225, 29, 72, 0.28)');
-    radial.addColorStop(0.88, 'rgba(136, 19, 55, 0.45)');
-    radial.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = radial;
-    ctx.beginPath();
-    ctx.arc(c, c, c - 4, 0, Math.PI * 2);
-    ctx.fill();
+    // تدرج مركزي كثيف يعطي إحساس الضغط والسيطرة
+    const centerGrad = ctx.createLinearGradient(0, 0, 0, 128);
+    centerGrad.addColorStop(0.0, 'rgba(60, 4, 14, 0.0)');
+    centerGrad.addColorStop(0.25, 'rgba(153, 10, 32, 0.65)');
+    centerGrad.addColorStop(0.5, 'rgba(235, 35, 62, 1.0)');
+    centerGrad.addColorStop(0.75, 'rgba(153, 10, 32, 0.65)');
+    centerGrad.addColorStop(1.0, 'rgba(60, 4, 14, 0.0)');
+    ctx.fillStyle = centerGrad;
+    ctx.fillRect(0, 0, 512, 128);
 
-    // دوائر الختم المتداخلة
-    const rings = [
-      { r: 118, w: 4, color: '#facc15' },
-      { r: 106, w: 2, color: '#fb7185' },
-      { r: 78,  w: 3.5, color: '#f43f5e' },
-      { r: 46,  w: 2.5, color: '#fef08a' },
-      { r: 20,  w: 3, color: '#ef4444' }
+    // خطوط فرشاة طولية حادة ومنضبطة توحي بسرعة واندفاع السيطرة
+    const strokes = [
+      { y: 24, h: 4, a: 0.75 },
+      { y: 40, h: 7, a: 0.92 },
+      { y: 58, h: 12, a: 1.0 },
+      { y: 74, h: 6, a: 0.85 },
+      { y: 92, h: 8, a: 0.9 },
+      { y: 106, h: 4, a: 0.7 }
     ];
-    rings.forEach((ring) => {
-      ctx.strokeStyle = ring.color;
-      ctx.lineWidth = ring.w;
-      ctx.beginPath();
-      ctx.arc(c, c, ring.r, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-
-    // نجمة هندسية ثمانية داخل الختم
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-    ctx.lineWidth = 2;
-    for (let rot = 0; rot < 2; rot++) {
-      ctx.beginPath();
-      for (let i = 0; i <= 4; i++) {
-        const ang = (i * Math.PI) / 2 + (rot * Math.PI) / 4;
-        const x = c + Math.cos(ang) * 106;
-        const y = c + Math.sin(ang) * 106;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+    for (const s of strokes) {
+      ctx.fillStyle = `rgba(255, 95, 115, ${s.a})`;
+      ctx.fillRect(0, s.y, 512, s.h);
     }
 
-    // خطوط شعاعية دقيقة
-    ctx.strokeStyle = 'rgba(251, 113, 133, 0.5)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI * 2) / 16;
+    // خطوط قاطعة خفيفة تعطي إحساس الإيقاع الحركي للأنمي
+    ctx.fillStyle = 'rgba(20, 2, 6, 0.55)';
+    for (let x = 24; x < 512; x += 68) {
+      ctx.fillRect(x, 12, 14, 104);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  _createControlSigilTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    const cx = 128;
+    const cy = 128;
+    ctx.strokeStyle = '#ff2a4b';
+    ctx.shadowColor = '#b91c1c';
+    ctx.shadowBlur = 12;
+
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 110, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 86, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 6; i++) {
+      const a1 = (i / 6) * Math.PI * 2;
+      const a2 = ((i + 2) / 6) * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(c + Math.cos(a) * 46, c + Math.sin(a) * 46);
-      ctx.lineTo(c + Math.cos(a) * 118, c + Math.sin(a) * 118);
+      ctx.moveTo(cx + Math.cos(a1) * 86, cy + Math.sin(a1) * 86);
+      ctx.lineTo(cx + Math.cos(a2) * 86, cy + Math.sin(a2) * 86);
       ctx.stroke();
     }
 
@@ -102,728 +304,720 @@ export class EffectsSystem {
   }
 
   _createVortexStreakTexture() {
-    const w = 128;
-    const h = 128;
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = 256;
+    canvas.height = 64;
     const ctx = canvas.getContext('2d');
-
-    ctx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 14; i++) {
-      const x = (i / 14) * w;
-      const grad = ctx.createLinearGradient(x, 0, x + 8, h);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      grad.addColorStop(0.5, i % 2 === 0 ? 'rgba(251, 113, 133, 0.85)' : 'rgba(250, 204, 21, 0.75)');
-      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, 0, 4, h);
-    }
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0.0, 'rgba(255, 30, 60, 0.0)');
+    grad.addColorStop(0.3, 'rgba(220, 20, 45, 0.85)');
+    grad.addColorStop(0.75, 'rgba(255, 85, 105, 0.95)');
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 12, 256, 40);
 
     const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     return tex;
   }
 
   _createChainLinkGeometry() {
-    const geo = new THREE.TorusGeometry(0.09, 0.025, 6, 14);
-    geo.scale(0.72, 1.48, 0.72);
-    return geo;
+    return new THREE.TorusGeometry(0.11, 0.026, 8, 14);
   }
 
-  // --------------------------------------------------------------------------
-  // 2. أثر ضربة السيف المتدرج (Slash Ribbon)
-  // --------------------------------------------------------------------------
   _initSlashRibbon() {
-    this.maxSlashSegments = 16;
-    this.slashTrail = [];
+    const maxPoints = 18;
+    const positions = new Float32Array(maxPoints * 2 * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-    const vertCount = this.maxSlashSegments * 2;
-    const positions = new Float32Array(vertCount * 3);
-    const colors = new Float32Array(vertCount * 3);
     const indices = [];
-
-    for (let i = 0; i < this.maxSlashSegments - 1; i++) {
+    for (let i = 0; i < maxPoints - 1; i++) {
       const a = i * 2;
       const b = a + 1;
       const c = a + 2;
       const d = a + 3;
       indices.push(a, b, c, b, d, c);
     }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setIndex(indices);
-    geo.setDrawRange(0, 0);
 
     const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
+      color: 0xe11d48,
       transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.0,
       side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
       depthWrite: false
     });
 
-    this.slashMesh = new THREE.Mesh(geo, mat);
-    this.slashMesh.frustumCulled = false;
-    this.slashMesh.visible = false;
-    this.scene.add(this.slashMesh);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+
+    return { mesh, geo, mat, maxPoints, points: [] };
   }
 
-  recordSlashPoint(basePos, tipPos, isActive, comboStep = 1) {
-    if (!basePos || !tipPos) return;
-
-    if (isActive) {
-      // تجنب النقاط المتطابقة أو القيم غير الصالحة
-      if (basePos.distanceToSquared(tipPos) > 0.001) {
-        this.slashTrail.unshift({
-          base: basePos.clone(),
-          tip: tipPos.clone(),
-          step: comboStep
-        });
-        if (this.slashTrail.length > this.maxSlashSegments) {
-          this.slashTrail.pop();
-        }
-      }
-    } else if (this.slashTrail.length > 0) {
-      // تلاشي ناعم لأثر السيف بعد انتهاء الضربة
-      this.slashTrail.pop();
+  recordSlashPoint(innerPt, outerPt) {
+    const r = this.slashRibbon;
+    r.points.unshift({ inner: innerPt.clone(), outer: outerPt.clone(), age: 0 });
+    if (r.points.length > r.maxPoints) {
+      r.points.pop();
     }
+    this._rebuildSlashGeometry();
+  }
 
-    const count = this.slashTrail.length;
-    if (count < 2) {
-      this.slashMesh.visible = false;
-      this.slashMesh.geometry.setDrawRange(0, 0);
+  _rebuildSlashGeometry() {
+    const r = this.slashRibbon;
+    const posAttr = r.geo.getAttribute('position');
+    const arr = posAttr.array;
+
+    if (r.points.length < 2) {
+      r.mat.opacity = 0;
       return;
     }
 
-    const posAttr = this.slashMesh.geometry.attributes.position;
-    const colAttr = this.slashMesh.geometry.attributes.color;
+    const lastInner = r.points[r.points.length - 1].inner;
+    const lastOuter = r.points[r.points.length - 1].outer;
 
-    // ألوان مخصصة لكل ضربة في الكومبو
-    let tipR = 1.0, tipG = 0.35, tipB = 0.55;
-    let baseR = 0.65, baseG = 0.05, baseB = 0.22;
-    if (comboStep === 2) {
-      tipR = 1.0; tipG = 0.88; tipB = 0.32;
-      baseR = 0.90; baseG = 0.15; baseB = 0.35;
-    } else if (comboStep >= 3) {
-      tipR = 1.0; tipG = 0.98; tipB = 0.85;
-      baseR = 0.98; baseG = 0.55; baseB = 0.15;
-    }
-
-    for (let i = 0; i < count; i++) {
-      const pt = this.slashTrail[i];
-      const lifeRatio = 1 - i / (count - 1);
-      const fade = lifeRatio * lifeRatio;
-
-      const vIdx = i * 2;
-      posAttr.setXYZ(vIdx, pt.base.x, pt.base.y, pt.base.z);
-      posAttr.setXYZ(vIdx + 1, pt.tip.x, pt.tip.y, pt.tip.z);
-
-      colAttr.setXYZ(vIdx, baseR * fade * 0.55, baseG * fade * 0.55, baseB * fade * 0.55);
-      colAttr.setXYZ(vIdx + 1, tipR * fade, tipG * fade, tipB * fade);
+    for (let i = 0; i < r.maxPoints; i++) {
+      const pt = i < r.points.length ? r.points[i] : { inner: lastInner, outer: lastOuter };
+      const idx = i * 6;
+      arr[idx] = pt.inner.x;
+      arr[idx + 1] = pt.inner.y;
+      arr[idx + 2] = pt.inner.z;
+      arr[idx + 3] = pt.outer.x;
+      arr[idx + 4] = pt.outer.y;
+      arr[idx + 5] = pt.outer.z;
     }
 
     posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
-    this.slashMesh.geometry.setDrawRange(0, (count - 1) * 6);
-    this.slashMesh.visible = true;
+    r.mat.opacity = 0.72;
   }
 
-  // --------------------------------------------------------------------------
-  // 3. هالة الطيران والتحليق أسفل القدمين
-  // --------------------------------------------------------------------------
   _initLevitationRings() {
-    this.levitateGroup = new THREE.Group();
-    this.levitateGroup.visible = false;
-
-    const outerMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const innerMat = new THREE.MeshBasicMaterial({
-      color: 0xf43f5e,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-
-    this.levitateOuter = new THREE.Mesh(this.shared.thinRingGeo, outerMat);
-    this.levitateOuter.rotation.x = Math.PI / 2;
-    this.levitateOuter.scale.setScalar(0.75);
-
-    this.levitateInner = new THREE.Mesh(this.shared.thinRingGeo, innerMat);
-    this.levitateInner.rotation.x = Math.PI / 2;
-    this.levitateInner.scale.setScalar(0.46);
-
-    this.levitateGroup.add(this.levitateOuter, this.levitateInner);
-    this.scene.add(this.levitateGroup);
-  }
-
-  // --------------------------------------------------------------------------
-  // 4. قدرة بانغ (Bang — بوابة تصويب + شعاع لولبي + حلقات اختراق الصوت)
-  // --------------------------------------------------------------------------
-  spawnBangBeam(origin, dir, beamLen = 36) {
-    const direction = dir.clone();
-    if (direction.lengthSq() < 1e-6) direction.set(0, 0, 1);
-    direction.normalize();
-
     const group = new THREE.Group();
-    group.position.copy(origin);
-    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
+    group.visible = false;
     this.scene.add(group);
 
-    // أ) بوابة تصويب أمام الإصبع
-    const muzzleSeal = new THREE.Group();
-    const sealOuter = new THREE.Mesh(
-      this.shared.ringGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xfacc15,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    sealOuter.scale.setScalar(0.65);
-
-    const sealInner = new THREE.Mesh(
-      this.shared.thinRingGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xf43f5e,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    sealInner.scale.setScalar(0.38);
-    muzzleSeal.add(sealOuter, sealInner);
-    group.add(muzzleSeal);
-
-    // ب) قلب الشعاع الساطع
-    const coreGeo = new THREE.CylinderGeometry(0.14, 0.24, beamLen, 12, 1, true);
-    coreGeo.rotateX(Math.PI / 2);
-    coreGeo.translate(0, 0, beamLen * 0.5);
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xfffbeb,
-      transparent: true,
-      opacity: 0.96,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    group.add(coreMesh);
-
-    // ج) غلاف الطاقة القرمزي الخارجي
-    const outerGeo = new THREE.CylinderGeometry(0.36, 0.62, beamLen, 14, 1, true);
-    outerGeo.rotateX(Math.PI / 2);
-    outerGeo.translate(0, 0, beamLen * 0.5);
+    const outerGeo = new THREE.RingGeometry(0.62, 0.74, 28);
+    outerGeo.rotateX(-Math.PI / 2);
     const outerMat = new THREE.MeshBasicMaterial({
-      color: 0xe11d48,
+      color: 0xbe123c,
       transparent: true,
-      opacity: 0.62,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.6,
       side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
       depthWrite: false
     });
     const outerMesh = new THREE.Mesh(outerGeo, outerMat);
     group.add(outerMesh);
 
-    // د) شريط لولبي ملتف حول الشعاع
-    const spiralPts = [];
-    const turns = 5.5;
-    const samples = 44;
-    for (let i = 0; i <= samples; i++) {
-      const t = i / samples;
-      const ang = t * Math.PI * 2 * turns;
-      const rad = 0.34 + t * 0.25;
-      spiralPts.push(new THREE.Vector3(Math.cos(ang) * rad, Math.sin(ang) * rad, t * beamLen));
-    }
-    const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
-    const spiralGeo = new THREE.TubeGeometry(spiralCurve, 40, 0.045, 5, false);
-    const spiralMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const spiralMesh = new THREE.Mesh(spiralGeo, spiralMat);
-    group.add(spiralMesh);
-
-    // هـ) 5 حلقات اختراق حاجز الصوت على طول المسار
-    const sonicRings = [];
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xfda4af,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    for (let i = 0; i < 5; i++) {
-      const rMesh = new THREE.Mesh(this.shared.thinRingGeo, ringMat);
-      const startZ = 1.5 + i * (beamLen * 0.19);
-      rMesh.position.z = startZ;
-      const baseScale = 0.45 + i * 0.14;
-      rMesh.scale.setScalar(baseScale);
-      group.add(rMesh);
-      sonicRings.push({ mesh: rMesh, startZ, baseScale });
-    }
-
-    this.activeEffects.push({
-      type: 'BANG',
-      group,
-      age: 0,
-      maxLife: 0.42,
-      ownGeometries: [coreGeo, outerGeo, spiralGeo],
-      ownMaterials: [sealOuter.material, sealInner.material, coreMat, outerMat, spiralMat, ringMat],
-      update(t) {
-        const inv = 1 - t;
-        const widthPulse = Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5) * inv;
-
-        coreMesh.scale.set(widthPulse * 1.15, widthPulse * 1.15, 1);
-        outerMesh.scale.set(0.4 + t * 1.35, 0.4 + t * 1.35, 1);
-        spiralMesh.rotation.z = t * 14;
-        spiralMesh.scale.set(0.7 + t * 0.7, 0.7 + t * 0.7, 1);
-
-        muzzleSeal.rotation.z = t * 10;
-        muzzleSeal.scale.setScalar(1 + t * 0.9);
-
-        coreMat.opacity = inv * 0.98;
-        outerMat.opacity = inv * 0.65;
-        spiralMat.opacity = inv * 0.88;
-        ringMat.opacity = inv * 0.85;
-        sealOuter.material.opacity = inv * 0.95;
-        sealInner.material.opacity = inv * 0.95;
-
-        for (let i = 0; i < sonicRings.length; i++) {
-          const sr = sonicRings[i];
-          sr.mesh.position.z = sr.startZ + t * 4.5;
-          const sc = sr.baseScale * (1 + t * 1.45);
-          sr.mesh.scale.setScalar(sc);
-        }
-      }
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 5. قدرة سلاسل السيطرة (3D Interlocking Chains + Binding Collar)
-  // --------------------------------------------------------------------------
-  spawnControlChain(playerPos, targetNpc, duration = 2.2) {
-    if (!playerPos || !targetNpc) return;
-
-    const group = new THREE.Group();
-    this.scene.add(group);
-
-    const crimsonMat = new THREE.MeshBasicMaterial({
-      color: 0xe11d48,
-      transparent: true,
-      opacity: 0.95
-    });
-    const goldMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.95
-    });
-
-    const maxLinks = 26;
-    const links = [];
-    for (let i = 0; i < maxLinks; i++) {
-      const linkMesh = new THREE.Mesh(
-        this.shared.chainLinkGeo,
-        i % 2 === 0 ? crimsonMat : goldMat
-      );
-      group.add(linkMesh);
-      links.push(linkMesh);
-    }
-
-    // طوق تقييد يلتف حول جسد العدو المستهدف
-    const collarRing = new THREE.Mesh(this.shared.ringGeo, goldMat);
-    collarRing.rotation.x = Math.PI / 2;
-    collarRing.scale.setScalar(0.58);
-    group.add(collarRing);
-
-    const startRef = playerPos;
-    const upVec = this._upAxis;
-    const pA = new THREE.Vector3();
-    const pB = new THREE.Vector3();
-    const linkDir = new THREE.Vector3();
-    const linkQuat = new THREE.Quaternion();
-    const twistQuat = new THREE.Quaternion();
-
-    this.activeEffects.push({
-      type: 'CHAIN',
-      group,
-      age: 0,
-      maxLife: duration,
-      ownGeometries: [],
-      ownMaterials: [crimsonMat, goldMat],
-      update(t, dt, elapsed) {
-        const targetPos = targetNpc.group ? targetNpc.group.position : targetNpc;
-        // إنهاء السلسلة فوراً إذا مات العدو أو اختفى
-        if (!targetPos || (typeof targetNpc.hp === 'number' && targetNpc.hp <= 0)) {
-          this.age = this.maxLife;
-          return;
-        }
-
-        pA.set(startRef.x, startRef.y + 1.05, startRef.z);
-        pB.set(targetPos.x, targetPos.y + 1.05, targetPos.z);
-
-        const dist = pA.distanceTo(pB);
-        if (dist < 0.1) return;
-
-        linkDir.subVectors(pB, pA).normalize();
-        linkQuat.setFromUnitVectors(upVec, linkDir);
-
-        // حركة انطلاق السلسلة في أول 0.12 ثانية
-        const extendRatio = Math.min(1, t * 14);
-        const visibleCount = Math.max(2, Math.min(maxLinks, Math.floor(dist / 0.24)));
-
-        // ارتخاء بسيط (Catenary sag) ونبض شدّ
-        const sagAmount = Math.sin(Math.min(1, t * 4) * Math.PI) * 0.25;
-
-        for (let i = 0; i < maxLinks; i++) {
-          const m = links[i];
-          if (i >= visibleCount) {
-            m.visible = false;
-            continue;
-          }
-          m.visible = true;
-          const frac = (i / Math.max(1, visibleCount - 1)) * extendRatio;
-          m.position.lerpVectors(pA, pB, frac);
-          m.position.y -= Math.sin(frac * Math.PI) * sagAmount;
-
-          // تدوير كل حلقة 90 درجة عن السابقة لتبدو كسلسلة متشابكة حقيقية
-          twistQuat.setFromAxisAngle(upVec, (i % 2) * (Math.PI * 0.5) + elapsed * 4);
-          m.quaternion.copy(linkQuat).multiply(twistQuat);
-        }
-
-        collarRing.position.copy(pB);
-        collarRing.rotation.z = elapsed * 6;
-        const pulse = 0.54 + Math.sin(elapsed * 18) * 0.06;
-        collarRing.scale.setScalar(pulse);
-
-        const fadeOut = t > 0.78 ? (1 - t) / 0.22 : 1.0;
-        crimsonMat.opacity = fadeOut * 0.95;
-        goldMat.opacity = fadeOut * 0.95;
-      }
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 6. قدرة السحق المداري (Orbital Crush Domain — ختم أرضي + قبة ضغط هابطة)
-  // --------------------------------------------------------------------------
-  spawnOrbitalCrushDomain(centerPos, radius = 14) {
-    const domainRadius = Math.min(radius, 13.5);
-    const group = new THREE.Group();
-    group.position.set(centerPos.x, centerPos.y + 0.05, centerPos.z);
-    this.scene.add(group);
-
-    // أ) ختم السيطرة الأرضي المرسوم
-    const sealGeo = new THREE.PlaneGeometry(domainRadius * 2, domainRadius * 2);
-    sealGeo.rotateX(-Math.PI / 2);
-    const sealMat = new THREE.MeshBasicMaterial({
-      map: this.textures.sigil,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const sealMesh = new THREE.Mesh(sealGeo, sealMat);
-    group.add(sealMesh);
-
-    // ب) 3 حلقات طاقة ثلاثية الأبعاد تدور باتجاهات متعاكسة
-    const ringMatA = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const ringMatB = new THREE.MeshBasicMaterial({
-      color: 0xe11d48,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-
-    const outer3DRing = new THREE.Mesh(this.shared.thinRingGeo, ringMatA);
-    outer3DRing.rotation.x = Math.PI / 2;
-    outer3DRing.position.y = 0.25;
-    outer3DRing.scale.setScalar(domainRadius * 0.95);
-
-    const mid3DRing = new THREE.Mesh(this.shared.thinRingGeo, ringMatB);
-    mid3DRing.rotation.x = Math.PI / 2;
-    mid3DRing.position.y = 0.55;
-    mid3DRing.scale.setScalar(domainRadius * 0.65);
-
-    group.add(outer3DRing, mid3DRing);
-
-    // ج) أسطوانة/قبة ضغط الجاذبية الهابطة من الأعلى
-    const pressGeo = new THREE.CylinderGeometry(domainRadius * 0.88, domainRadius * 0.96, 6.5, 24, 1, true);
-    const pressMat = new THREE.MeshBasicMaterial({
-      map: this.textures.vortex,
-      color: 0xc084fc,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const pressMesh = new THREE.Mesh(pressGeo, pressMat);
-    pressMesh.position.y = 7.5;
-    group.add(pressMesh);
-
-    this.activeEffects.push({
-      type: 'CRUSH_DOMAIN',
-      group,
-      age: 0,
-      maxLife: 1.45,
-      ownGeometries: [sealGeo, pressGeo],
-      ownMaterials: [sealMat, ringMatA, ringMatB, pressMat],
-      update(t) {
-        // حركة السحق الهابطة السريعة في بداية القدرة
-        const slamT = Math.min(1, t / 0.26);
-        const easeSlam = 1 - Math.pow(1 - slamT, 3);
-        pressMesh.position.y = THREE.MathUtils.lerp(8.5, 1.4, easeSlam);
-        pressMesh.scale.y = THREE.MathUtils.lerp(1.35, 0.28, easeSlam);
-        pressMesh.rotation.y = t * 5.0;
-
-        sealMesh.rotation.y = t * 1.4;
-        outer3DRing.rotation.z = -t * 2.5;
-        mid3DRing.rotation.z = t * 3.8;
-
-        const fade = t > 0.65 ? (1 - t) / 0.35 : 1.0;
-        sealMat.opacity = fade * 0.95;
-        ringMatA.opacity = fade * 0.85;
-        ringMatB.opacity = fade * 0.85;
-        pressMat.opacity = (1 - t) * 0.75;
-      }
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 7. عمود الحكم (Judgment Pillar — صاعقة سماوية مزدوجة الطبقات)
-  // --------------------------------------------------------------------------
-  spawnJudgmentPillar(targetPos) {
-    const group = new THREE.Group();
-    group.position.set(targetPos.x, targetPos.y, targetPos.z);
-    this.scene.add(group);
-
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const coreMesh = new THREE.Mesh(this.shared.pillarCoreGeo, coreMat);
-    coreMesh.position.y = 11;
-
-    const outerMat = new THREE.MeshBasicMaterial({
-      map: this.textures.vortex,
-      color: 0xe11d48,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const outerMesh = new THREE.Mesh(this.shared.pillarOuterGeo, outerMat);
-    outerMesh.position.y = 11;
-
-    const groundRingMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const groundRing = new THREE.Mesh(this.shared.ringGeo, groundRingMat);
-    groundRing.rotation.x = Math.PI / 2;
-    groundRing.position.y = 0.12;
-
-    group.add(coreMesh, outerMesh, groundRing);
-
-    this.activeEffects.push({
-      type: 'PILLAR',
-      group,
-      age: 0,
-      maxLife: 0.62,
-      ownGeometries: [],
-      ownMaterials: [coreMat, outerMat, groundRingMat],
-      update(t) {
-        const inv = 1 - t;
-        const beamScale = (t < 0.2 ? t / 0.2 : 1) * inv;
-        coreMesh.scale.set(beamScale * 1.2, 1, beamScale * 1.2);
-        outerMesh.scale.set(0.65 + t * 0.85, 1, 0.65 + t * 0.85);
-        outerMesh.rotation.y = t * 9;
-
-        groundRing.scale.setScalar(0.5 + t * 3.4);
-
-        coreMat.opacity = inv * 0.95;
-        outerMat.opacity = inv * 0.85;
-        groundRingMat.opacity = inv * 0.95;
-      }
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 8. موجات الصدمة والشرارات (Shockwave Rings & Sparks)
-  // --------------------------------------------------------------------------
-  spawnShockwaveRing(originPos, color = 0xef4444, maxRadius = 4.5) {
-    const group = new THREE.Group();
-    group.position.set(originPos.x, originPos.y + 0.14, originPos.z);
-    this.scene.add(group);
-
-    const matMain = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const matEcho = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+    const innerGeo = new THREE.RingGeometry(0.32, 0.39, 24);
+    innerGeo.rotateX(-Math.PI / 2);
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
       transparent: true,
       opacity: 0.75,
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
+    const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+    innerMesh.position.y = 0.04;
+    group.add(innerMesh);
 
-    const mainRing = new THREE.Mesh(this.shared.ringGeo, matMain);
-    mainRing.rotation.x = Math.PI / 2;
-
-    const echoRing = new THREE.Mesh(this.shared.thinRingGeo, matEcho);
-    echoRing.rotation.x = Math.PI / 2;
-
-    group.add(mainRing, echoRing);
-
-    this.activeEffects.push({
-      type: 'SHOCKWAVE',
-      group,
-      age: 0,
-      maxLife: 0.45,
-      ownGeometries: [],
-      ownMaterials: [matMain, matEcho],
-      update(t) {
-        const ease = 1 - Math.pow(1 - t, 3);
-        const inv = 1 - t;
-        mainRing.scale.setScalar(0.35 + ease * maxRadius);
-        echoRing.scale.setScalar(0.2 + ease * maxRadius * 0.72);
-        matMain.opacity = inv * 0.92;
-        matEcho.opacity = inv * 0.75;
-      }
-    });
+    return { group, outerMesh, innerMesh, outerMat, innerMat };
   }
 
-  spawnSparks(originPos, color = 0xfacc15, count = 10) {
-    const safeCount = Math.min(count, 22);
-    const mat = new THREE.MeshBasicMaterial({
-      color,
+  updateLevitationAura(active, dt, elapsed, groundPos) {
+    const aura = this.levitationRings;
+    if (!active) {
+      aura.group.visible = false;
+      return;
+    }
+    aura.group.visible = true;
+    aura.group.position.set(groundPos.x, groundPos.y + 0.05, groundPos.z);
+    aura.outerMesh.rotation.z += dt * 2.4;
+    aura.innerMesh.rotation.z -= dt * 3.6;
+    const pulse = 1 + Math.sin(elapsed * 8) * 0.07;
+    aura.outerMesh.scale.setScalar(pulse);
+    aura.innerMesh.scale.setScalar(2 - pulse);
+  }
+
+  // ==========================================================================
+  // قدرة «بانغ» (BANG) — معاد بناؤها بأسلوب High-End Cinematic Anime VFX
+  // ==========================================================================
+  spawnBangBeam(origin, dir, length = 38) {
+    const q = this._getQualityConfig();
+    const normDir = dir.clone().setY(0).normalize();
+    if (normDir.lengthSq() < 0.0001) normDir.set(0, 0, 1);
+
+    const group = new THREE.Group();
+    // وضع نقطة الارتكاز عند بداية الانطلاق، واتجاه +Z يطابق normDir
+    const startPos = origin.clone();
+    group.position.copy(startPos);
+    const yaw = Math.atan2(normDir.x, normDir.z);
+    group.rotation.y = yaw;
+    this.scene.add(group);
+
+    // بيانات تعريفية للقدرة (لربط مستقل مع البيئة أو الأنظمة دون الاعتماد على نوع المجسم)
+    group.userData.abilityType = 'BANG';
+    group.userData.beamOrigin = startPos.clone();
+    group.userData.beamDir = normDir.clone();
+    group.userData.beamLength = length;
+
+    const disposableGeos = [];
+    const disposableMats = [];
+
+    // 1. نواة ضغط قرمزية داكنة عند نقطة الانطلاق (Custom GLSL Shader مع Fresnel و Dissolve)
+    const coreGeo = new THREE.SphereGeometry(0.36, q.radialSegments, Math.max(10, Math.floor(q.radialSegments * 0.75)));
+    coreGeo.scale(1.25, 0.85, 1.55);
+    disposableGeos.push(coreGeo);
+
+    const coreUniforms = {
+      uTime: { value: 0 },
+      uDissolve: { value: 0.0 },
+      uDeepCrimson: { value: new THREE.Color(0x4c0519) },
+      uBrightCrimson: { value: new THREE.Color(0xf43f5e) },
+      uOpacity: { value: 0.95 }
+    };
+
+    const coreMat = new THREE.ShaderMaterial({
+      vertexShader: PRESSURE_CORE_VERTEX_SHADER,
+      fragmentShader: PRESSURE_CORE_FRAGMENT_SHADER,
+      uniforms: coreUniforms,
       transparent: true,
-      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    disposableMats.push(coreMat);
+
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.position.set(0, 0, 0.35);
+    group.add(coreMesh);
+
+    // 2. مسار «بانغ» الرئيسي (أسطوانة مخصصة مفتوحة بطول المسار مع Custom GLSL Shader للـ UV Distortion والـ Dissolve)
+    const beamLen = Math.max(6, length);
+    const beamGeo = new THREE.CylinderGeometry(
+      0.16,
+      0.06,
+      beamLen,
+      q.radialSegments,
+      q.lengthSegments,
+      true
+    );
+    // توجيه الأسطوانة من z = 0 إلى z = +beamLen
+    beamGeo.rotateX(Math.PI / 2);
+    beamGeo.translate(0, 0, beamLen * 0.5);
+    disposableGeos.push(beamGeo);
+
+    const beamUniforms = {
+      uTex: { value: this.bangStreakTexture },
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uDissolve: { value: 0.05 },
+      uDistortStrength: { value: 0.14 },
+      uCoreColor: { value: new THREE.Color(0x9f1239) },
+      uMidColor: { value: new THREE.Color(0xe11d48) },
+      uRimColor: { value: new THREE.Color(0x450a0a) },
+      uOpacity: { value: 0.96 },
+      uImpactFlash: { value: 1.0 }
+    };
+
+    const beamMat = new THREE.ShaderMaterial({
+      vertexShader: BANG_BEAM_VERTEX_SHADER,
+      fragmentShader: BANG_BEAM_FRAGMENT_SHADER,
+      uniforms: beamUniforms,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    disposableMats.push(beamMat);
+
+    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    // يبدأ ممدداً تدريجياً للأمام عند التفعيل
+    beamMesh.scale.set(1.0, 1.0, 0.08);
+    group.add(beamMesh);
+
+    // 3. غلاف ضغط خارجي أنعم لعمق بصري طبقي (عند الجودة المتوسطة أو العالية)
+    let sheathMesh = null;
+    let sheathUniforms = null;
+    if (q.includeOuterSheath) {
+      const sheathGeo = new THREE.CylinderGeometry(
+        0.34,
+        0.14,
+        beamLen,
+        Math.max(10, Math.floor(q.radialSegments * 0.75)),
+        Math.max(12, Math.floor(q.lengthSegments * 0.75)),
+        true
+      );
+      sheathGeo.rotateX(Math.PI / 2);
+      sheathGeo.translate(0, 0, beamLen * 0.5);
+      disposableGeos.push(sheathGeo);
+
+      sheathUniforms = {
+        uTex: { value: this.bangStreakTexture },
+        uTime: { value: 0 },
+        uProgress: { value: 0 },
+        uDissolve: { value: 0.12 },
+        uDistortStrength: { value: 0.24 },
+        uCoreColor: { value: new THREE.Color(0x881337) },
+        uMidColor: { value: new THREE.Color(0xbe123c) },
+        uRimColor: { value: new THREE.Color(0x2a040d) },
+        uOpacity: { value: 0.65 },
+        uImpactFlash: { value: 0.6 }
+      };
+
+      const sheathMat = new THREE.ShaderMaterial({
+        vertexShader: BANG_BEAM_VERTEX_SHADER,
+        fragmentShader: BANG_BEAM_FRAGMENT_SHADER,
+        uniforms: sheathUniforms,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      disposableMats.push(sheathMat);
+
+      sheathMesh = new THREE.Mesh(sheathGeo, sheathMat);
+      sheathMesh.scale.set(1.0, 1.0, 0.08);
+      group.add(sheathMesh);
+    }
+
+    // 4. شظايا طاقة قرمزية مندفعة على طول المسار (InstancedMesh لأداء عالٍ على الآيباد)
+    const shardGeo = new THREE.ConeGeometry(0.065, 0.36, 4);
+    shardGeo.rotateX(Math.PI / 2);
+    disposableGeos.push(shardGeo);
+
+    const shardMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
+    disposableMats.push(shardMat);
 
-    const items = [];
-    for (let i = 0; i < safeCount; i++) {
-      const m = new THREE.Mesh(this.shared.sparkGeo, mat);
-      m.position.set(originPos.x, originPos.y + 0.9, originPos.z);
-      const theta = Math.random() * Math.PI * 2;
-      const speed = 3.2 + Math.random() * 6.5;
-      const vy = 2.0 + Math.random() * 5.0;
-      this.scene.add(m);
-      items.push({
-        mesh: m,
-        vx: Math.cos(theta) * speed,
-        vy,
-        vz: Math.sin(theta) * speed
+    const shardsInstanced = new THREE.InstancedMesh(shardGeo, shardMat, q.shardCount);
+    shardsInstanced.frustumCulled = false;
+    group.add(shardsInstanced);
+
+    const shards = [];
+    for (let i = 0; i < q.shardCount; i++) {
+      const ang = (i / q.shardCount) * Math.PI * 2 + (i % 3) * 0.25;
+      const spread = 0.14 + (i % 4) * 0.09;
+      shards.push({
+        baseDist: 1.2 + (i / q.shardCount) * (beamLen * 0.72),
+        speed: 28 + (i % 5) * 6.5,
+        ang,
+        spread,
+        scale: 0.65 + (i % 4) * 0.22
       });
     }
 
-    this.sparks.push({
-      items,
-      mat,
+    const dummy = new THREE.Object3D();
+    const maxAge = 0.44;
+
+    this.effects.push({
+      type: 'BANG_VFX',
+      group,
+      beamMesh,
+      sheathMesh,
+      shardsInstanced,
+      shards,
+      dummy,
+      beamLen,
+      coreUniforms,
+      beamUniforms,
+      sheathUniforms,
+      shardMat,
+      disposableGeos,
+      disposableMats,
+      impactFlashRemaining: q.impactFlashDuration,
       age: 0,
-      maxLife: 0.42
+      maxAge
     });
   }
 
-  // --------------------------------------------------------------------------
-  // 9. التحديث الرئيسي في حلقة اللعب (60+ FPS Loop)
-  // --------------------------------------------------------------------------
-  update(dt, playerPos, isLevitating = false, elapsed = 0) {
-    const safeDt = Math.min(Math.max(dt || 0.016, 0.0001), 0.05);
+  // ==========================================================================
+  // بقية المؤثرات الحالية (محفوظة كما هي لحين الانتقال إليها مرحلة بمرحلة)
+  // ==========================================================================
+  spawnControlChain(startPos, targetPos, duration = 0.85) {
+    const group = new THREE.Group();
+    this.scene.add(group);
 
-    // تحديث هالة الطيران
-    if (this.levitateGroup) {
-      this.levitateGroup.visible = Boolean(isLevitating);
-      if (isLevitating && playerPos) {
-        this.levitateGroup.position.set(playerPos.x, playerPos.y + 0.06, playerPos.z);
-        this.levitateOuter.rotation.z = elapsed * 2.8;
-        this.levitateInner.rotation.z = -elapsed * 4.2;
-        const pulse = 1 + Math.sin(elapsed * 6) * 0.06;
-        this.levitateOuter.scale.setScalar(0.75 * pulse);
+    const p1 = startPos.clone().add(new THREE.Vector3(0, 1.05, 0));
+    const p2 = targetPos.clone().add(new THREE.Vector3(0, 1.05, 0));
+    const dir = p2.clone().sub(p1);
+    const dist = Math.max(0.2, dir.length());
+    dir.normalize();
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xe11d48,
+      emissive: 0x881337,
+      emissiveIntensity: 1.4,
+      metalness: 0.75,
+      roughness: 0.25,
+      transparent: true,
+      opacity: 0.95
+    });
+
+    const links = [];
+    const step = 0.24;
+    const count = Math.min(85, Math.max(4, Math.floor(dist / step)));
+    const up = new THREE.Vector3(0, 1, 0);
+    const quat = new THREE.Quaternion().setFromUnitVectors(up, dir);
+
+    for (let i = 0; i < count; i++) {
+      const t = i / Math.max(1, count - 1);
+      const link = new THREE.Mesh(this.chainLinkGeo, mat);
+      link.position.lerpVectors(p1, p2, t);
+      link.quaternion.copy(quat);
+      if (i % 2 === 1) link.rotateY(Math.PI / 2);
+      group.add(link);
+      links.push(link);
+    }
+
+    this.effects.push({
+      type: 'CHAIN',
+      group,
+      mat,
+      links,
+      p1,
+      p2,
+      age: 0,
+      maxAge: duration
+    });
+  }
+
+  spawnOrbitalCrushDomain(centerPos, radius = 9.5) {
+    const group = new THREE.Group();
+    group.position.set(centerPos.x, centerPos.y + 0.08, centerPos.z);
+    this.scene.add(group);
+
+    const sigilGeo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+    sigilGeo.rotateX(-Math.PI / 2);
+    const sigilMat = new THREE.MeshBasicMaterial({
+      map: this.sigilTexture,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const sigilMesh = new THREE.Mesh(sigilGeo, sigilMat);
+    group.add(sigilMesh);
+
+    const ringGeo = new THREE.TorusGeometry(radius * 0.92, 0.09, 10, 48);
+    ringGeo.rotateX(Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xff2a4b,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.position.y = 0.12;
+    group.add(ringMesh);
+
+    const domeGeo = new THREE.CylinderGeometry(radius * 0.65, radius * 0.95, 6.5, 28, 1, true);
+    const domeMat = new THREE.MeshBasicMaterial({
+      map: this.vortexTexture,
+      color: 0xe11d48,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const domeMesh = new THREE.Mesh(domeGeo, domeMat);
+    domeMesh.position.y = 3.25;
+    group.add(domeMesh);
+
+    this.effects.push({
+      type: 'CRUSH_DOMAIN',
+      group,
+      sigilMesh,
+      ringMesh,
+      domeMesh,
+      sigilGeo,
+      sigilMat,
+      ringGeo,
+      ringMat,
+      domeGeo,
+      domeMat,
+      age: 0,
+      maxAge: 0.95
+    });
+  }
+
+  spawnJudgmentPillar(pos, height = 16, radius = 1.6) {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+    this.scene.add(group);
+
+    const outerGeo = new THREE.CylinderGeometry(radius * 0.7, radius, height, 20, 1, true);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: 0xbe123c,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const outerMesh = new THREE.Mesh(outerGeo, outerMat);
+    outerMesh.position.y = height * 0.5;
+    group.add(outerMesh);
+
+    const coreGeo = new THREE.CylinderGeometry(radius * 0.28, radius * 0.35, height, 14, 1, true);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xff4d6d,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.position.y = height * 0.5;
+    group.add(coreMesh);
+
+    const ringGeo = new THREE.TorusGeometry(radius * 1.05, 0.08, 8, 28);
+    ringGeo.rotateX(Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.position.y = 0.15;
+    group.add(ringMesh);
+
+    this.effects.push({
+      type: 'PILLAR',
+      group,
+      outerMesh,
+      coreMesh,
+      ringMesh,
+      outerGeo,
+      outerMat,
+      coreGeo,
+      coreMat,
+      ringGeo,
+      ringMat,
+      age: 0,
+      maxAge: 0.65
+    });
+  }
+
+  spawnShockwaveRing(pos, colorHex = 0xf43f5e, maxRadius = 6.5) {
+    const geo = new THREE.RingGeometry(0.25, 0.52, 32);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos.x, pos.y + 0.08, pos.z);
+    this.scene.add(mesh);
+
+    this.effects.push({
+      type: 'SHOCKWAVE',
+      mesh,
+      geo,
+      mat,
+      maxRadius,
+      age: 0,
+      maxAge: 0.42
+    });
+  }
+
+  spawnSparks(pos, colorHex = 0xfb7185, count = 16) {
+    const geo = new THREE.OctahedronGeometry(0.08, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 1.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const particles = [];
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pos).add(new THREE.Vector3(0, 0.9, 0));
+      this.scene.add(mesh);
+
+      const theta = Math.random() * Math.PI * 2;
+      const speed = 3.5 + Math.random() * 8.0;
+      const vy = 2.0 + Math.random() * 6.5;
+      particles.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(theta) * speed, vy, Math.sin(theta) * speed)
+      });
+    }
+
+    this.effects.push({
+      type: 'SPARKS',
+      particles,
+      geo,
+      mat,
+      age: 0,
+      maxAge: 0.48
+    });
+  }
+
+  update(dt, elapsed) {
+    if (this.slashRibbon && this.slashRibbon.points.length > 0) {
+      let anyAlive = false;
+      for (let i = 0; i < this.slashRibbon.points.length; i++) {
+        this.slashRibbon.points[i].age += dt;
+        if (this.slashRibbon.points[i].age < 0.16) anyAlive = true;
+      }
+      if (!anyAlive) {
+        this.slashRibbon.points.length = 0;
+        this.slashRibbon.mat.opacity = 0;
+      } else {
+        this._rebuildSlashGeometry();
+        this.slashRibbon.mat.opacity = Math.max(0, 0.72 * (1 - this.slashRibbon.points[0].age / 0.16));
       }
     }
 
-    // تحديث القدرات النشطة وتنظيف المنتهي منها
-    for (let i = this.activeEffects.length - 1; i >= 0; i--) {
-      const fx = this.activeEffects[i];
-      fx.age += safeDt;
-      const t = Math.min(1, fx.age / Math.max(0.01, fx.maxLife));
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const fx = this.effects[i];
+      fx.age += dt;
+      const p = Math.min(1, fx.age / fx.maxAge);
 
-      if (fx.update) fx.update(t, safeDt, elapsed);
+      if (fx.type === 'BANG_VFX') {
+        const extend = Math.min(1.0, p / 0.22);
+        const easeOut = 1.0 - Math.pow(1.0 - extend, 3.0);
+        const fadeOut = p > 0.45 ? (p - 0.45) / 0.55 : 0.0;
 
-      if (fx.age >= fx.maxLife) {
-        this.scene.remove(fx.group);
-        if (fx.ownGeometries) {
-          for (let g = 0; g < fx.ownGeometries.length; g++) fx.ownGeometries[g].dispose();
+        if (fx.impactFlashRemaining > 0) {
+          fx.impactFlashRemaining = Math.max(0, fx.impactFlashRemaining - dt);
         }
-        if (fx.ownMaterials) {
-          for (let m = 0; m < fx.ownMaterials.length; m++) fx.ownMaterials[m].dispose();
+        const flashVal = fx.impactFlashRemaining > 0 ? 1.0 : 0.0;
+
+        // تمدد المسار الرئيسي والغلاف الخارجي
+        const zScale = 0.08 + easeOut * 0.92;
+        const radialPulse = 1.0 + Math.sin(elapsed * 32.0) * 0.12 * (1.0 - fadeOut);
+        fx.beamMesh.scale.set(radialPulse, radialPulse, zScale);
+        if (fx.sheathMesh) {
+          fx.sheathMesh.scale.set(radialPulse * 1.18, radialPulse * 1.18, zScale);
         }
-        this.activeEffects.splice(i, 1);
+
+        // تحديث Uniforms للـ Custom GLSL Shaders
+        fx.beamUniforms.uTime.value = elapsed;
+        fx.beamUniforms.uProgress.value = p;
+        fx.beamUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 0.95 + 0.04, 0.0, 1.0);
+        fx.beamUniforms.uOpacity.value = Math.max(0.0, 1.0 - Math.pow(fadeOut, 1.35));
+        fx.beamUniforms.uImpactFlash.value = flashVal;
+
+        if (fx.sheathUniforms) {
+          fx.sheathUniforms.uTime.value = elapsed;
+          fx.sheathUniforms.uProgress.value = p;
+          fx.sheathUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 1.05 + 0.1, 0.0, 1.0);
+          fx.sheathUniforms.uOpacity.value = Math.max(0.0, 0.65 * (1.0 - fadeOut));
+          fx.sheathUniforms.uImpactFlash.value = flashVal * 0.6;
+        }
+
+        fx.coreUniforms.uTime.value = elapsed;
+        fx.coreUniforms.uDissolve.value = THREE.MathUtils.clamp(p * 1.15, 0.0, 1.0);
+        fx.coreUniforms.uOpacity.value = Math.max(0.0, 1.0 - p);
+
+        // تحديث شظايا الطاقة المندفعة
+        for (let s = 0; s < fx.shards.length; s++) {
+          const sh = fx.shards[s];
+          const zPos = Math.min(fx.beamLen, sh.baseDist + fx.age * sh.speed);
+          const swirl = sh.ang + elapsed * 7.5;
+          const rSpread = sh.spread * (0.75 + extend * 0.35);
+          fx.dummy.position.set(
+            Math.cos(swirl) * rSpread,
+            Math.sin(swirl) * rSpread,
+            zPos
+          );
+          fx.dummy.rotation.set(0, 0, swirl);
+          const sc = sh.scale * Math.max(0.01, 1.0 - fadeOut);
+          fx.dummy.scale.setScalar(sc);
+          fx.dummy.updateMatrix();
+          fx.shardsInstanced.setMatrixAt(s, fx.dummy.matrix);
+        }
+        fx.shardsInstanced.instanceMatrix.needsUpdate = true;
+        fx.shardMat.opacity = Math.max(0, 0.9 * (1.0 - fadeOut));
+      } else if (fx.type === 'CHAIN') {
+        const wave = Math.sin(elapsed * 22) * 0.06 * (1 - p);
+        for (let k = 0; k < fx.links.length; k++) {
+          const t = k / Math.max(1, fx.links.length - 1);
+          fx.links[k].position.lerpVectors(fx.p1, fx.p2, t);
+          fx.links[k].position.y += wave * Math.sin(t * Math.PI);
+        }
+        fx.mat.opacity = Math.max(0, 0.95 * (1 - p));
+      } else if (fx.type === 'CRUSH_DOMAIN') {
+        fx.sigilMesh.rotation.z += dt * 1.8;
+        fx.ringMesh.scale.setScalar(1 + p * 0.16);
+        fx.domeMesh.rotation.y -= dt * 3.5;
+        const alpha = 1 - Math.pow(p, 1.6);
+        fx.sigilMat.opacity = 0.9 * alpha;
+        fx.ringMat.opacity = 0.85 * alpha;
+        fx.domeMat.opacity = 0.42 * alpha;
+      } else if (fx.type === 'PILLAR') {
+        const expand = 1 + Math.sin(p * Math.PI) * 0.35;
+        fx.outerMesh.scale.set(expand, 1, expand);
+        fx.coreMesh.scale.set(1 + p * 0.2, 1, 1 + p * 0.2);
+        fx.ringMesh.scale.setScalar(1 + p * 1.4);
+        const alpha = 1 - p;
+        fx.outerMat.opacity = 0.55 * alpha;
+        fx.coreMat.opacity = 0.85 * alpha;
+        fx.ringMat.opacity = 0.9 * alpha;
+      } else if (fx.type === 'SHOCKWAVE') {
+        const scale = 1 + (1 - Math.pow(1 - p, 2.5)) * fx.maxRadius;
+        fx.mesh.scale.setScalar(scale);
+        fx.mat.opacity = Math.max(0, 0.85 * (1 - p));
+      } else if (fx.type === 'SPARKS') {
+        for (const pt of fx.particles) {
+          pt.vel.y -= 18 * dt;
+          pt.mesh.position.addScaledVector(pt.vel, dt);
+          pt.mesh.rotation.x += 8 * dt;
+          pt.mesh.rotation.y += 6 * dt;
+          pt.mesh.scale.setScalar(Math.max(0.05, 1 - p * 0.8));
+        }
+        fx.mat.opacity = Math.max(0, 1 - p);
       }
-    }
 
-    // تحديث الشرارات
-    for (let i = this.sparks.length - 1; i >= 0; i--) {
-      const batch = this.sparks[i];
-      batch.age += safeDt;
-      const t = Math.min(1, batch.age / batch.maxLife);
-      batch.mat.opacity = 1 - t;
-
-      for (let j = 0; j < batch.items.length; j++) {
-        const sp = batch.items[j];
-        sp.vy -= 16 * safeDt;
-        sp.mesh.position.x += sp.vx * safeDt;
-        sp.mesh.position.y += sp.vy * safeDt;
-        sp.mesh.position.z += sp.vz * safeDt;
-        const s = Math.max(0.05, 1 - t);
-        sp.mesh.scale.set(s * 0.7, s * 1.6, s * 0.7);
-      }
-
-      if (batch.age >= batch.maxLife) {
-        for (let j = 0; j < batch.items.length; j++) {
-          this.scene.remove(batch.items[j].mesh);
+      if (fx.age >= fx.maxAge) {
+        this.scene.remove(fx.group || fx.mesh);
+        if (fx.type === 'BANG_VFX') {
+          for (const g of fx.disposableGeos) g.dispose();
+          for (const m of fx.disposableMats) m.dispose();
+        } else if (fx.type === 'SPARKS') {
+          for (const pt of fx.particles) this.scene.remove(pt.mesh);
+          fx.geo.dispose();
+          fx.mat.dispose();
+        } else {
+          fx.geo?.dispose();
+          fx.mat?.dispose();
+          fx.sigilGeo?.dispose();
+          fx.sigilMat?.dispose();
+          fx.ringGeo?.dispose();
+          fx.ringMat?.dispose();
+          fx.domeGeo?.dispose();
+          fx.domeMat?.dispose();
+          fx.outerGeo?.dispose();
+          fx.outerMat?.dispose();
+          fx.coreGeo?.dispose();
+          fx.coreMat?.dispose();
         }
-        batch.mat.dispose();
-        this.sparks.splice(i, 1);
+        this.effects.splice(i, 1);
       }
     }
   }
