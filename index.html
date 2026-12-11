@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>ماكيما: طوكيو 3D — لعبة أكشن أنمي منظور شخص ثالث</title>
+  <title>ماكيما: طوكيو 3D — قدرات شيطان السيطرة</title>
   <style>
     * {
       box-sizing: border-box;
@@ -32,7 +32,6 @@
       height: 100%;
     }
 
-    /* وميض الشاشة عند تلقّي الضرر أو تفعيل القدرات المدمرة */
     #screen-flash {
       position: fixed;
       inset: 0;
@@ -42,7 +41,6 @@
       transition: opacity 0.18s ease-out;
     }
 
-    /* شاشة التحميل */
     #loading-screen {
       position: fixed;
       inset: 0;
@@ -72,7 +70,6 @@
       to { transform: rotate(360deg); }
     }
 
-    /* واجهة اللعبة العلوية HUD */
     #hud-top {
       position: fixed;
       top: max(12px, env(safe-area-inset-top));
@@ -87,14 +84,14 @@
     }
 
     .status-card {
-      background: rgba(13, 15, 26, 0.82);
+      background: rgba(13, 15, 26, 0.84);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(239, 68, 68, 0.28);
+      border: 1px solid rgba(239, 68, 68, 0.35);
       border-radius: 16px;
       padding: 10px 14px;
-      min-width: 215px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      min-width: 225px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
 
     .char-title {
@@ -112,9 +109,16 @@
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(239, 68, 68, 0.24);
+      background: rgba(239, 68, 68, 0.26);
       color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.5);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+    }
+
+    .state-badge.levitating {
+      background: rgba(250, 204, 21, 0.28);
+      color: #fef08a;
+      border-color: rgba(250, 204, 21, 0.75);
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
     }
 
     .bar-row {
@@ -136,7 +140,7 @@
       font-size: 11px;
       font-weight: 700;
       color: #fca5a5;
-      min-width: 44px;
+      min-width: 46px;
       text-align: left;
     }
 
@@ -186,7 +190,6 @@
       background: rgba(239, 68, 68, 0.3);
     }
 
-    /* عداد الكومبو */
     #combo-box {
       position: fixed;
       top: 98px;
@@ -220,17 +223,16 @@
       color: #fef08a;
     }
 
-    /* إشعار القدرات والقتال */
     #banner-toast {
       position: fixed;
       top: 74px;
       left: 50%;
       transform: translateX(-50%) translateY(-10px);
       z-index: 22;
-      background: rgba(127, 29, 29, 0.88);
-      border: 1px solid rgba(252, 165, 165, 0.45);
+      background: rgba(127, 29, 29, 0.92);
+      border: 1px solid rgba(254, 202, 202, 0.55);
       color: #fef2f2;
-      padding: 6px 16px;
+      padding: 6px 18px;
       border-radius: 999px;
       font-size: 13px;
       font-weight: 800;
@@ -238,6 +240,7 @@
       opacity: 0;
       transition: opacity 0.2s ease, transform 0.2s ease;
       white-space: nowrap;
+      box-shadow: 0 6px 20px rgba(220, 38, 38, 0.45);
     }
 
     #banner-toast.show {
@@ -245,7 +248,6 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* طبقة أرقام الضرر العائمة */
     #floating-layer {
       position: fixed;
       inset: 0;
@@ -265,9 +267,9 @@
     }
 
     .dmg-popup.crit {
-      font-size: 24px;
+      font-size: 25px;
       color: #fde047;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 16px #f59e0b;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 18px #f59e0b;
     }
 
     .dmg-popup.player-hit {
@@ -284,11 +286,10 @@
 
     @keyframes floatUp {
       0% { opacity: 1; transform: translate(-50%, -50%) scale(0.75); }
-      30% { opacity: 1; transform: translate(-50%, -95%) scale(1.12); }
+      30% { opacity: 1; transform: translate(-50%, -95%) scale(1.14); }
       100% { opacity: 0; transform: translate(-50%, -155%) scale(0.95); }
     }
 
-    /* مناطق اللمس للتحكم */
     #touch-left-zone {
       position: fixed;
       bottom: 0;
@@ -307,7 +308,6 @@
       z-index: 24;
     }
 
-    /* عصا التحكم الافتراضية */
     #joystick-base {
       position: fixed;
       left: max(26px, env(safe-area-inset-left));
@@ -343,7 +343,6 @@
       box-shadow: 0 6px 20px rgba(220, 38, 38, 0.65);
     }
 
-    /* أزرار القتال وقدرات ماكيما على اليمين */
     #action-buttons {
       position: fixed;
       right: max(18px, env(safe-area-inset-right));
@@ -503,11 +502,10 @@
 
   <div id="loading-screen">
     <div class="loader-ring"></div>
-    <div style="font-size: 18px; font-weight: 800;">جاري تحميل مدينة طوكيو وقدرات ماكيما 3D...</div>
-    <div style="font-size: 13px; color: #94a3b8;">ربط وحدات المدينة، الذكاء الاصطناعي، والقدرات القتالية</div>
+    <div style="font-size: 18px; font-weight: 800;">جاري تفعيل قدرات ماكيما: شيطان السيطرة...</div>
+    <div style="font-size: 13px; color: #94a3b8;">سلاسل السيطرة • التحليق السماوي • بانغ • السحق السماوي</div>
   </div>
 
-  <!-- الواجهة العلوية -->
   <div id="hud-top">
     <div class="status-card">
       <div class="char-title">
@@ -553,14 +551,13 @@
     <div id="joystick-knob"></div>
   </div>
 
-  <!-- أزرار التحكم وقدرات ماكيما -->
   <div id="action-buttons">
     <button class="act-btn" id="btn-crush" title="السحق السماوي (3)">
       <span class="btn-icon">🩸</span>
       <span>سحق</span>
       <div class="cd-overlay" id="cd-crush"></div>
     </button>
-    <button class="act-btn" id="btn-chains" title="سلاسل السيطرة (2)">
+    <button class="act-btn" id="btn-chains" title="سلاسل السيطرة والتحليق (2)">
       <span class="btn-icon">⛓️</span>
       <span>سلاسل</span>
       <div class="cd-overlay" id="cd-chains"></div>
@@ -584,7 +581,7 @@
     </button>
   </div>
 
-  <div id="hint-bar">اليسار: تحريك • اليمين: كاميرا • قدرات ماكيما: [1] بانغ! | [2] سلاسل السيطرة | [3] السحق السماوي</div>
+  <div id="hint-bar">اليسار: تحريك • اليمين: كاميرا • [1] بانغ! | [2] سلاسل السيطرة والتحليق | [3] السحق السماوي</div>
 
   <canvas id="game-canvas"></canvas>
 
@@ -597,16 +594,13 @@
     import { CityNPCManager } from './npcs.js';
     import { MakimaAbilitySystem } from './abilities.js';
 
-    // =========================================================================
-    // 1. نظام الكاميرا بمنظور الشخص الثالث (Third-Person Orbit Camera)
-    // =========================================================================
     class ThirdPersonCamera {
       constructor(camera, cityWorld) {
         this.camera = camera;
         this.city = cityWorld;
         this.yaw = 0;
         this.pitch = 0.30;
-        this.distance = 4.6;
+        this.distance = 4.8;
         this.currentPos = new THREE.Vector3(0, 3, 5);
         this.currentLookAt = new THREE.Vector3(0, 1.4, 0);
       }
@@ -617,15 +611,11 @@
       }
 
       zoom(delta) {
-        this.distance = THREE.MathUtils.clamp(this.distance + delta, 2.2, 8.5);
+        this.distance = THREE.MathUtils.clamp(this.distance + delta, 2.2, 9.0);
       }
 
       update(dt, targetPos, shakeAmount = 0) {
-        const focusPoint = new THREE.Vector3(
-          targetPos.x,
-          targetPos.y + 1.42,
-          targetPos.z
-        );
+        const focusPoint = new THREE.Vector3(targetPos.x, targetPos.y + 1.42, targetPos.z);
 
         const horizDist = Math.cos(this.pitch) * this.distance;
         const vertOffset = Math.sin(this.pitch) * this.distance;
@@ -633,7 +623,6 @@
         const camX = focusPoint.x + Math.sin(this.yaw) * horizDist;
         const camZ = focusPoint.z + Math.cos(this.yaw) * horizDist;
 
-        // [ANTI-GLITCH] منع الكاميرا من الغوص تحت مستوى الأسفلت أو الرصيف
         const floorAtCam = this.city ? this.city.getGroundHeightAt(camX, camZ) : 0;
         const desiredPos = new THREE.Vector3(
           camX,
@@ -654,9 +643,6 @@
       }
     }
 
-    // =========================================================================
-    // 2. نظام التحكم باللمس المتعدد + الكيبورد والماوس
-    // =========================================================================
     class InputController {
       constructor(cameraController, callbacks) {
         this.cam = cameraController;
@@ -852,9 +838,6 @@
       }
     }
 
-    // =========================================================================
-    // 3. المحرك الجامع للعبة (GameEngine) — يربط جميع الملفات السبعة بسلاسة
-    // =========================================================================
     class GameEngine {
       constructor() {
         this.canvas = document.getElementById('game-canvas');
@@ -869,7 +852,6 @@
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
 
-        // تهيئة الوحدات المستقلة
         this.sound = new SoundEngine();
         this.artFactory = new AnimeArtFactory();
         this.city = new TokyoCityWorld(this.scene);
@@ -878,7 +860,6 @@
         this.npcManager = new CityNPCManager(this.scene, this.city);
         this.tpCam = new ThirdPersonCamera(this.camera, this.city);
 
-        // تهيئة نظام قدرات ماكيما المستقل
         this.abilities = new MakimaAbilitySystem({
           sound: this.sound,
           effects: this.effects,
@@ -896,7 +877,6 @@
           }
         });
 
-        // فيزياء وحالة اللاعب
         this.pos = this.city.getSpawnPoint();
         this.vel = new THREE.Vector3(0, 0, 0);
         this.facingAngle = Math.PI;
@@ -991,14 +971,14 @@
         el.textContent = text;
         el.classList.add('show');
         clearTimeout(this._bannerTimeout);
-        this._bannerTimeout = setTimeout(() => el.classList.remove('show'), 1400);
+        this._bannerTimeout = setTimeout(() => el.classList.remove('show'), 1550);
       }
 
       flashScreen(rgbaColor) {
         const el = document.getElementById('screen-flash');
         el.style.background = rgbaColor;
         el.style.opacity = '1';
-        setTimeout(() => { el.style.opacity = '0'; }, 140);
+        setTimeout(() => { el.style.opacity = '0'; }, 160);
       }
 
       updateHealthHUD() {
@@ -1011,7 +991,7 @@
         if (amount <= 0) return;
         this.hp = Math.min(this.maxHp, this.hp + amount);
         this.updateHealthHUD();
-        this.spawnDamagePopup(this.pos.clone().add(new THREE.Vector3(0, 1.9, 0)), `+${Math.round(amount)} صحة`, 'heal');
+        this.spawnDamagePopup(this.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), `+${Math.round(amount)} صحة`, 'heal');
       }
 
       handlePlayerDamaged(amount, attackerName) {
@@ -1030,7 +1010,6 @@
           'player-hit'
         );
 
-        // [ANTI-GLITCH] إعادة إحياء آمنة في شيبويا عند نفاد الصحة دون تجميد اللعبة
         if (this.hp <= 0) {
           this.hp = this.maxHp;
           this.invulnTimer = 2.0;
@@ -1043,6 +1022,7 @@
       }
 
       triggerJump() {
+        if (this.abilities.isLevitating()) return;
         if (this.jumpCount >= this.maxJumps) return;
         const isDouble = this.jumpCount === 1;
         this.vel.y = isDouble ? 8.6 : 9.4;
@@ -1074,12 +1054,11 @@
           this.dashDir.set(Math.sin(this.facingAngle), 0, Math.cos(this.facingAngle));
         }
 
-        this.effects.spawnShockwaveRing(this.pos, 0xef4444, 2.2);
-        this.effects.spawnSparks(this.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xef4444, 10);
+        this.effects.spawnShockwaveRing(this.pos, 0xef4444, 2.5);
+        this.effects.spawnSparks(this.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xef4444, 12);
       }
 
       spawnDamagePopup(worldPos, text, styleType = 'normal') {
-        // [ANTI-GLITCH] نسخ المتجه قبل الإسقاط حتى لا تتأثر إحداثيات الأعداء
         const projected = worldPos.clone().project(this.camera);
         if (projected.z > 1 || projected.x < -1.1 || projected.x > 1.1) return;
 
@@ -1125,28 +1104,30 @@
 
         if (this.hitstopTimer > 0) {
           this.hitstopTimer -= dt;
-          this.effects.update(dt * 0.25, this.pos);
+          this.effects.update(dt * 0.25, this.pos, this.abilities.isLevitating(), elapsed);
           this.tpCam.update(dt, this.pos, this.cameraShake);
           this.cameraShake *= 0.85;
           return;
         }
 
-        this.cameraShake = Math.max(0, this.cameraShake - dt * 1.4);
+        this.cameraShake = Math.max(0, this.cameraShake - dt * 1.45);
 
         if (this.dashTimer <= 0) {
           this.stamina = Math.min(100, this.stamina + 26 * dt);
         }
         document.getElementById('stamina-bar').style.width = `${this.stamina}%`;
 
+        const isLevitating = this.abilities.isLevitating();
         const moveInput = this.input.getMovementInput();
         const inputStrength = moveInput.length();
         const isRunning = inputStrength > 0.58;
-        const targetSpeed = inputStrength === 0 ? 0 : (isRunning ? 7.8 : 3.4);
+        const baseMoveSpeed = isLevitating ? 9.2 : (isRunning ? 7.8 : 3.4);
+        const targetSpeed = inputStrength === 0 ? 0 : baseMoveSpeed;
 
         if (this.dashTimer > 0) {
           this.dashTimer -= dt;
-          this.vel.x = this.dashDir.x * 17.5;
-          this.vel.z = this.dashDir.z * 17.5;
+          this.vel.x = this.dashDir.x * 18.0;
+          this.vel.z = this.dashDir.z * 18.0;
         } else if (this.abilities.isCastingSkill()) {
           this.vel.x *= Math.exp(-8 * dt);
           this.vel.z *= Math.exp(-8 * dt);
@@ -1177,45 +1158,65 @@
           this.vel.z = THREE.MathUtils.lerp(this.vel.z, 0, decel);
         }
 
-        // الجاذبية وتحديث الموقع
-        this.vel.y -= 24 * dt;
-        this.pos.addScaledVector(this.vel, dt);
+        // حركة التحليق السماوي أو الجاذبية العادية
+        const groundY = this.city.getGroundHeightAt(this.pos.x, this.pos.z);
 
-        // [ANTI-GLITCH] منع اختراق مباني طوكيو أو أسوار المدينة
+        if (isLevitating) {
+          const hoverY = groundY + 1.55 + Math.sin(elapsed * 3.2) * 0.14;
+          this.pos.y = THREE.MathUtils.lerp(this.pos.y, hoverY, 1 - Math.exp(-7 * dt));
+          this.vel.y = 0;
+          this.isGrounded = false;
+          this.jumpCount = 0;
+        } else {
+          this.vel.y -= 24 * dt;
+          this.pos.y += this.vel.y * dt;
+        }
+
+        this.pos.x += this.vel.x * dt;
+        this.pos.z += this.vel.z * dt;
+
         this.city.resolveCircleCollision(this.pos, 0.45);
 
-        // [ANTI-GLITCH] الانتقال السلس بين الشارع (0.0) والرصيف (0.14)
-        const groundY = this.city.getGroundHeightAt(this.pos.x, this.pos.z);
-        if (this.pos.y <= groundY) {
-          if (!this.isGrounded && this.vel.y < -4.5) {
-            this.effects.spawnShockwaveRing(this.pos, 0x94a3b8, 1.3);
+        if (!isLevitating) {
+          if (this.pos.y <= groundY) {
+            if (!this.isGrounded && this.vel.y < -4.5) {
+              this.effects.spawnShockwaveRing(this.pos, 0x94a3b8, 1.4);
+            }
+            this.pos.y = groundY;
+            this.vel.y = 0;
+            this.isGrounded = true;
+            this.jumpCount = 0;
+          } else if (this.isGrounded && this.vel.y <= 0 && (this.pos.y - groundY) <= 0.22) {
+            this.pos.y = groundY;
+            this.vel.y = 0;
+          } else {
+            this.isGrounded = false;
           }
-          this.pos.y = groundY;
-          this.vel.y = 0;
-          this.isGrounded = true;
-          this.jumpCount = 0;
-        } else if (this.isGrounded && this.vel.y <= 0 && (this.pos.y - groundY) <= 0.22) {
-          this.pos.y = groundY;
-          this.vel.y = 0;
-        } else {
-          this.isGrounded = false;
         }
 
         this.character.root.position.copy(this.pos);
         this.character.root.rotation.y = this.facingAngle;
 
-        // تحديث القدرات والهجمات
         this.abilities.update(dt, this.pos, this.facingAngle, this.applyImpulse);
 
-        // تحديد حالة التحريك
         const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
         const combatAnim = this.abilities.getCombatAnimState();
         let animState = 'IDLE';
         let arabicLabel = 'وقوف';
 
+        const stateEl = document.getElementById('state-label');
+        if (isLevitating) {
+          stateEl.classList.add('levitating');
+        } else {
+          stateEl.classList.remove('levitating');
+        }
+
         if (combatAnim.active) {
           animState = combatAnim.state;
           arabicLabel = combatAnim.arabicLabel;
+        } else if (isLevitating) {
+          animState = horizSpeed > 0.4 ? 'RUN' : 'IDLE';
+          arabicLabel = horizSpeed > 0.4 ? 'انزلاق سماوي' : 'تحليق السيطرة';
         } else if (this.dashTimer > 0) {
           animState = 'DASH';
           arabicLabel = 'اندفاع سريع';
@@ -1230,20 +1231,20 @@
           arabicLabel = 'مشي';
         }
 
-        document.getElementById('state-label').textContent = arabicLabel;
+        stateEl.textContent = arabicLabel;
 
         this.character.updateAnimation(
           dt,
           elapsed,
           animState,
-          THREE.MathUtils.clamp(horizSpeed / 7.8, 0, 1),
+          THREE.MathUtils.clamp(horizSpeed / 8.5, 0, 1),
           combatAnim.comboStep,
           combatAnim.attackProgress,
           this.vel.y,
-          this.jumpCount === 2 && this.vel.y > 0
+          this.jumpCount === 2 && this.vel.y > 0,
+          isLevitating
         );
 
-        // تحديث المدينة + شخصيات المدينة + المؤثرات + الكاميرا
         this.city.update(dt, this.pos);
         this.npcManager.update(
           dt,
@@ -1252,7 +1253,7 @@
           this.camera.position,
           (dmg, attackerName) => this.handlePlayerDamaged(dmg, attackerName)
         );
-        this.effects.update(dt, this.pos);
+        this.effects.update(dt, this.pos, isLevitating, elapsed);
         this.tpCam.update(dt, this.pos, this.cameraShake);
       }
 
