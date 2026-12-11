@@ -2,9 +2,16 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Anime Souls 3D</title>
+
   <link rel="stylesheet" href="./style.css" />
+
   <script type="importmap">
     {
       "imports": {
@@ -15,40 +22,64 @@
   </script>
 </head>
 <body>
-  <div id="loading-screen">
-    <div class="loading-box">
-      <div id="loading-text">جاري تحميل اللعبة والشخصية...</div>
-      <div class="loading-bar">
-        <div id="loading-bar-fill"></div>
+  <!-- شاشة التحميل -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-card">
+      <h1 class="game-title">Anime Souls 3D</h1>
+      <p id="loading-text" class="loading-text">جاري تجهيز المحرك وتحميل الشخصية...</p>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
     </div>
   </div>
 
-  <div id="game-ui">
-    <div id="hud-top">
-      <div id="player-stats">
-        <div id="hp-bar-wrap"><div id="hp-bar-fill"></div></div>
-        <div id="stamina-bar-wrap"><div id="stamina-bar-fill"></div></div>
+  <!-- حاوية المشهد ثلاثي الأبعاد -->
+  <div id="canvas-container"></div>
+
+  <!-- واجهة المستخدم أثناء اللعب -->
+  <div id="game-ui" class="game-ui">
+    <!-- الشريط العلوي: الطاقة والتحمل وأزرار القوائم -->
+    <div id="hud-top" class="hud-top">
+      <div id="player-stats" class="player-stats">
+        <div class="stat-row">
+          <span class="stat-label">الصحة</span>
+          <div id="hp-bar-wrap" class="bar-wrap">
+            <div id="hp-bar-fill" class="bar-fill hp-fill"></div>
+          </div>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">التحمل</span>
+          <div id="stamina-bar-wrap" class="bar-wrap">
+            <div id="stamina-bar-fill" class="bar-fill stamina-fill"></div>
+          </div>
+        </div>
       </div>
-      <div id="hud-actions">
-        <button id="btn-inventory" type="button">الحقيبة</button>
+
+      <div id="hud-actions" class="hud-actions">
+        <button id="btn-inventory" class="hud-btn" type="button">الحقيبة</button>
       </div>
     </div>
 
-    <div id="inventory-panel" class="hidden">
-      <div id="inventory-list"></div>
-      <button id="btn-close-inventory" type="button">إغلاق</button>
+    <!-- نافذة الحقيبة -->
+    <div id="inventory-panel" class="inventory-panel hidden" aria-hidden="true">
+      <div class="inventory-header">
+        <h2>الحقيبة والمعدات</h2>
+        <button id="btn-close-inventory" class="close-btn" type="button">إغلاق</button>
+      </div>
+      <div id="inventory-list" class="inventory-list"></div>
     </div>
 
-    <div id="touch-controls">
-      <div id="joystick-zone"></div>
-      <div id="action-buttons">
-        <button id="btn-attack" type="button">هجوم</button>
-        <button id="btn-dash" type="button">اندفاع</button>
+    <!-- أدوات التحكم باللمس للآيباد والموبايل -->
+    <div id="touch-controls" class="touch-controls">
+      <div id="joystick-zone" class="joystick-zone"></div>
+      <div id="action-buttons" class="action-buttons">
+        <button id="btn-attack" class="action-btn attack-btn" type="button">هجوم</button>
+        <button id="btn-dash" class="action-btn dash-btn" type="button">اندفاع</button>
       </div>
     </div>
   </div>
 
+  <!-- تشغيل نقطة الدخول الرئيسية -->
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
