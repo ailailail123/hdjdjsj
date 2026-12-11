@@ -16,13 +16,16 @@ const BANG_BEAM_VERTEX_SHADER = /* glsl */ `
     vUv = uv;
     vec3 pos = position;
 
-    // تشويه عضوي على طول الشعاع وحوله بدون الاعتماد على شبكة كثيفة
-    float waveA = sin(uv.x * 18.0 - uTime * 26.0 + pos.y * 9.0);
+    // حسابات float صريحة متوافقة مع WebGL GLSL ES على الموبايل والآيباد
+    float along = uv.x * 18.0 - uTime * 26.0;
+    float crossWave = pos.y * 9.0 + pos.z * 9.0;
+    float waveA = sin(along + crossWave);
     float waveB = cos(uv.x * 11.0 - uTime * 19.0 + pos.z * 9.0);
     float taper = sin(clamp(uv.x, 0.0, 1.0) * 3.14159265);
 
-    pos.y += waveA * uDistortStrength * taper;
-    pos.z += waveB * uDistortStrength * taper;
+    float offsetMag = uDistortStrength * taper;
+    pos.y += waveA * offsetMag;
+    pos.z += waveB * offsetMag;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     vNormalView = normalize(normalMatrix * normal);
@@ -48,9 +51,9 @@ const BANG_BEAM_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vViewDir;
 
   float hash21(vec2 p) {
-    p = fract(p * vec2(234.34, 435.345));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
+    vec2 k = fract(p * vec2(234.34, 435.345));
+    k += dot(k, k + 34.23);
+    return fract(k.x * k.y);
   }
 
   float valueNoise(vec2 p) {
@@ -65,20 +68,18 @@ const BANG_BEAM_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    // تشويه UV لتدفق خطوط الطاقة وقص الحواف عبر Dissolve
+    float nFlow = valueNoise(vec2(vUv.x * 9.0, vUv.y * 5.0 - uTime * 6.0));
     vec2 flowUv = vec2(
       vUv.x * 2.2 - uTime * 3.4,
-      vUv.y + valueNoise(vec2(vUv.x * 9.0, vUv.y * 5.0 - uTime * 6.0)) * 0.14 - 0.07
+      vUv.y + (nFlow - 0.5) * 0.14
     );
 
     vec4 texSample = texture2D(uTex, fract(flowUv));
     float streak = texSample.r;
 
-    // Fresnel / Rim ناعم لإبراز الحواف القرمزية العميقة
     float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
     float fresnel = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.85);
 
-    // تلاشي الذيل والمقدمة + ذوبان Dissolve تدريجي مع تقدم عمر المؤثر
     float headFade = smoothstep(0.0, 0.12, vUv.x);
     float tailFade = smoothstep(1.0, 0.18 + uProgress * 0.65, vUv.x);
     float edgeMask = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.75, vUv.y);
@@ -89,8 +90,6 @@ const BANG_BEAM_FRAGMENT_SHADER = /* glsl */ `
     float intensity = clamp(streak * 0.85 + fresnel * 0.75, 0.0, 1.35);
     vec3 col = mix(uMidColor, uCoreColor, clamp(streak * 0.7, 0.0, 1.0));
     col = mix(col, uRimColor, fresnel * 0.65);
-
-    // ومضة إطار أنمي قصيرة جداً عند بداية الانطلاق
     col = mix(col, vec3(0.95, 0.16, 0.24), uImpactFlash * 0.45);
 
     float alpha = headFade * tailFade * edgeMask * dissolveCut * uOpacity * clamp(intensity, 0.15, 1.0);
@@ -131,9 +130,9 @@ const PRESSURE_CORE_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vViewDir;
 
   float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.5);
-    return fract(p.x * p.y);
+    vec2 k = fract(p * vec2(127.1, 311.7));
+    k += dot(k, k + 34.5);
+    return fract(k.x * k.y);
   }
 
   float noise(vec2 p) {
@@ -167,10 +166,7 @@ export class EffectsSystem {
     this.effects = [];
     this.qualityPreset = 'HIGH';
 
-    // خامة مرسومة يدوياً (Hand-Painted Canvas Texture) لشعاع بانغ وموجات السيطرة
     this.bangStreakTexture = this._createBangHandPaintedTexture();
-
-    // خامات أخرى للمؤثرات المتبقية (سيتم تطويرها لاحقاً مرحلة بمرحلة)
     this.sigilTexture = this._createControlSigilTexture();
     this.vortexTexture = this._createVortexStreakTexture();
     this.chainLinkGeo = this._createChainLinkGeometry();
@@ -218,7 +214,6 @@ export class EffectsSystem {
     };
   }
 
-  // خامة مرسومة بفرشاة أنمي/حبر قرمزية داكنة لشعاع BANG (بدون أي ضجيج عشوائي)
   _createBangHandPaintedTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -228,7 +223,6 @@ export class EffectsSystem {
     ctx.fillStyle = '#090306';
     ctx.fillRect(0, 0, 512, 128);
 
-    // تدرج مركزي كثيف يعطي إحساس الضغط والسيطرة
     const centerGrad = ctx.createLinearGradient(0, 0, 0, 128);
     centerGrad.addColorStop(0.0, 'rgba(60, 4, 14, 0.0)');
     centerGrad.addColorStop(0.25, 'rgba(153, 10, 32, 0.65)');
@@ -238,7 +232,6 @@ export class EffectsSystem {
     ctx.fillStyle = centerGrad;
     ctx.fillRect(0, 0, 512, 128);
 
-    // خطوط فرشاة طولية حادة ومنضبطة توحي بسرعة واندفاع السيطرة
     const strokes = [
       { y: 24, h: 4, a: 0.75 },
       { y: 40, h: 7, a: 0.92 },
@@ -252,7 +245,6 @@ export class EffectsSystem {
       ctx.fillRect(0, s.y, 512, s.h);
     }
 
-    // خطوط قاطعة خفيفة تعطي إحساس الإيقاع الحركي للأنمي
     ctx.fillStyle = 'rgba(20, 2, 6, 0.55)';
     for (let x = 24; x < 512; x += 68) {
       ctx.fillRect(x, 12, 14, 104);
@@ -446,23 +438,18 @@ export class EffectsSystem {
     aura.innerMesh.scale.setScalar(2 - pulse);
   }
 
-  // ==========================================================================
-  // قدرة «بانغ» (BANG) — معاد بناؤها بأسلوب High-End Cinematic Anime VFX
-  // ==========================================================================
   spawnBangBeam(origin, dir, length = 38) {
     const q = this._getQualityConfig();
     const normDir = dir.clone().setY(0).normalize();
     if (normDir.lengthSq() < 0.0001) normDir.set(0, 0, 1);
 
     const group = new THREE.Group();
-    // وضع نقطة الارتكاز عند بداية الانطلاق، واتجاه +Z يطابق normDir
     const startPos = origin.clone();
     group.position.copy(startPos);
     const yaw = Math.atan2(normDir.x, normDir.z);
     group.rotation.y = yaw;
     this.scene.add(group);
 
-    // بيانات تعريفية للقدرة (لربط مستقل مع البيئة أو الأنظمة دون الاعتماد على نوع المجسم)
     group.userData.abilityType = 'BANG';
     group.userData.beamOrigin = startPos.clone();
     group.userData.beamDir = normDir.clone();
@@ -471,7 +458,6 @@ export class EffectsSystem {
     const disposableGeos = [];
     const disposableMats = [];
 
-    // 1. نواة ضغط قرمزية داكنة عند نقطة الانطلاق (Custom GLSL Shader مع Fresnel و Dissolve)
     const coreGeo = new THREE.SphereGeometry(0.36, q.radialSegments, Math.max(10, Math.floor(q.radialSegments * 0.75)));
     coreGeo.scale(1.25, 0.85, 1.55);
     disposableGeos.push(coreGeo);
@@ -499,7 +485,6 @@ export class EffectsSystem {
     coreMesh.position.set(0, 0, 0.35);
     group.add(coreMesh);
 
-    // 2. مسار «بانغ» الرئيسي (أسطوانة مخصصة مفتوحة بطول المسار مع Custom GLSL Shader للـ UV Distortion والـ Dissolve)
     const beamLen = Math.max(6, length);
     const beamGeo = new THREE.CylinderGeometry(
       0.16,
@@ -509,7 +494,6 @@ export class EffectsSystem {
       q.lengthSegments,
       true
     );
-    // توجيه الأسطوانة من z = 0 إلى z = +beamLen
     beamGeo.rotateX(Math.PI / 2);
     beamGeo.translate(0, 0, beamLen * 0.5);
     disposableGeos.push(beamGeo);
@@ -539,11 +523,9 @@ export class EffectsSystem {
     disposableMats.push(beamMat);
 
     const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    // يبدأ ممدداً تدريجياً للأمام عند التفعيل
     beamMesh.scale.set(1.0, 1.0, 0.08);
     group.add(beamMesh);
 
-    // 3. غلاف ضغط خارجي أنعم لعمق بصري طبقي (عند الجودة المتوسطة أو العالية)
     let sheathMesh = null;
     let sheathUniforms = null;
     if (q.includeOuterSheath) {
@@ -588,7 +570,6 @@ export class EffectsSystem {
       group.add(sheathMesh);
     }
 
-    // 4. شظايا طاقة قرمزية مندفعة على طول المسار (InstancedMesh لأداء عالٍ على الآيباد)
     const shardGeo = new THREE.ConeGeometry(0.065, 0.36, 4);
     shardGeo.rotateX(Math.PI / 2);
     disposableGeos.push(shardGeo);
@@ -643,9 +624,6 @@ export class EffectsSystem {
     });
   }
 
-  // ==========================================================================
-  // بقية المؤثرات الحالية (محفوظة كما هي لحين الانتقال إليها مرحلة بمرحلة)
-  // ==========================================================================
   spawnControlChain(startPos, targetPos, duration = 0.85) {
     const group = new THREE.Group();
     this.scene.add(group);
@@ -908,7 +886,6 @@ export class EffectsSystem {
         }
         const flashVal = fx.impactFlashRemaining > 0 ? 1.0 : 0.0;
 
-        // تمدد المسار الرئيسي والغلاف الخارجي
         const zScale = 0.08 + easeOut * 0.92;
         const radialPulse = 1.0 + Math.sin(elapsed * 32.0) * 0.12 * (1.0 - fadeOut);
         fx.beamMesh.scale.set(radialPulse, radialPulse, zScale);
@@ -916,7 +893,6 @@ export class EffectsSystem {
           fx.sheathMesh.scale.set(radialPulse * 1.18, radialPulse * 1.18, zScale);
         }
 
-        // تحديث Uniforms للـ Custom GLSL Shaders
         fx.beamUniforms.uTime.value = elapsed;
         fx.beamUniforms.uProgress.value = p;
         fx.beamUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 0.95 + 0.04, 0.0, 1.0);
@@ -935,7 +911,6 @@ export class EffectsSystem {
         fx.coreUniforms.uDissolve.value = THREE.MathUtils.clamp(p * 1.15, 0.0, 1.0);
         fx.coreUniforms.uOpacity.value = Math.max(0.0, 1.0 - p);
 
-        // تحديث شظايا الطاقة المندفعة
         for (let s = 0; s < fx.shards.length; s++) {
           const sh = fx.shards[s];
           const zPos = Math.min(fx.beamLen, sh.baseDist + fx.age * sh.speed);
