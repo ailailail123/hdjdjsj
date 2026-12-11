@@ -3,2855 +3,2456 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>مختبر الشطرنج الذكي | Stockfish GM + Gemini</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>ساكورا بليد 3D — لعبة أكشن أنمي منظور شخص ثالث</title>
   <style>
-    :root {
-      --bg-main: #161512;
-      --bg-panel: #21201d;
-      --bg-card: #2a2824;
-      --bg-hover: #36342f;
-      --border: #3c3a35;
-      --text-main: #f3f2ef;
-      --text-muted: #a6a29a;
-      --accent: #81b64c;
-      --accent-hover: #95cb5e;
-      --sq-light: #ebecd0;
-      --sq-dark: #739552;
-      --sq-last-light: #f5f682;
-      --sq-last-dark: #b9ca43;
-      --sq-select: rgba(255, 255, 51, 0.52);
-      --sq-premove: rgba(244, 67, 54, 0.5);
-    }
-
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
-      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
     }
 
     html, body {
-      background-color: var(--bg-main);
-      color: var(--text-main);
       width: 100%;
-      max-width: 100%;
-      min-height: 100dvh;
-      overflow-x: hidden;
-      touch-action: pan-y;
-      -webkit-text-size-adjust: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f1021;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      color: #ffffff;
     }
 
-    body {
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* شاشة التحميل */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #090a16 100%);
       display: flex;
       flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.45s ease;
     }
 
-    /* Header */
-    header {
-      background: var(--bg-panel);
-      border-bottom: 1px solid var(--border);
-      padding: 8px 12px;
+    .loader-ring {
+      width: 58px;
+      height: 58px;
+      border: 4px solid rgba(255, 117, 175, 0.2);
+      border-top-color: #ff6eb4;
+      border-right-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* واجهة اللعبة العلوية HUD */
+    #hud-top {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      left: max(12px, env(safe-area-inset-left));
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+    }
+
+    .status-card {
+      background: rgba(15, 18, 38, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 10px 14px;
+      min-width: 195px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .char-title {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #f8fafc;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 800;
-      font-size: 1rem;
-    }
-
-    .brand span.logo {
-      background: var(--accent);
-      color: #111;
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.1rem;
-    }
-
-    .engine-pill {
-      font-size: 0.73rem;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      padding: 3px 9px;
+    .state-badge {
+      font-size: 11px;
+      padding: 2px 8px;
       border-radius: 999px;
-      color: var(--text-muted);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+      background: rgba(56, 189, 248, 0.22);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
     }
 
-    .dot-live {
-      width: 8px;
+    .bar-wrap {
+      width: 100%;
       height: 8px;
-      border-radius: 50%;
-      background: #81b64c;
-      box-shadow: 0 0 6px #81b64c;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 6px;
     }
 
-    .dot-live.busy {
-      background: #f7c631;
-      box-shadow: 0 0 6px #f7c631;
+    .bar-fill-hp {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #ff5d9e, #ff8ec7);
+      border-radius: 999px;
+      transition: width 0.2s ease;
     }
 
-    .header-actions {
+    .bar-fill-stamina {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      border-radius: 999px;
+      transition: width 0.1s linear;
+    }
+
+    .top-actions {
       display: flex;
-      align-items: center;
-      gap: 6px;
       flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+      pointer-events: auto;
     }
 
-    button, select {
-      background: var(--bg-card);
-      color: var(--text-main);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 0.82rem;
+    .hud-btn {
+      background: rgba(15, 18, 38, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.12s ease, transform 0.08s ease;
-    }
-
-    button:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    button:hover:not(:disabled) {
-      background: var(--bg-hover);
-    }
-
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    button.primary {
-      background: var(--accent);
-      color: #141810;
-      border-color: var(--accent);
-      font-weight: 700;
-    }
-
-    button.primary:hover:not(:disabled) {
-      background: var(--accent-hover);
-    }
-
-    button.key-missing {
-      border-color: #e58f2a;
-      color: #ffbe6b;
-    }
-
-    button.active-toggle {
-      background: #e58f2a;
-      color: #111;
-      border-color: #e58f2a;
-    }
-
-    /* Main Layout */
-    .app-container {
-      display: grid;
-      grid-template-columns: 1fr 400px;
-      gap: 14px;
-      max-width: 1240px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 10px 12px;
-      flex: 1;
-    }
-
-    @media (max-width: 960px) {
-      .app-container {
-        grid-template-columns: 1fr;
-        padding: 8px;
-        gap: 10px;
-      }
-    }
-
-    /* Board Section */
-    .board-section {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 7px;
-      width: 100%;
-    }
-
-    /* Fullscreen Theatre Mode for Board + Navigation */
-    body.board-fullscreen {
-      overflow: hidden;
-      height: 100dvh;
-    }
-
-    body.board-fullscreen header,
-    body.board-fullscreen .side-panel,
-    body.board-fullscreen .gesture-hint {
-      display: none !important;
-    }
-
-    body.board-fullscreen .app-container {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 6px 8px;
-      height: 100dvh;
-      max-width: 100%;
-    }
-
-    body.board-fullscreen .board-section {
-      height: 100%;
-      justify-content: space-between;
-      max-width: min(96vw, calc(100dvh - 125px));
-    }
-
-    body.board-fullscreen .player-bar,
-    body.board-fullscreen .board-stage,
-    body.board-fullscreen .board-controls {
-      max-width: 100%;
-    }
-
-    body.board-fullscreen .board-stage {
-      flex: 1;
-      min-height: 0;
-      align-items: center;
-    }
-
-    body.board-fullscreen .board-wrapper {
-      width: auto;
-      height: 100%;
-      max-width: 100%;
-      max-height: 100%;
-      aspect-ratio: 1 / 1;
-    }
-
-    body.board-fullscreen .eval-bar-wrap {
-      height: 100%;
-    }
-
-    body.board-fullscreen .nav-group button {
-      padding: 9px 14px;
-      font-size: 0.95rem;
-    }
-
-    .fs-verdict-strip {
-      display: none;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--text-main);
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      padding: 2px 8px;
-      border-radius: 6px;
-      direction: ltr;
-    }
-
-    body.board-fullscreen .fs-verdict-strip.has-data {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
+      transition: transform 0.12s ease, background 0.15s ease;
     }
 
-    .player-bar {
-      width: 100%;
-      max-width: 540px;
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.84rem;
-      flex-shrink: 0;
+    .hud-btn:active {
+      transform: scale(0.94);
+      background: rgba(56, 189, 248, 0.28);
     }
 
-    .player-info {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    /* عداد الكومبو */
+    #combo-box {
+      position: fixed;
+      top: 96px;
+      right: 18px;
+      z-index: 20;
+      pointer-events: none;
+      text-align: right;
+      opacity: 0;
+      transform: translateY(-8px) scale(0.95);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    #combo-box.active {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .combo-num {
+      font-size: 34px;
+      font-weight: 900;
+      line-height: 1;
+      background: linear-gradient(135deg, #fde047, #fb7185);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 10px rgba(251, 113, 133, 0.45));
+    }
+
+    .combo-label {
+      font-size: 12px;
       font-weight: 700;
+      color: #fef08a;
     }
 
-    .status-chip {
-      font-size: 0.72rem;
-      padding: 2px 7px;
-      border-radius: 6px;
-      background: rgba(244, 67, 54, 0.2);
-      color: #ff8a80;
-      border: 1px solid rgba(244, 67, 54, 0.45);
-      display: none;
-    }
-
-    .status-chip.show {
-      display: inline-block;
-    }
-
-    .acc-badge {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-size: 0.77rem;
-      color: #96bc4b;
-      direction: ltr;
-    }
-
-    .board-stage {
-      display: flex;
-      align-items: stretch;
-      justify-content: center;
-      gap: 8px;
-      width: 100%;
-      max-width: 540px;
-    }
-
-    /* Eval Bar */
-    .eval-bar-wrap {
-      width: 22px;
-      background: #2b2926;
-      border-radius: 6px;
+    /* أرقام الضرر العائمة */
+    #floating-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
       overflow: hidden;
-      position: relative;
-      border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      flex-shrink: 0;
     }
 
-    .eval-fill {
-      width: 100%;
-      height: 50%;
-      background: #f0f0f0;
-      transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: height;
-    }
-
-    .eval-score-text {
+    .dmg-popup {
       position: absolute;
+      font-weight: 900;
+      font-size: 19px;
+      color: #ffffff;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 12px #ff4d94;
+      transform: translate(-50%, -50%);
+      animation: floatUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .dmg-popup.crit {
+      font-size: 25px;
+      color: #fde047;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 16px #f59e0b;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.7); }
+      30% { opacity: 1; transform: translate(-50%, -95%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.95); }
+    }
+
+    /* مناطق اللمس للتحكم */
+    #touch-left-zone {
+      position: fixed;
+      bottom: 0;
       left: 0;
+      width: 46%;
+      height: 55%;
+      z-index: 25;
+    }
+
+    #touch-right-zone {
+      position: fixed;
+      top: 64px;
       right: 0;
-      text-align: center;
-      font-size: 0.62rem;
-      font-weight: 800;
-      padding: 3px 0;
-      z-index: 2;
-      direction: ltr;
+      width: 54%;
+      bottom: 0;
+      z-index: 24;
     }
 
-    .eval-score-text.top { top: 2px; color: #fff; }
-    .eval-score-text.bottom { bottom: 2px; color: #111; }
-
-    /* Chessboard */
-    .board-wrapper {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      border-radius: 8px;
-      overflow: hidden;
-      box-shadow: 0 10px 28px rgba(0,0,0,0.5);
-      border: 2px solid var(--border);
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      direction: ltr;
-    }
-
-    .board-grid {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      grid-template-rows: repeat(8, 1fr);
-      width: 100%;
-      height: 100%;
-    }
-
-    .square {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-
-    .square.light { background: var(--sq-light); }
-    .square.dark { background: var(--sq-dark); }
-    .square.last-light { background: var(--sq-last-light); }
-    .square.last-dark { background: var(--sq-last-dark); }
-
-    .square.selected::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: var(--sq-select);
-      pointer-events: none;
-    }
-
-    .square.premove-sq::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: var(--sq-premove);
-      pointer-events: none;
-    }
-
-    .square.in-check {
-      background: radial-gradient(circle, #ff2e2e 0%, #d41c1c 65%, transparent 100%) !important;
-    }
-
-    .coord-rank {
-      position: absolute;
-      top: 2px;
-      left: 3px;
-      font-size: 0.64rem;
-      font-weight: 800;
-      pointer-events: none;
-      line-height: 1;
-    }
-
-    .coord-file {
-      position: absolute;
-      bottom: 2px;
-      right: 3px;
-      font-size: 0.64rem;
-      font-weight: 800;
-      pointer-events: none;
-      line-height: 1;
-    }
-
-    .square.light .coord-rank, .square.light .coord-file { color: var(--sq-dark); }
-    .square.dark .coord-rank, .square.dark .coord-file { color: var(--sq-light); }
-
-    .piece-layer {
-      width: 85%;
-      height: 85%;
-      pointer-events: none;
-      z-index: 3;
-      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3));
-      will-change: transform;
-    }
-
-    .piece-layer.dragging-origin {
-      opacity: 0.22;
-    }
-
-    /* Legal & Premove Hints */
-    .hint-dot {
-      width: 28%;
-      height: 28%;
-      border-radius: 50%;
-      background: rgba(0, 0, 0, 0.22);
-      z-index: 4;
-      pointer-events: none;
-    }
-
-    .hint-capture {
-      position: absolute;
-      inset: 6%;
-      border-radius: 50%;
-      border: 4px solid rgba(0, 0, 0, 0.24);
-      z-index: 4;
-      pointer-events: none;
-    }
-
-    .hint-premove-dot {
-      width: 28%;
-      height: 28%;
-      border-radius: 50%;
-      background: rgba(244, 67, 54, 0.55);
-      z-index: 4;
-      pointer-events: none;
-    }
-
-    /* Chess.com Badge directly ON the piece/square */
-    .board-move-badge {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      color: #fff;
-      font-size: 0.72rem;
-      font-weight: 900;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 12;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.55);
-      border: 1.5px solid #fff;
-      pointer-events: none;
-      animation: badgePop 0.2s cubic-bezier(0.18, 0.89, 0.32, 1.28);
-      direction: ltr;
-    }
-
-    @media (max-width: 480px) {
-      .board-move-badge {
-        width: 18px;
-        height: 18px;
-        font-size: 0.62rem;
-        top: 1px;
-        right: 1px;
-      }
-    }
-
-    @keyframes badgePop {
-      0% { transform: scale(0.35); opacity: 0; }
-      100% { transform: scale(1); opacity: 1; }
-    }
-
-    .arrow-layer {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 10;
-    }
-
-    .board-controls {
-      width: 100%;
-      max-width: 540px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      flex-wrap: wrap;
-      flex-shrink: 0;
-    }
-
-    .nav-group {
-      display: flex;
-      gap: 4px;
-    }
-
-    .nav-group button {
-      padding: 6px 10px;
-      font-size: 0.86rem;
-    }
-
-    .gesture-hint {
-      width: 100%;
-      max-width: 540px;
-      font-size: 0.73rem;
-      color: var(--text-muted);
-      text-align: center;
-    }
-
-    /* Right Panel */
-    .side-panel {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      height: calc(100dvh - 74px);
-      min-height: 500px;
-    }
-
-    @media (max-width: 960px) {
-      .side-panel {
-        height: auto;
-        min-height: 440px;
-      }
-    }
-
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .tab-btn {
-      border: none;
-      border-radius: 0;
-      padding: 10px;
-      background: transparent;
-      color: var(--text-muted);
-      font-weight: 700;
-      font-size: 0.86rem;
-      border-bottom: 2px solid transparent;
-    }
-
-    .tab-btn.active {
-      color: var(--text-main);
-      border-bottom-color: var(--accent);
-      background: var(--bg-panel);
-    }
-
-    .tab-content {
-      display: none;
-      flex-direction: column;
-      flex: 1;
-      overflow: hidden;
-    }
-
-    .tab-content.active {
-      display: flex;
-    }
-
-    .review-card {
-      padding: 9px 12px;
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .opening-tag {
-      font-size: 0.75rem;
-      color: #d6b68a;
-      font-weight: 700;
-    }
-
-    .move-verdict {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.9rem;
-      font-weight: 700;
-    }
-
-    .verdict-pill {
-      padding: 2px 8px;
-      border-radius: 6px;
-      color: #fff;
-      font-size: 0.78rem;
-      font-weight: 800;
-      direction: ltr;
-    }
-
-    .best-line-box {
-      font-size: 0.77rem;
-      color: var(--text-muted);
-      background: var(--bg-panel);
-      padding: 5px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-    }
-
-    .chart-box {
-      height: 50px;
-      width: 100%;
-      background: #1a1916;
-      border-bottom: 1px solid var(--border);
-      position: relative;
-    }
-
-    #evalChart {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .moves-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      max-height: 245px;
-    }
-
-    .move-row {
-      display: grid;
-      grid-template-columns: 34px 1fr 1fr;
-      align-items: center;
-      font-size: 0.83rem;
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-
-    .move-row:nth-child(even) {
-      background: rgba(255,255,255,0.02);
-    }
-
-    .move-num {
-      color: var(--text-muted);
-      font-weight: 700;
-      direction: ltr;
-    }
-
-    .move-cell {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 7px;
-      border-radius: 5px;
-      cursor: pointer;
-      direction: ltr;
-      justify-content: flex-start;
-      font-weight: 700;
-    }
-
-    .move-cell:hover { background: var(--bg-hover); }
-    .move-cell.active { background: #3d3b34; outline: 1px solid var(--accent); }
-
-    .mini-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 18px;
-      height: 18px;
-      padding: 0 4px;
-      border-radius: 999px;
-      font-size: 0.67rem;
-      font-weight: 900;
-      color: #fff;
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 5px;
-      padding: 8px;
-      border-top: 1px solid var(--border);
-      background: var(--bg-card);
-      font-size: 0.71rem;
-      text-align: center;
-    }
-
-    .stat-item {
-      background: var(--bg-panel);
-      padding: 4px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-    }
-
-    /* Chat */
-    .chat-messages {
-      flex: 1;
-      overflow-y: auto;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-height: 210px;
-    }
-
-    .msg {
-      padding: 9px 12px;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      line-height: 1.55;
-      max-width: 92%;
-      white-space: pre-wrap;
-      word-wrap: break-word;
-    }
-
-    .msg.bot {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      align-self: flex-start;
-    }
-
-    .msg.user {
-      background: #2f4520;
-      border: 1px solid #4d6e35;
-      align-self: flex-end;
-    }
-
-    .quick-prompts {
-      display: flex;
-      gap: 5px;
-      padding: 6px 10px;
-      overflow-x: auto;
-      border-top: 1px solid var(--border);
-      background: var(--bg-panel);
-    }
-
-    .quick-prompts button {
-      white-space: nowrap;
-      font-size: 0.74rem;
-      padding: 4px 8px;
-    }
-
-    .chat-input-row {
-      display: flex;
-      gap: 6px;
-      padding: 8px 10px;
-      border-top: 1px solid var(--border);
-      background: var(--bg-card);
-    }
-
-    /* 16px font-size prevents iOS Safari auto-zoom on input focus */
-    .chat-input-row input, .modal-box input, .modal-box textarea {
-      font-size: 16px;
-    }
-
-    .chat-input-row input {
-      flex: 1;
-      background: var(--bg-main);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      color: var(--text-main);
-      outline: none;
-    }
-
-    .chat-input-row input:focus {
-      border-color: var(--accent);
-    }
-
-    /* Modals */
-    .modal-backdrop {
-      display: none;
+    /* عصا التحكم الافتراضية */
+    #joystick-base {
       position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.74);
-      z-index: 1000;
+      left: max(28px, env(safe-area-inset-left));
+      bottom: max(28px, env(safe-area-inset-bottom));
+      width: 122px;
+      height: 122px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 26;
+      pointer-events: none;
+      display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.15);
     }
 
-    .modal-backdrop.open {
-      display: flex;
+    #joystick-knob {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7);
+      border: 2px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.55);
+      transform: translate(0px, 0px);
+      transition: background 0.15s ease;
     }
 
-    .modal-box {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      width: 100%;
-      max-width: 440px;
+    #joystick-knob.running {
+      background: radial-gradient(circle at 30% 30%, #fda4af, #e11d48);
+      box-shadow: 0 6px 20px rgba(225, 29, 72, 0.65);
+    }
+
+    /* أزرار الأكشن على اليمين */
+    #action-buttons {
+      position: fixed;
+      right: max(22px, env(safe-area-inset-right));
+      bottom: max(24px, env(safe-area-inset-bottom));
+      z-index: 30;
+      width: 185px;
+      height: 175px;
+      pointer-events: none;
+    }
+
+    .act-btn {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      font-weight: 800;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
-    }
-
-    .modal-box h3 {
-      font-size: 1.04rem;
-      font-weight: 800;
-    }
-
-    .modal-box p {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .modal-box input, .modal-box textarea {
-      width: 100%;
-      background: var(--bg-main);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 10px;
-      color: var(--text-main);
-      direction: ltr;
-    }
-
-    .modal-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .promo-choices {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-    }
-
-    .promo-btn {
-      aspect-ratio: 1/1;
-      display: flex;
       align-items: center;
       justify-content: center;
-      padding: 8px;
+      pointer-events: auto;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.08s ease, filter 0.1s ease;
     }
 
-    /* GPU Accelerated Floating Drag Ghost */
-    #dragGhost {
-      position: fixed;
-      top: 0;
-      left: 0;
+    .act-btn:active, .act-btn.pressed {
+      transform: scale(0.88);
+      filter: brightness(1.25);
+    }
+
+    #btn-attack {
+      width: 84px;
+      height: 84px;
+      right: 6px;
+      bottom: 6px;
+      background: radial-gradient(circle at 30% 30%, rgba(251, 113, 133, 0.88), rgba(190, 18, 60, 0.92));
+      box-shadow: 0 8px 26px rgba(225, 29, 72, 0.5);
+      font-size: 14px;
+    }
+
+    #btn-jump {
       width: 64px;
       height: 64px;
+      right: 12px;
+      bottom: 102px;
+      background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.85), rgba(3, 105, 161, 0.9));
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.45);
+      font-size: 12px;
+    }
+
+    #btn-dash {
+      width: 62px;
+      height: 62px;
+      right: 102px;
+      bottom: 18px;
+      background: radial-gradient(circle at 30% 30%, rgba(192, 132, 252, 0.85), rgba(107, 33, 168, 0.9));
+      box-shadow: 0 6px 20px rgba(147, 51, 234, 0.45);
+      font-size: 12px;
+    }
+
+    .btn-icon {
+      font-size: 20px;
+      line-height: 1.1;
+    }
+
+    /* تلميح سريع أسفل المنتصف */
+    #hint-bar {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 18;
+      background: rgba(15, 18, 38, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: #cbd5e1;
       pointer-events: none;
-      z-index: 9999;
-      filter: drop-shadow(0 12px 16px rgba(0,0,0,0.55));
-      will-change: transform;
-      display: none;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 720px) {
+      #hint-bar { display: none; }
+      .status-card { min-width: 162px; padding: 8px 10px; }
     }
   </style>
+
+  <!-- استيراد مكتبة Three.js الحديثة -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
 
-  <header>
-    <div class="brand">
-      <span class="logo">♞</span>
-      <span>مختبر الشطرنج الذكي</span>
-      <span class="engine-pill">
-        <span class="dot-live" id="engineDot"></span>
-        <span id="engineStatusText">تهيئة Stockfish...</span>
-      </span>
+  <!-- شاشة التحميل -->
+  <div id="loading-screen">
+    <div class="loader-ring"></div>
+    <div style="font-size: 18px; font-weight: 800;">جاري تجهيز عالم الأنمي 3D...</div>
+    <div id="loading-sub" style="font-size: 13px; color: #94a3b8;">بناء الشخصية، إضاءة السيل-شيد، ونظام الكاميرا</div>
+  </div>
+
+  <!-- الواجهة العلوية -->
+  <div id="hud-top">
+    <div class="status-card">
+      <div class="char-title">
+        <span>ساكورا — مقاتلة الكاتانا</span>
+        <span class="state-badge" id="state-label">وقوف</span>
+      </div>
+      <div class="bar-wrap" title="نقاط الصحة">
+        <div class="bar-fill-hp" id="hp-bar"></div>
+      </div>
+      <div class="bar-wrap" style="margin-bottom: 0; height: 6px;" title="طاقة الاندفاع">
+        <div class="bar-fill-stamina" id="stamina-bar"></div>
+      </div>
     </div>
 
-    <div class="header-actions">
-      <select id="playSideSelect" title="اختر لونك">
-        <option value="w">ألعب بالأبيض ♔</option>
-        <option value="b">ألعب بالأسود ♚</option>
-        <option value="both">تحليل حر (الطرفين)</option>
-      </select>
-      <select id="levelSelect" title="مستوى المحرك">
-        <option value="1">مبتدئ (800)</option>
-        <option value="2">متوسط (1350)</option>
-        <option value="3">متقدم (1900)</option>
-        <option value="4" selected>أستاذ كبير (2650+)</option>
-      </select>
-      <button id="newGameBtn" class="primary">مباراة جديدة</button>
-      <button id="reviewGameBtn">مراجعة شاملة</button>
-      <button id="pgnBtn">PGN / FEN</button>
-      <button id="apiKeyBtn" class="key-missing">⚙️ مفتاح المدرب</button>
-    </div>
-  </header>
+    <div class="top-actions">
+      <label class="hud-btn" for="glb-input" title="استيراد مجسم أنمي GLB من جهازك">
+        <span>📦 استيراد GLB</span>
+      </label>
+      <input type="file" id="glb-input" accept=".glb,.gltf" style="display:none" />
 
-  <main class="app-container">
-    <!-- Left Column: Chessboard -->
-    <section class="board-section">
-      <div class="player-bar">
-        <div class="player-info">
-          <span id="topPlayerIcon">♚</span>
-          <span id="topPlayerName">Stockfish GM (2650+)</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <span class="fs-verdict-strip" id="fsVerdictStrip"></span>
-          <span class="acc-badge" id="topAccuracy">الدقة: --%</span>
-        </div>
-      </div>
-
-      <div class="board-stage">
-        <div class="eval-bar-wrap" title="شريط التقييم">
-          <span class="eval-score-text top" id="evalTopText"></span>
-          <div class="eval-fill" id="evalFill"></div>
-          <span class="eval-score-text bottom" id="evalBottomText">0.0</span>
-        </div>
-
-        <div class="board-wrapper" id="boardWrapper">
-          <div class="board-grid" id="boardGrid"></div>
-          <svg class="arrow-layer" id="arrowLayer" viewBox="0 0 800 800"></svg>
-        </div>
-      </div>
-
-      <div class="player-bar">
-        <div class="player-info">
-          <span id="bottomPlayerIcon">♔</span>
-          <span id="bottomPlayerName">أنت (الأبيض)</span>
-          <span class="status-chip" id="premoveChip">نقلة مسبقة جاهزة</span>
-        </div>
-        <span class="acc-badge" id="bottomAccuracy">الدقة: --%</span>
-      </div>
-
-      <div class="board-controls">
-        <div class="nav-group">
-          <button id="firstMoveBtn" title="البداية">|&lt;</button>
-          <button id="prevMoveBtn" title="السابق">&lt;</button>
-          <button id="nextMoveBtn" title="التالي">&gt;</button>
-          <button id="lastMoveBtn" title="الأخير">&gt;|</button>
-        </div>
-        <div class="nav-group">
-          <button id="hintBtn">💡 اقتراح</button>
-          <button id="arrowModeBtn" title="وضع رسم الأسهم">🏹 سهم</button>
-          <button id="flipBtn" title="قلب الرقعة">🔄</button>
-          <button id="fullscreenBtn" title="ملء الشاشة للرقعة">⛶ ملء الشاشة</button>
-          <button id="soundBtn" title="الصوت">🔊</button>
-        </div>
-      </div>
-      <div class="gesture-hint">💡 تلميح: جهّز نقلة مسبقة أثناء دور الخصم، أو ضع إصبعك على مربع فارغ واسحب الإصبع الثاني لرسم سهم تكتيكي!</div>
-    </section>
-
-    <!-- Right Column: Analysis & Gemini Coach -->
-    <aside class="side-panel">
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="reviewTab">📊 التحليل والنقلات</button>
-        <button class="tab-btn" data-tab="coachTab">🤖 مدرب Gemini الذكي</button>
-      </div>
-
-      <!-- Tab 1: Move Review -->
-      <div class="tab-content active" id="reviewTab">
-        <div class="review-card">
-          <div class="opening-tag" id="openingName">📖 الافتتاحية: وضعية البداية</div>
-          <div class="move-verdict" id="moveVerdict">
-            <span>ابدأ اللعب لرؤية تقييم كل نقلة وشارتها</span>
-          </div>
-          <div class="best-line-box" id="bestLineBox">أفضل نقلة مقترحة: --</div>
-        </div>
-
-        <div class="chart-box">
-          <canvas id="evalChart"></canvas>
-        </div>
-
-        <div class="moves-list" id="movesList"></div>
-
-        <div class="stats-grid">
-          <div class="stat-item"><strong style="color:#1baca6">!!</strong> عبقرية: <span id="cntBrilliant">0</span></div>
-          <div class="stat-item"><strong style="color:#5c8bb0">!</strong> رائعة: <span id="cntGreat">0</span></div>
-          <div class="stat-item"><strong style="color:#96bc4b">★</strong> أفضل: <span id="cntBest">0</span></div>
-          <div class="stat-item"><strong style="color:#a88865">📖</strong> كتاب: <span id="cntBook">0</span></div>
-          <div class="stat-item"><strong style="color:#f7c631">?!</strong> غير دقيقة: <span id="cntInaccuracy">0</span></div>
-          <div class="stat-item"><strong style="color:#e58f2a">?</strong> خطأ: <span id="cntMistake">0</span></div>
-          <div class="stat-item"><strong style="color:#ff6b6b">✕</strong> فرصة ضائعة: <span id="cntMiss">0</span></div>
-          <div class="stat-item"><strong style="color:#ca3431">??</strong> بلندر: <span id="cntBlunder">0</span></div>
-        </div>
-      </div>
-
-      <!-- Tab 2: Gemini Coach -->
-      <div class="tab-content" id="coachTab">
-        <div class="chat-messages" id="chatMessages">
-          <div class="msg bot">أهلاً بك في مختبر الشطرنج! أنا مربوط مباشرة برقعتك وبتقييم Stockfish.
-العب أي نقلة أو اضغط على الأزرار بالأسفل وسأشرح لك الفكرة الاستراتيجية والتكتيكية وراء الموقف.</div>
-        </div>
-
-        <div class="quick-prompts">
-          <button data-prompt="اشرح لي تقييم النقلة الأخيرة ولماذا حصلت على هذه الشارة؟">لماذا هذه الشارة؟</button>
-          <button data-prompt="ما هي أفضل نقلة يقترحها المحرك الآن وما الخطة الاستراتيجية وراءها؟">اشرح أفضل نقلة</button>
-          <button data-prompt="ما هي أخطر تهديدات الخصم في هذه الوضعية وكيف أتعامل معها؟">تهديدات الخصم</button>
-          <button data-prompt="لخص لي أهم أخطائي في هذه المباراة وكيف أحسّن مستواي؟">ملخص أخطائي</button>
-        </div>
-
-        <div class="chat-input-row">
-          <input type="text" id="chatInput" placeholder="اسأل المدرب عن الموقف أو النقلة..." />
-          <button id="sendChatBtn" class="primary">إرسال</button>
-        </div>
-      </div>
-    </aside>
-  </main>
-
-  <!-- Promotion Modal -->
-  <div class="modal-backdrop" id="promoModal">
-    <div class="modal-box" style="max-width:320px; text-align:center;">
-      <h3>اختر قطعة الترقية</h3>
-      <div class="promo-choices" id="promoChoices"></div>
+      <button class="hud-btn" id="btn-reset-pos">🔄 إعادة الموقع</button>
+      <button class="hud-btn" id="btn-sound">🔊 الصوت: مفعل</button>
     </div>
   </div>
 
-  <!-- PGN / FEN Modal -->
-  <div class="modal-backdrop" id="pgnModal">
-    <div class="modal-box">
-      <h3>استيراد أو نسخ PGN / FEN</h3>
-      <p>الصق نص مباراة PGN أو كود وضعية FEN لتحليلها فوراً مع شارات Chess.com:</p>
-      <textarea id="pgnTextarea" rows="5" placeholder="الصق PGN أو FEN هنا..."></textarea>
-      <div class="modal-actions">
-        <button id="copyPgnBtn">نسخ PGN الحالي</button>
-        <button id="loadPgnBtn" class="primary">تحميل وتحليل</button>
-        <button id="closePgnBtn">إغلاق</button>
-      </div>
-    </div>
+  <!-- عداد الكومبو -->
+  <div id="combo-box">
+    <div class="combo-num" id="combo-num">0x</div>
+    <div class="combo-label">سلسلة ضربات!</div>
   </div>
 
-  <!-- Gemini API Key Modal -->
-  <div class="modal-backdrop" id="apiModal">
-    <div class="modal-box">
-      <h3>⚙️ إعداد مفتاح Gemini API</h3>
-      <p>لربط المدرب الذكي بموقعك على GitHub، أدخل مفتاح Gemini API المجاني من <strong>aistudio.google.com/apikey</strong>. يُحفظ المفتاح محلياً في متصفحك فقط.</p>
-      <input type="password" id="apiKeyInput" placeholder="AIzaSy..." />
-      <div class="modal-actions">
-        <button id="clearApiBtn">حذف المفتاح</button>
-        <button id="saveApiBtn" class="primary">حفظ وتفعيل</button>
-        <button id="closeApiBtn">إغلاق</button>
-      </div>
-    </div>
+  <!-- طبقة أرقام الضرر -->
+  <div id="floating-layer"></div>
+
+  <!-- مناطق اللمس -->
+  <div id="touch-left-zone"></div>
+  <div id="touch-right-zone"></div>
+
+  <!-- عصا التحكم -->
+  <div id="joystick-base">
+    <div id="joystick-knob"></div>
   </div>
 
-  <div id="dragGhost"></div>
+  <!-- أزرار التحكم بالأكشن -->
+  <div id="action-buttons">
+    <button class="act-btn" id="btn-jump">
+      <span class="btn-icon">⬆️</span>
+      <span>قفز</span>
+    </button>
+    <button class="act-btn" id="btn-dash">
+      <span class="btn-icon">💨</span>
+      <span>اندفاع</span>
+    </button>
+    <button class="act-btn" id="btn-attack">
+      <span class="btn-icon">⚔️</span>
+      <span>ضربة</span>
+    </button>
+  </div>
 
-  <script>
-  (() => {
-    'use strict';
+  <div id="hint-bar">اليسار: تحريك (سحب خفيف = مشي | سحب كامل = ركض) • اليمين: تدوير الكاميرا • أو WASD + Space + Shift + Click</div>
 
-    /* =========================================================
-       0. Strict iPadOS / Mobile Pinch-Zoom & Double-Tap Lock
-    ========================================================= */
-    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
-    document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
-    document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
-    document.addEventListener('touchmove', (e) => {
-      if (e.touches && e.touches.length > 1) e.preventDefault();
-    }, { passive: false });
+  <canvas id="game-canvas"></canvas>
 
-    /* =========================================================
-       1. Crisp Embedded SVG Chess Pieces (Standard Staunton)
-    ========================================================= */
-    const PIECE_SVGS = {
-      wP: `<svg viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg>`,
-      wR: `<svg viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none"/></g></svg>`,
-      wN: `<svg viewBox="0 0 45 45"><g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/><circle cx="14.5" cy="15.5" r="1.2" fill="#111"/></g></svg>`,
-      wB: `<svg viewBox="0 0 45 45"><g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g fill="#fff"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5"/></g></svg>`,
-      wQ: `<svg viewBox="0 0 45 45"><g fill="#fff" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/></g></svg>`,
-      wK: `<svg viewBox="0 0 45 45"><g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#fff"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#fff"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></svg>`,
-      bP: `<svg viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#1e1e1e" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg>`,
-      bR: `<svg viewBox="0 0 45 45"><g fill="#1e1e1e" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12.5 32l1.5-2.5h17l1.5 2.5h-20zM12 36v-4h21v4H12z"/><path d="M14 29.5v-13h17v13H14z"/><path d="M14 16.5L11 14h23l-3 2.5H14zM11 14V9h4v2h5V9h5v2h5V9h4v5H11z"/><path d="M12 35.5h21M13 31.5h19M14 29.5h17M14 16.5h17M11 14h23" fill="none" stroke="#ececec" stroke-width="1.1"/></g></svg>`,
-      bN: `<svg viewBox="0 0 45 45"><g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#1e1e1e"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#1e1e1e"/><circle cx="14.5" cy="15.5" r="1.2" fill="#ececec" stroke="#ececec"/></g></svg>`,
-      bB: `<svg viewBox="0 0 45 45"><g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g fill="#1e1e1e"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke="#ececec" stroke-width="1.3"/></g></svg>`,
-      bQ: `<svg viewBox="0 0 45 45"><g fill="#1e1e1e" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="#ececec" stroke-width="1.2"/></g></svg>`,
-      bK: `<svg viewBox="0 0 45 45"><g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#1e1e1e"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#1e1e1e"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" stroke="#ececec" stroke-width="1.2"/></g></svg>`
-    };
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-    /* =========================================================
-       2. Chess.com Badges & Opening Book Database
-    ========================================================= */
-    const BADGE_META = {
-      brilliant:  { sym: '!!', label: 'نقلة عبقرية (Brilliant)', color: '#1baca6' },
-      great:      { sym: '!',  label: 'نقلة رائعة (Great)',      color: '#5c8bb0' },
-      best:       { sym: '★',  label: 'أفضل نقلة (Best)',        color: '#96bc4b' },
-      excellent:  { sym: '✓',  label: 'ممتازة (Excellent)',      color: '#96bc4b' },
-      good:       { sym: '👍', label: 'جيدة (Good)',             color: '#97af8b' },
-      book:       { sym: '📖', label: 'نقلة كتاب (Book)',        color: '#a88865' },
-      inaccuracy: { sym: '?!', label: 'غير دقيقة (Inaccuracy)',  color: '#f7c631' },
-      mistake:    { sym: '?',  label: 'خطأ (Mistake)',           color: '#e58f2a' },
-      miss:       { sym: '✕',  label: 'فرصة ضائعة (Miss)',       color: '#ff6b6b' },
-      blunder:    { sym: '??', label: 'بلندر فادح (Blunder)',    color: '#ca3431' }
-    };
-
-    const PIECE_VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-
-    const OPENING_BOOK = [
-      { moves: 'e4', name: 'افتتاح بيدق الملك (King\'s Pawn)' },
-      { moves: 'e4 e5', name: 'اللعبة المفتوحة (Open Game)' },
-      { moves: 'e4 e5 Nf3', name: 'افتتاح حصان الملك' },
-      { moves: 'e4 e5 Nf3 Nc6', name: 'دفاع الحصانين المزدوج' },
-      { moves: 'e4 e5 Nf3 Nc6 Bb5', name: 'الافتتاح الإسباني (Ruy Lopez)' },
-      { moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O', name: 'الإسباني المغلق (Morphy Defense)' },
-      { moves: 'e4 e5 Nf3 Nc6 Bc4', name: 'الافتتاح الإيطالي (Italian Game)' },
-      { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5', name: 'جيوكو بيانو (Giuoco Piano)' },
-      { moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6', name: 'دفاع الحصانين (Two Knights)' },
-      { moves: 'e4 e5 Nf3 Nc6 d4', name: 'الافتتاح الاسكتلندي (Scotch Game)' },
-      { moves: 'e4 e5 Nf3 Nf6', name: 'دفاع بتروف (Petrov\'s Defense)' },
-      { moves: 'e4 e5 Nc3', name: 'افتتاح فيينا (Vienna Game)' },
-      { moves: 'e4 c5', name: 'الدفاع الصقلي (Sicilian Defense)' },
-      { moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3', name: 'الصقلي المفتوح (Open Sicilian)' },
-      { moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', name: 'صقلي ناجدورف (Sicilian Najdorf)' },
-      { moves: 'e4 c5 Nf3 Nc6', name: 'الصقلي الكلاسيكي' },
-      { moves: 'e4 c5 Nf3 e6', name: 'الصقلي الفرنسي' },
-      { moves: 'e4 c5 c3', name: 'صقلي ألابين (Alapin Sicilian)' },
-      { moves: 'e4 e6', name: 'الدفاع الفرنسي (French Defense)' },
-      { moves: 'e4 e6 d4 d5', name: 'الدفاع الفرنسي الرئيسي' },
-      { moves: 'e4 c6', name: 'دفاع كارو-كان (Caro-Kann Defense)' },
-      { moves: 'e4 c6 d4 d5', name: 'كارو-كان الرئيسي' },
-      { moves: 'e4 d5', name: 'الدفاع الاسكندنافي (Scandinavian)' },
-      { moves: 'e4 d6 d4 Nf6 Nc3 g6', name: 'دفاع بيرك (Pirc Defense)' },
-      { moves: 'd4', name: 'افتتاح بيدق الوزير (Queen\'s Pawn)' },
-      { moves: 'd4 d5', name: 'اللعبة المغلقة (Closed Game)' },
-      { moves: 'd4 d5 c4', name: 'مناورة الوزير (Queen\'s Gambit)' },
-      { moves: 'd4 d5 c4 e6', name: 'مناورة الوزير المرفوضة (QGD)' },
-      { moves: 'd4 d5 c4 c6', name: 'الدفاع السلافي (Slav Defense)' },
-      { moves: 'd4 d5 c4 dxc4', name: 'مناورة الوزير المقبولة (QGA)' },
-      { moves: 'd4 d5 Bf4', name: 'نظام لندن (London System)' },
-      { moves: 'd4 Nf6', name: 'الدفاع الهندي (Indian Defense)' },
-      { moves: 'd4 Nf6 c4 g6 Nc3 Bg7', name: 'الدفاع الهندي الملكي (King\'s Indian)' },
-      { moves: 'd4 Nf6 c4 e6', name: 'الدفاع الهندي للوزير / نيمزو' },
-      { moves: 'd4 Nf6 c4 e6 Nc3 Bb4', name: 'دفاع نيمزو-الهندي (Nimzo-Indian)' },
-      { moves: 'c4', name: 'الافتتاح الإنجليزي (English Opening)' },
-      { moves: 'c4 e5', name: 'الإنجليزي المعكوس' },
-      { moves: 'c4 c5', name: 'الإنجليزي المتماثل' },
-      { moves: 'Nf3', name: 'افتتاح ريتي (Réti Opening)' }
-    ];
-
-    function detectOpening(historySan) {
-      const joined = historySan.join(' ');
-      let matched = null;
-      for (const entry of OPENING_BOOK) {
-        if (joined === entry.moves || joined.startsWith(entry.moves + ' ')) {
-          if (!matched || entry.moves.length > matched.moves.length) {
-            matched = entry;
-          }
-        }
-      }
-      return matched;
-    }
-
-    /* =========================================================
-       3. Dedicated Stockfish Engine Worker + Fast Backup Worker
-    ========================================================= */
-    const BACKUP_WORKER_SRC = `
-      importScripts('https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js');
-      const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-      const PST = {
-        p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,27,27,10,5,5, 0,0,0,22,22,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-22,-22,10,10,5, 0,0,0,0,0,0,0,0],
-        n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,5,5,0,-20,-40, -30,5,12,18,18,12,5,-30, -30,5,18,22,22,18,5,-30, -30,5,18,22,22,18,5,-30, -30,5,12,15,15,12,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
-        b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,8,12,12,8,0,-10, -10,5,8,12,12,8,5,-10, -10,0,12,12,12,12,0,-10, -10,10,10,10,10,10,10,-10, -10,6,0,0,0,0,6,-10, -20,-10,-10,-10,-10,-10,-10,-20],
-        r: [0,0,0,0,0,0,0,0, 6,12,12,12,12,12,12,6, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,6,6,0,0,0],
-        q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,6,6,5,0,-5, 0,0,5,6,6,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
-        k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,32,12,0,0,12,32,20]
-      };
-      const tt = new Map();
-
-      function evalW(c) {
-        if (c.in_checkmate()) return c.turn() === 'w' ? -99000 : 99000;
-        if (c.in_draw() || c.in_stalemate() || c.in_threefold_repetition()) return 0;
-        const b = c.board();
-        let s = 0, wB = 0, bB = 0;
-        for (let r = 0; r < 8; r++) {
-          for (let col = 0; col < 8; col++) {
-            const p = b[r][col];
-            if (!p) continue;
-            const idx = p.color === 'w' ? r * 8 + col : (7 - r) * 8 + col;
-            const v = VAL[p.type] + PST[p.type][idx];
-            if (p.color === 'w') { s += v; if (p.type === 'b') wB++; }
-            else { s -= v; if (p.type === 'b') bB++; }
-          }
-        }
-        if (wB >= 2) s += 35;
-        if (bB >= 2) s -= 35;
-        return s;
-      }
-
-      function order(moves) {
-        return moves.sort((a, b) => {
-          const sa = (a.captured ? VAL[a.captured] * 12 - VAL[a.piece] : 0) + (a.promotion ? 850 : 0) + (a.san.includes('+') ? 60 : 0);
-          const sb = (b.captured ? VAL[b.captured] * 12 - VAL[b.piece] : 0) + (b.promotion ? 850 : 0) + (b.san.includes('+') ? 60 : 0);
-          return sb - sa;
-        });
-      }
-
-      function qSearch(c, alpha, beta, qd) {
-        const sp = evalW(c);
-        if (qd >= 4) return sp;
-        if (c.turn() === 'w') {
-          if (sp >= beta) return beta;
-          if (sp > alpha) alpha = sp;
-          const caps = order(c.moves({ verbose: true }).filter(m => m.captured || m.promotion));
-          for (let i = 0; i < caps.length; i++) {
-            c.move(caps[i]);
-            const sc = qSearch(c, alpha, beta, qd + 1);
-            c.undo();
-            if (sc >= beta) return beta;
-            if (sc > alpha) alpha = sc;
-          }
-          return alpha;
-        } else {
-          if (sp <= alpha) return alpha;
-          if (sp < beta) beta = sp;
-          const caps = order(c.moves({ verbose: true }).filter(m => m.captured || m.promotion));
-          for (let i = 0; i < caps.length; i++) {
-            c.move(caps[i]);
-            const sc = qSearch(c, alpha, beta, qd + 1);
-            c.undo();
-            if (sc <= alpha) return alpha;
-            if (sc < beta) beta = sc;
-          }
-          return beta;
-        }
-      }
-
-      function searchRoot(fen, depth) {
-        if (tt.size > 40000) tt.clear();
-        const root = new Chess(fen);
-        const moves = order(root.moves({ verbose: true }));
-        if (!moves.length) {
-          const ev = evalW(root);
-          return { best: null, second: null, evalWhite: ev, secondEvalWhite: ev };
-        }
-        const isW = root.turn() === 'w';
-        const res = [];
-
-        function ab(node, d, alpha, beta) {
-          const key = node.fen().split(' ').slice(0, 4).join(' ');
-          const hit = tt.get(key);
-          if (hit && hit.d >= d) return hit.v;
-          if (d === 0 || node.game_over()) return qSearch(node, alpha, beta, 0);
-          const legal = order(node.moves({ verbose: true }));
-          let best = node.turn() === 'w' ? -Infinity : Infinity;
-          for (let i = 0; i < legal.length; i++) {
-            node.move(legal[i]);
-            const v = ab(node, d - 1, alpha, beta);
-            node.undo();
-            if (node.turn() === 'w') {
-              if (v > best) best = v;
-              if (v > alpha) alpha = v;
-            } else {
-              if (v < best) best = v;
-              if (v < beta) beta = v;
-            }
-            if (beta <= alpha) break;
-          }
-          tt.set(key, { d, v: best });
-          return best;
-        }
-
-        for (let i = 0; i < moves.length; i++) {
-          root.move(moves[i]);
-          const ev = ab(root, Math.max(1, depth - 1), -Infinity, Infinity);
-          root.undo();
-          res.push({ move: moves[i], evalWhite: ev });
-        }
-        res.sort((a, b) => isW ? b.evalWhite - a.evalWhite : a.evalWhite - b.evalWhite);
-        return {
-          best: res[0].move,
-          evalWhite: res[0].evalWhite,
-          second: res[1] ? res[1].move : null,
-          secondEvalWhite: res[1] ? res[1].evalWhite : res[0].evalWhite
-        };
-      }
-
-      self.onmessage = function(e) {
-        const { id, fen, depth } = e.data;
-        const result = searchRoot(fen, depth || 3);
-        self.postMessage({ id, result });
-      };
-    `;
-
-    class StockfishOrchestrator {
-      constructor() {
-        this.sfWorker = null;
-        this.sfReady = false;
-        this.queue = Promise.resolve();
-        this.cache = new Map();
-        this.backupReqId = 1;
-        this.backupPending = new Map();
-
-        // Start fast backup worker immediately
-        const bBlob = new Blob([BACKUP_WORKER_SRC], { type: 'application/javascript' });
-        this.backupWorker = new Worker(URL.createObjectURL(bBlob));
-        this.backupWorker.onmessage = (e) => {
-          const { id, result } = e.data;
-          const fn = this.backupPending.get(id);
-          if (fn) {
-            this.backupPending.delete(id);
-            fn(result);
-          }
-        };
-
-        // Start clean standalone Stockfish Worker (no self.onmessage collision!)
-        this.initStockfish();
-      }
-
-      initStockfish() {
-        try {
-          const sfBlob = new Blob(
-            [`importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');`],
-            { type: 'application/javascript' }
-          );
-          this.sfWorker = new Worker(URL.createObjectURL(sfBlob));
-          const onBoot = (e) => {
-            const line = String(e.data || '');
-            if (line.includes('uciok')) {
-              this.sfReady = true;
-              this.sfWorker.removeEventListener('message', onBoot);
-              this.sfWorker.postMessage('setoption name MultiPV value 2');
-              this.sfWorker.postMessage('isready');
-              const txt = document.getElementById('engineStatusText');
-              if (txt) txt.textContent = 'Stockfish GM متصل (2650+)';
-            }
-          };
-          this.sfWorker.addEventListener('message', onBoot);
-          this.sfWorker.postMessage('uci');
-        } catch (err) {
-          this.sfReady = false;
-          const txt = document.getElementById('engineStatusText');
-          if (txt) txt.textContent = 'المحرك المحلي جاهز';
-        }
-      }
-
-      runBackup(fen, depth = 3) {
-        return new Promise((resolve) => {
-          const id = this.backupReqId++;
-          this.backupPending.set(id, resolve);
-          this.backupWorker.postMessage({ id, fen, depth });
-        });
-      }
-
-      // Serialized UCI command runner so commands never overlap
-      queryStockfish(fen, { skill = 20, movetime = 320, depth = 12, multipv = 2 }) {
-        this.queue = this.queue.then(() => this._execStockfish(fen, { skill, movetime, depth, multipv }));
-        return this.queue;
-      }
-
-      async _execStockfish(fen, { skill, movetime, depth, multipv }) {
-        if (!this.sfReady || !this.sfWorker) {
-          return this.runBackup(fen, skill >= 18 ? 3 : 2);
-        }
-
-        return new Promise((resolve) => {
-          const turn = fen.split(' ')[1];
-          let pv1 = null, sc1 = null, pv2 = null, sc2 = null;
-          let done = false;
-
-          const finish = async () => {
-            if (done) return;
-            done = true;
-            this.sfWorker.removeEventListener('message', onLine);
-            if (!pv1) {
-              const fb = await this.runBackup(fen, 3);
-              resolve(fb);
-              return;
-            }
-            const tmp = new Chess(fen);
-            const bObj = tmp.move({ from: pv1.slice(0,2), to: pv1.slice(2,4), promotion: pv1[4] || 'q' });
-            tmp.undo();
-            let sObj = null;
-            if (pv2) {
-              sObj = tmp.move({ from: pv2.slice(0,2), to: pv2.slice(2,4), promotion: pv2[4] || 'q' });
-              tmp.undo();
-            }
-            const mult = turn === 'w' ? 1 : -1;
-            resolve({
-              best: bObj,
-              evalWhite: sc1 !== null ? sc1 * mult : 0,
-              second: sObj,
-              secondEvalWhite: sc2 !== null ? sc2 * mult : (sc1 !== null ? sc1 * mult : 0)
-            });
-          };
-
-          const guard = setTimeout(() => {
-            this.sfWorker.postMessage('stop');
-            finish();
-          }, movetime + 650);
-
-          const onLine = (e) => {
-            const line = String(e.data || '');
-            if (line.startsWith('info') && line.includes(' pv ')) {
-              const mpv = (line.match(/multipv (\d+)/) || [])[1] || '1';
-              const pv = (line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/) || [])[1];
-              const mate = line.match(/score mate (-?\d+)/);
-              const cp = line.match(/score cp (-?\d+)/);
-              let score = null;
-              if (mate) {
-                const m = parseInt(mate[1], 10);
-                score = m > 0 ? 90000 - m * 100 : -90000 - m * 100;
-              } else if (cp) {
-                score = parseInt(cp[1], 10);
-              }
-              if (pv && score !== null) {
-                if (mpv === '1') { pv1 = pv; sc1 = score; }
-                if (mpv === '2') { pv2 = pv; sc2 = score; }
-              }
-            } else if (line.startsWith('bestmove')) {
-              clearTimeout(guard);
-              finish();
-            }
-          };
-
-          this.sfWorker.addEventListener('message', onLine);
-          this.sfWorker.postMessage(`setoption name Skill Level value ${skill}`);
-          this.sfWorker.postMessage(`setoption name MultiPV value ${multipv}`);
-          this.sfWorker.postMessage(`position fen ${fen}`);
-          if (movetime) {
-            this.sfWorker.postMessage(`go movetime ${movetime}`);
-          } else {
-            this.sfWorker.postMessage(`go depth ${depth}`);
-          }
-        });
-      }
-
-      // Full-strength objective position evaluation (for grading BOTH players fairly)
-      async evaluateObjective(fen) {
-        if (this.cache.has(fen)) return this.cache.get(fen);
-        const res = await this.queryStockfish(fen, { skill: 20, movetime: 280, multipv: 2 });
-        if (this.cache.size > 500) this.cache.clear();
-        this.cache.set(fen, res);
-        return res;
-      }
-
-      // Opponent move selection tailored to chosen difficulty level
-      async pickBotMove(fen, level) {
-        // Check opening book for natural GM/Master opening play
-        if (level >= 3 && game.history().length < 10) {
-          const hist = game.history();
-          const candidates = OPENING_BOOK.filter(o => {
-            const parts = o.moves.split(' ');
-            if (parts.length !== hist.length + 1) return false;
-            return hist.every((m, idx) => parts[idx] === m);
-          });
-          if (candidates.length > 0) {
-            const pick = candidates[Math.floor(Math.random() * candidates.length)];
-            const nextSan = pick.moves.split(' ').pop();
-            const tmp = new Chess(fen);
-            const mv = tmp.move(nextSan);
-            if (mv) return mv;
-          }
-        }
-
-        const cfg = {
-          1: { skill: 0,  movetime: 140, multipv: 1 },
-          2: { skill: 6,  movetime: 240, multipv: 1 },
-          3: { skill: 14, movetime: 420, multipv: 1 },
-          4: { skill: 20, movetime: 850, multipv: 1 } // True Grandmaster depth!
-        }[level] || { skill: 20, movetime: 850, multipv: 1 };
-
-        const res = await this.queryStockfish(fen, cfg);
-        return res ? res.best : null;
-      }
-    }
-
-    /* =========================================================
-       4. Chess.com Win% & Move Classification Algorithm
-    ========================================================= */
-    function cpToWinPercent(cpMover) {
-      const clamped = Math.max(-1200, Math.min(1200, cpMover));
-      return 100 / (1 + Math.exp(-0.00368208 * clamped));
-    }
-
-    function computeAccuracy(winDiff) {
-      if (winDiff <= 0.6) return 100;
-      const acc = 103.1668 * Math.exp(-0.04354 * winDiff) - 3.1669;
-      return Math.max(0, Math.min(100, acc));
-    }
-
-    function detectSacrifice(fenBefore, moveObj, evalAfterMover) {
-      if (moveObj.piece === 'p' || moveObj.piece === 'k') return false;
-      const afterChess = new Chess(fenBefore);
-      afterChess.move(moveObj);
-      if (afterChess.in_check()) return false;
-
-      const oppMoves = afterChess.moves({ verbose: true });
-      const capturesOnDest = oppMoves.filter(m => m.to === moveObj.to);
-      if (capturesOnDest.length === 0) return false;
-
-      const movedVal = PIECE_VAL[moveObj.piece];
-      const capturedVal = moveObj.captured ? PIECE_VAL[moveObj.captured] : 0;
-      const cheapestAttacker = Math.min(...capturesOnDest.map(m => PIECE_VAL[m.piece]));
-
-      return (movedVal > capturedVal + 100) && (cheapestAttacker < movedVal) && (evalAfterMover >= -35);
-    }
-
-    function classifyMove({ fenBefore, moveObj, preAnalysis, postAnalysis, sanHistory, prevMoveRecord }) {
-      const mover = moveObj.color;
-      const mult = mover === 'w' ? 1 : -1;
-
-      const opening = detectOpening(sanHistory);
-      if (opening && sanHistory.length <= 12 && opening.moves === sanHistory.join(' ')) {
-        return {
-          type: 'book',
-          accuracy: 100,
-          openingName: opening.name,
-          reason: `نقلة نظرية من كتاب الافتتاحيات: ${opening.name}`
-        };
-      }
-
-      const bestEvalMover = preAnalysis.evalWhite * mult;
-      const secondEvalMover = preAnalysis.secondEvalWhite * mult;
-      const playedEvalMover = postAnalysis.evalWhite * mult;
-
-      const winBest = cpToWinPercent(bestEvalMover);
-      const winSecond = cpToWinPercent(secondEvalMover);
-      const winPlayed = cpToWinPercent(playedEvalMover);
-
-      const isEngineTop = preAnalysis.best && (preAnalysis.best.from === moveObj.from && preAnalysis.best.to === moveObj.to);
-      const winDiff = isEngineTop ? 0 : Math.max(0, winBest - winPlayed);
-      const accuracy = computeAccuracy(winDiff);
-
-      const isSac = detectSacrifice(fenBefore, moveObj, playedEvalMover);
-      if (isSac && winDiff <= 2.8 && winPlayed >= 48 && winBest <= 89) {
-        return {
-          type: 'brilliant',
-          accuracy: 100,
-          openingName: opening ? opening.name : null,
-          reason: 'تضحية تكتيكية رائعة تحافظ على أفضلية الموقف وتضع الخصم تحت ضغط حاسم!'
-        };
-      }
-
-      if (winDiff <= 2.0 && (winBest - winSecond) >= 13 && winPlayed >= 42) {
-        return {
-          type: 'great',
-          accuracy: 100,
-          openingName: opening ? opening.name : null,
-          reason: 'النقلة الوحيدة الحاسمة التي تحفظ التوازن أو تثبّت الأفضلية!'
-        };
-      }
-
-      if (isEngineTop || winDiff <= 1.8) {
-        return {
-          type: 'best',
-          accuracy: 100,
-          openingName: opening ? opening.name : null,
-          reason: 'أقوى نقلة متاحة في هذا الموقف بحسب حسابات Stockfish.'
-        };
-      }
-
-      if (winDiff <= 4.5) {
-        return {
-          type: 'excellent',
-          accuracy,
-          openingName: opening ? opening.name : null,
-          reason: 'نقلة قوية جداً وقريبة من خيار المحرك الأول.'
-        };
-      }
-
-      if (winDiff <= 8.5) {
-        return {
-          type: 'good',
-          accuracy,
-          openingName: opening ? opening.name : null,
-          reason: 'نقلة مقبولة تحافظ على تماسك الموقف.'
-        };
-      }
-
-      if (winDiff <= 14.5) {
-        const bestSan = preAnalysis.best ? preAnalysis.best.san : '--';
-        return {
-          type: 'inaccuracy',
-          accuracy,
-          openingName: opening ? opening.name : null,
-          reason: `تسمح للخصم بتحسين وضعه قليلاً؛ الأفضل كان ${bestSan}.`
-        };
-      }
-
-      const oppBlundered = prevMoveRecord && prevMoveRecord.classification &&
-        (prevMoveRecord.classification.type === 'blunder' || prevMoveRecord.classification.type === 'mistake');
-      if (oppBlundered && winBest >= 74 && winPlayed <= 58) {
-        const bestSan = preAnalysis.best ? preAnalysis.best.san : '--';
-        return {
-          type: 'miss',
-          accuracy,
-          openingName: opening ? opening.name : null,
-          reason: `فوّت فرصة معاقبة خطأ الخصم عبر ${bestSan}.`
-        };
-      }
-
-      if (winDiff <= 24) {
-        const bestSan = preAnalysis.best ? preAnalysis.best.san : '--';
-        return {
-          type: 'mistake',
-          accuracy,
-          openingName: opening ? opening.name : null,
-          reason: `خطأ يغيّر تقييم الموقف لصالح الخصم؛ الأفضل كان ${bestSan}.`
-        };
-      }
-
-      const bestSan = preAnalysis.best ? preAnalysis.best.san : '--';
-      return {
-        type: 'blunder',
-        accuracy,
-        openingName: opening ? opening.name : null,
-        reason: `بلندر فادح يكلفك أفضلية كبيرة أو قطعة؛ كان يجب لعب ${bestSan}.`
-      };
-    }
-
-    /* =========================================================
-       5. Realistic Wooden Chess.com Sound Synthesizer
-    ========================================================= */
-    class WoodenSoundFX {
+    // =========================================================================
+    // 1. نظام الصوت البرمجي (Web Audio API) — يعمل بدون ملفات خارجية
+    // =========================================================================
+    class SoundEngine {
       constructor() {
         this.enabled = true;
         this.ctx = null;
-        this.noiseBuf = null;
       }
 
-      ensureCtx() {
+      unlock() {
         if (!this.ctx) {
-          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-          const len = Math.floor(this.ctx.sampleRate * 0.08);
-          this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-          const data = this.noiseBuf.getChannelData(0);
-          for (let i = 0; i < len; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
-          }
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
         }
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
       }
 
-      woodTap(delay = 0, pitch = 155, clickFreq = 950, vol = 0.42) {
-        const t = this.ctx.currentTime + delay;
+      toggle() {
+        this.enabled = !this.enabled;
+        return this.enabled;
+      }
+
+      playSlash(comboStep = 1) {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        // صوت هواء السيف (White Noise Filtered)
+        const bufferSize = this.ctx.sampleRate * 0.18;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+
         const noise = this.ctx.createBufferSource();
-        noise.buffer = this.noiseBuf;
+        noise.buffer = buffer;
+
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(clickFreq, t);
-        filter.Q.setValueAtTime(2.4, t);
+        filter.frequency.setValueAtTime(600 + comboStep * 280, now);
+        filter.frequency.exponentialRampToValueAtTime(180, now + 0.17);
+        filter.Q.value = 1.6;
 
-        const nGain = this.ctx.createGain();
-        nGain.gain.setValueAtTime(vol * 0.75, t);
-        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.17);
 
         noise.connect(filter);
-        filter.connect(nGain);
-        nGain.connect(this.ctx.destination);
-        noise.start(t);
-
-        const osc = this.ctx.createOscillator();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(pitch, t);
-        osc.frequency.exponentialRampToValueAtTime(pitch * 0.46, t + 0.055);
-
-        const lp = this.ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(520, t);
-
-        const oGain = this.ctx.createGain();
-        oGain.gain.setValueAtTime(vol, t);
-        oGain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-
-        osc.connect(lp);
-        lp.connect(oGain);
-        oGain.connect(this.ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.065);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
       }
 
-      play(type) {
+      playHit(isCrit = false) {
         if (!this.enabled) return;
-        try {
-          this.ensureCtx();
-          if (type === 'capture') {
-            this.woodTap(0, 195, 1350, 0.5);
-            this.woodTap(0.025, 130, 820, 0.38);
-          } else if (type === 'castle') {
-            this.woodTap(0, 155, 950, 0.4);
-            this.woodTap(0.075, 165, 1020, 0.4);
-          } else if (type === 'check') {
-            this.woodTap(0, 210, 1500, 0.48);
-            const t = this.ctx.currentTime;
-            const chime = this.ctx.createOscillator();
-            const cGain = this.ctx.createGain();
-            chime.type = 'sine';
-            chime.frequency.setValueAtTime(660, t);
-            chime.frequency.exponentialRampToValueAtTime(440, t + 0.14);
-            cGain.gain.setValueAtTime(0.14, t);
-            cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-            chime.connect(cGain);
-            cGain.connect(this.ctx.destination);
-            chime.start(t);
-            chime.stop(t + 0.16);
-          } else {
-            this.woodTap(0, 152, 920, 0.42);
-          }
-        } catch (e) {}
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isCrit ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(isCrit ? 520 : 320, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.14);
+
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+
+      playJump(isDouble = false) {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const base = isDouble ? 360 : 210;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 2.1, now + 0.16);
+
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.17);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+
+      playDash() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(480, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.2);
+
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.21);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
       }
     }
 
-    /* =========================================================
-       6. Premove Target Generator (Pseudo-Legal Targets)
-    ========================================================= */
-    function getPremoveTargets(chessInst, sq) {
-      const piece = chessInst.get(sq);
-      if (!piece) return [];
-      const f0 = 'abcdefgh'.indexOf(sq[0]);
-      const r0 = parseInt(sq[1], 10) - 1;
-      const targets = [];
-
-      const add = (f, r) => {
-        if (f >= 0 && f < 8 && r >= 0 && r < 8 && !(f === f0 && r === r0)) {
-          targets.push('abcdefgh'[f] + String(r + 1));
-        }
-      };
-
-      const slide = (dirs) => {
-        for (const [df, dr] of dirs) {
-          for (let step = 1; step < 8; step++) {
-            add(f0 + df * step, r0 + dr * step);
-          }
-        }
-      };
-
-      if (piece.type === 'p') {
-        const dir = piece.color === 'w' ? 1 : -1;
-        const startRank = piece.color === 'w' ? 1 : 6;
-        add(f0, r0 + dir);
-        if (r0 === startRank) add(f0, r0 + dir * 2);
-        add(f0 - 1, r0 + dir);
-        add(f0 + 1, r0 + dir);
-      } else if (piece.type === 'n') {
-        [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([df, dr]) => add(f0 + df, r0 + dr));
-      } else if (piece.type === 'b') {
-        slide([[-1,-1],[-1,1],[1,-1],[1,1]]);
-      } else if (piece.type === 'r') {
-        slide([[-1,0],[1,0],[0,-1],[0,1]]);
-      } else if (piece.type === 'q') {
-        slide([[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]);
-      } else if (piece.type === 'k') {
-        for (let df = -1; df <= 1; df++) {
-          for (let dr = -1; dr <= 1; dr++) add(f0 + df, r0 + dr);
-        }
-        if (f0 === 4 && (r0 === 0 || r0 === 7)) {
-          add(2, r0);
-          add(6, r0);
-        }
-      }
-      return targets;
-    }
-
-    /* =========================================================
-       7. Main Application State & Fast In-Place Board Renderer
-    ========================================================= */
-    const engine = new StockfishOrchestrator();
-    const sfx = new WoodenSoundFX();
-
-    let game = new Chess();
-    let moveRecords = [];
-    let viewIndex = -1;
-    let flipped = false;
-    let selectedSq = null;
-    let legalTargets = [];
-    let premoveTargets = [];
-    let queuedPremove = null;
-    let hintArrow = null;
-    let userArrows = [];
-    let userCircles = new Set();
-    let liveDraftArrow = null;
-    let arrowModeManual = false;
-    let pendingPromo = null;
-    let isEngineThinking = false;
-    let currentOpening = 'وضعية البداية';
-    let latestEvalWhite = 20;
-    let latestBestMove = null;
-    let chatHistory = [];
-
-    const boardGrid = document.getElementById('boardGrid');
-    const arrowLayer = document.getElementById('arrowLayer');
-    const movesList = document.getElementById('movesList');
-    const evalFill = document.getElementById('evalFill');
-    const evalTopText = document.getElementById('evalTopText');
-    const evalBottomText = document.getElementById('evalBottomText');
-    const dragGhost = document.getElementById('dragGhost');
-    const premoveChip = document.getElementById('premoveChip');
-    const fsVerdictStrip = document.getElementById('fsVerdictStrip');
-    const squareCells = [];
-
-    for (let i = 0; i < 64; i++) {
-      const sqDiv = document.createElement('div');
-      sqDiv.className = 'square';
-      boardGrid.appendChild(sqDiv);
-      squareCells.push(sqDiv);
-    }
-
-    function getApiKey() {
-      return localStorage.getItem('gemini_chess_api_key') || '';
-    }
-
-    function updateApiKeyBtnState() {
-      const btn = document.getElementById('apiKeyBtn');
-      if (getApiKey()) {
-        btn.classList.remove('key-missing');
-        btn.textContent = '⚙️ المدرب متصل';
-      } else {
-        btn.classList.add('key-missing');
-        btn.textContent = '⚙️ مفتاح المدرب';
-      }
-    }
-
-    function getDisplayChess() {
-      if (viewIndex < 0) return new Chess();
-      if (viewIndex >= moveRecords.length - 1) return game;
-      return new Chess(moveRecords[viewIndex].fenAfter);
-    }
-
-    function setPremove(pm) {
-      queuedPremove = pm;
-      premoveChip.classList.toggle('show', Boolean(pm));
-    }
-
-    function renderBoard() {
-      const dispChess = getDisplayChess();
-      const board = dispChess.board();
-      const activeRec = viewIndex >= 0 ? moveRecords[viewIndex] : null;
-      const inCheck = dispChess.in_check();
-      const turnColor = dispChess.turn();
-
-      for (let idx = 0; idx < 64; idx++) {
-        const rIdx = Math.floor(idx / 8);
-        const cIdx = idx % 8;
-        const r = flipped ? 7 - rIdx : rIdx;
-        const c = flipped ? 7 - cIdx : cIdx;
-        const fileChar = 'abcdefgh'[c];
-        const rankChar = String(8 - r);
-        const sqName = fileChar + rankChar;
-        const isLight = (r + c) % 2 === 0;
-
-        const sqDiv = squareCells[idx];
-        sqDiv.dataset.sq = sqName;
-
-        let cls = `square ${isLight ? 'light' : 'dark'}`;
-        if (activeRec && (activeRec.move.from === sqName || activeRec.move.to === sqName)) {
-          cls += isLight ? ' last-light' : ' last-dark';
-        }
-        if (selectedSq === sqName) cls += ' selected';
-        if (queuedPremove && (queuedPremove.from === sqName || queuedPremove.to === sqName)) {
-          cls += ' premove-sq';
-        }
-
-        const piece = board[r][c];
-        if (piece && piece.type === 'k' && piece.color === turnColor && inCheck) {
-          cls += ' in-check';
-        }
-        if (sqDiv.className !== cls) sqDiv.className = cls;
-
-        let html = '';
-        if (cIdx === 0) html += `<span class="coord-rank">${rankChar}</span>`;
-        if (rIdx === 7) html += `<span class="coord-file">${fileChar}</span>`;
-
-        if (piece) {
-          const key = piece.color + piece.type.toUpperCase();
-          const isDragOrigin = pieceDrag && pieceDrag.active && pieceDrag.fromSq === sqName;
-          html += `<div class="piece-layer ${isDragOrigin ? 'dragging-origin' : ''}">${PIECE_SVGS[key]}</div>`;
-        }
-
-        if (activeRec && activeRec.move.to === sqName && activeRec.classification) {
-          const meta = BADGE_META[activeRec.classification.type];
-          if (meta) {
-            html += `<div class="board-move-badge" style="background:${meta.color}" title="${meta.label}">${meta.sym}</div>`;
-          }
-        }
-
-        const targetMove = legalTargets.find(m => m.to === sqName);
-        if (targetMove) {
-          html += `<div class="${targetMove.captured ? 'hint-capture' : 'hint-dot'}"></div>`;
-        } else if (premoveTargets.includes(sqName)) {
-          html += `<div class="hint-premove-dot"></div>`;
-        }
-
-        if (sqDiv.innerHTML !== html) sqDiv.innerHTML = html;
-      }
-
-      renderArrows();
-    }
-
-    function sqToCoords(sq) {
-      const f = 'abcdefgh'.indexOf(sq[0]);
-      const r = 8 - parseInt(sq[1], 10);
-      const col = flipped ? 7 - f : f;
-      const row = flipped ? 7 - r : r;
-      return { x: col * 100 + 50, y: row * 100 + 50 };
-    }
-
-    function buildArrowSvg(fromSq, toSq, color, markerId) {
-      const p1 = sqToCoords(fromSq);
-      const p2 = sqToCoords(toSq);
-      const dx = p2.x - p1.x;
-      const dy = p2.y - p1.y;
-      const len = Math.hypot(dx, dy);
-      if (len < 10) return '';
-      const ux = dx / len;
-      const uy = dy / len;
-      const startX = p1.x + ux * 18;
-      const startY = p1.y + uy * 18;
-      const endX = p2.x - ux * 28;
-      const endY = p2.y - uy * 28;
-      return `<line x1="${startX}" y1="${startY}" x2="${endX}" y2="${endY}" stroke="${color}" stroke-width="17" stroke-linecap="round" marker-end="url(#${markerId})" />`;
-    }
-
-    function renderArrows() {
-      let svg = `
-        <defs>
-          <marker id="arrowGreen" markerWidth="4" markerHeight="4" refX="2.1" refY="2" orient="auto">
-            <polygon points="0 0, 4 2, 0 4" fill="rgba(129, 182, 76, 0.92)" />
-          </marker>
-          <marker id="arrowOrange" markerWidth="4" markerHeight="4" refX="2.1" refY="2" orient="auto">
-            <polygon points="0 0, 4 2, 0 4" fill="rgba(255, 165, 0, 0.9)" />
-          </marker>
-        </defs>
-      `;
-
-      userCircles.forEach(sq => {
-        const c = sqToCoords(sq);
-        svg += `<circle cx="${c.x}" cy="${c.y}" r="42" fill="none" stroke="rgba(235, 97, 80, 0.85)" stroke-width="7" />`;
-      });
-
-      userArrows.forEach(a => {
-        svg += buildArrowSvg(a.from, a.to, 'rgba(255, 165, 0, 0.86)', 'arrowOrange');
-      });
-
-      if (liveDraftArrow && liveDraftArrow.from !== liveDraftArrow.to) {
-        svg += buildArrowSvg(liveDraftArrow.from, liveDraftArrow.to, 'rgba(255, 165, 0, 0.65)', 'arrowOrange');
-      }
-
-      if (hintArrow) {
-        svg += buildArrowSvg(hintArrow.from, hintArrow.to, 'rgba(129, 182, 76, 0.9)', 'arrowGreen');
-      }
-
-      arrowLayer.innerHTML = svg;
-    }
-
-    function updateEvalBar(evalWhite) {
-      const cp = Math.max(-1000, Math.min(1000, evalWhite));
-      const whitePct = 50 + (50 * (2 / (1 + Math.exp(-0.004 * cp)) - 1));
-      const finalPct = flipped ? 100 - whitePct : whitePct;
-      evalFill.style.height = `${Math.max(4, Math.min(96, finalPct))}%`;
-
-      let label = '';
-      if (Math.abs(evalWhite) > 80000) {
-        const plies = Math.max(1, Math.round((90000 - Math.abs(evalWhite)) / 100));
-        label = `M${plies}`;
-      } else {
-        const pawns = Math.abs(evalWhite / 100).toFixed(1);
-        label = (evalWhite >= 0 ? '+' : '-') + pawns;
-      }
-
-      if (evalWhite >= 0) {
-        evalBottomText.textContent = label;
-        evalTopText.textContent = '';
-      } else {
-        evalTopText.textContent = label;
-        evalBottomText.textContent = '';
-      }
-    }
-
-    function renderMovesAndStats() {
-      movesList.innerHTML = '';
-      const counts = { brilliant: 0, great: 0, best: 0, book: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 };
-      let wAccSum = 0, wCnt = 0, bAccSum = 0, bCnt = 0;
-
-      for (let i = 0; i < moveRecords.length; i += 2) {
-        const wRec = moveRecords[i];
-        const bRec = moveRecords[i + 1];
-
-        const row = document.createElement('div');
-        row.className = 'move-row';
-
-        const num = document.createElement('span');
-        num.className = 'move-num';
-        num.textContent = `${Math.floor(i / 2) + 1}.`;
-        row.appendChild(num);
-
-        row.appendChild(createMoveCell(wRec, i));
-        row.appendChild(bRec ? createMoveCell(bRec, i + 1) : document.createElement('span'));
-        movesList.appendChild(row);
-      }
-
-      for (const rec of moveRecords) {
-        if (!rec.classification) continue;
-        const t = rec.classification.type;
-        if (counts[t] !== undefined) counts[t]++;
-        if (rec.move.color === 'w') { wAccSum += rec.classification.accuracy; wCnt++; }
-        else { bAccSum += rec.classification.accuracy; bCnt++; }
-      }
-
-      document.getElementById('cntBrilliant').textContent = counts.brilliant;
-      document.getElementById('cntGreat').textContent = counts.great;
-      document.getElementById('cntBest').textContent = counts.best;
-      document.getElementById('cntBook').textContent = counts.book;
-      document.getElementById('cntInaccuracy').textContent = counts.inaccuracy;
-      document.getElementById('cntMistake').textContent = counts.mistake;
-      document.getElementById('cntMiss').textContent = counts.miss;
-      document.getElementById('cntBlunder').textContent = counts.blunder;
-
-      const wAccStr = wCnt ? `${(wAccSum / wCnt).toFixed(1)}%` : '--%';
-      const bAccStr = bCnt ? `${(bAccSum / bCnt).toFixed(1)}%` : '--%';
-      document.getElementById('bottomAccuracy').textContent = `الدقة: ${flipped ? bAccStr : wAccStr}`;
-      document.getElementById('topAccuracy').textContent = `الدقة: ${flipped ? wAccStr : bAccStr}`;
-
-      movesList.scrollTop = movesList.scrollHeight;
-      drawEvalChart();
-      updateVerdictBanner();
-    }
-
-    function createMoveCell(rec, idx) {
-      const cell = document.createElement('span');
-      cell.className = `move-cell ${idx === viewIndex ? 'active' : ''}`;
-      const meta = rec.classification ? BADGE_META[rec.classification.type] : null;
-
-      const sanSpan = document.createElement('span');
-      sanSpan.textContent = rec.move.san;
-      cell.appendChild(sanSpan);
-
-      if (meta) {
-        const b = document.createElement('span');
-        b.className = 'mini-badge';
-        b.style.backgroundColor = meta.color;
-        b.textContent = meta.sym;
-        cell.appendChild(b);
-      }
-
-      cell.addEventListener('click', () => {
-        viewIndex = idx;
-        selectedSq = null;
-        legalTargets = [];
-        premoveTargets = [];
-        hintArrow = null;
-        renderBoard();
-        renderMovesAndStats();
-        updateEvalBar(rec.evalWhite);
-      });
-
-      return cell;
-    }
-
-    function updateVerdictBanner() {
-      const openingEl = document.getElementById('openingName');
-      const verdictEl = document.getElementById('moveVerdict');
-      const bestBox = document.getElementById('bestLineBox');
-
-      openingEl.textContent = `📖 الافتتاحية: ${currentOpening}`;
-
-      if (viewIndex < 0 || !moveRecords[viewIndex]) {
-        verdictEl.innerHTML = '<span>ابدأ اللعب لرؤية تقييم كل نقلة وشارتها</span>';
-        bestBox.textContent = `أفضل نقلة مقترحة الآن: ${latestBestMove ? latestBestMove.san : 'e4 / d4'}`;
-        fsVerdictStrip.classList.remove('has-data');
-        return;
-      }
-
-      const rec = moveRecords[viewIndex];
-      if (!rec.classification) {
-        verdictEl.innerHTML = `<span>${rec.move.san} — جارٍ التقييم...</span>`;
-        fsVerdictStrip.classList.remove('has-data');
-        return;
-      }
-      const meta = BADGE_META[rec.classification.type];
-      verdictEl.innerHTML = `
-        <span class="verdict-pill" style="background:${meta.color}">${meta.sym}</span>
-        <span>${rec.move.san} — ${meta.label}</span>
-      `;
-      bestBox.textContent = rec.classification.reason;
-
-      fsVerdictStrip.innerHTML = `<span style="background:${meta.color};color:#fff;padding:0 5px;border-radius:4px;">${meta.sym}</span> <span>${rec.move.san}</span>`;
-      fsVerdictStrip.classList.add('has-data');
-    }
-
-    function drawEvalChart() {
-      const canvas = document.getElementById('evalChart');
-      const ctx = canvas.getContext('2d');
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      ctx.scale(dpr, dpr);
-
-      const w = rect.width;
-      const h = rect.height;
-      ctx.clearRect(0, 0, w, h);
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-      ctx.beginPath();
-      ctx.moveTo(0, h / 2);
-      ctx.lineTo(w, h / 2);
-      ctx.stroke();
-
-      if (moveRecords.length === 0) return;
-
-      const pts = [0, ...moveRecords.map(r => r.evalWhite)];
-      const step = w / Math.max(1, pts.length - 1);
-
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      pts.forEach((ev, i) => {
-        const clamped = Math.max(-800, Math.min(800, ev));
-        const norm = 0.5 + 0.5 * (2 / (1 + Math.exp(-0.004 * clamped)) - 1);
-        const y = h * (1 - norm);
-        ctx.lineTo(i * step, y);
-      });
-      ctx.lineTo((pts.length - 1) * step, h);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(240, 240, 240, 0.35)';
-      ctx.fill();
-    }
-
-    /* =========================================================
-       8. Zero-Latency Optimistic Move + Objective Stockfish Grading
-    ========================================================= */
-    async function executeMove(from, to, promotion = 'q') {
-      if (viewIndex < moveRecords.length - 1) {
-        game = getDisplayChess();
-        moveRecords = moveRecords.slice(0, viewIndex + 1);
-      }
-
-      const fenBefore = game.fen();
-      const legal = game.moves({ verbose: true }).find(m => m.from === from && m.to === to);
-      if (!legal) return false;
-
-      if (legal.promotion && !promotion) {
-        pendingPromo = { from, to };
-        showPromotionModal(game.turn());
-        return true;
-      }
-
-      // 1. INSTANT MOVE & SOUND (0ms latency)
-      const moveObj = game.move({ from, to, promotion: legal.promotion ? promotion : undefined });
-      if (!moveObj) return false;
-
-      const fenAfter = game.fen();
-      const sanHistory = game.history();
-
-      if (game.in_check()) sfx.play('check');
-      else if (moveObj.flags.includes('k') || moveObj.flags.includes('q')) sfx.play('castle');
-      else if (moveObj.captured) sfx.play('capture');
-      else sfx.play('move');
-
-      // Immediate baseline badge so badge NEVER stays blank even during rapid play
-      const openingHit = detectOpening(sanHistory);
-      const instantClass = (openingHit && sanHistory.length <= 12 && openingHit.moves === sanHistory.join(' '))
-        ? { type: 'book', accuracy: 100, openingName: openingHit.name, reason: `نقلة نظرية من كتاب الافتتاحيات: ${openingHit.name}` }
-        : { type: 'good', accuracy: 92, openingName: openingHit ? openingHit.name : null, reason: 'جارٍ تدقيق النقلة بعمق Stockfish...' };
-
-      if (instantClass.openingName) currentOpening = instantClass.openingName;
-
-      const recordIdx = moveRecords.length;
-      const record = {
-        move: moveObj,
-        fenBefore,
-        fenAfter,
-        evalWhite: latestEvalWhite,
-        bestMove: null,
-        classification: instantClass
-      };
-      moveRecords.push(record);
-      viewIndex = recordIdx;
-      selectedSq = null;
-      legalTargets = [];
-      premoveTargets = [];
-      hintArrow = null;
-
-      renderBoard();
-      renderMovesAndStats();
-      checkGameEnd();
-
-      // 2. TRIGGER AI TURN IMMEDIATELY IF APPLICABLE
-      const playSide = document.getElementById('playSideSelect').value;
-      const shouldAiRespond = (!game.game_over() && playSide !== 'both' && game.turn() !== playSide);
-      if (shouldAiRespond) {
-        requestEngineResponse();
-      }
-
-      // 3. OBJECTIVE FULL-STRENGTH STOCKFISH EVALUATION FOR THIS MOVE
-      const prevRec = recordIdx > 0 ? moveRecords[recordIdx - 1] : null;
-      const [preAnalysis, postAnalysis] = await Promise.all([
-        engine.evaluateObjective(fenBefore),
-        engine.evaluateObjective(fenAfter)
-      ]);
-
-      if (moveRecords[recordIdx] === record && preAnalysis && postAnalysis) {
-        const refined = classifyMove({
-          fenBefore,
-          moveObj,
-          preAnalysis,
-          postAnalysis,
-          sanHistory,
-          prevMoveRecord: prevRec
+    // =========================================================================
+    // 2. مصنع خامات الأنمي (Toon Shading + Outlines + Anime Face Texture)
+    // =========================================================================
+    class ToonMaterialFactory {
+      constructor() {
+        // تدرج إضاءة حاد بأسلوب الأنمي (4 درجات)
+        const colors = new Uint8Array([
+          85, 85, 105, 255,
+          155, 155, 175, 255,
+          225, 225, 235, 255,
+          255, 255, 255, 255
+        ]);
+        this.gradientMap = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
+        this.gradientMap.minFilter = THREE.NearestFilter;
+        this.gradientMap.magFilter = THREE.NearestFilter;
+        this.gradientMap.needsUpdate = true;
+
+        this.outlineMat = new THREE.MeshBasicMaterial({
+          color: 0x1a1025,
+          side: THREE.BackSide
         });
-        if (refined.openingName) currentOpening = refined.openingName;
-
-        record.evalWhite = postAnalysis.evalWhite;
-        record.bestMove = postAnalysis.best;
-        record.classification = refined;
-
-        if (recordIdx === moveRecords.length - 1) {
-          latestEvalWhite = postAnalysis.evalWhite;
-          latestBestMove = postAnalysis.best;
-        }
-        if (viewIndex === recordIdx) {
-          renderBoard();
-          updateEvalBar(postAnalysis.evalWhite);
-        }
-        renderMovesAndStats();
       }
 
-      return true;
+      createToon(hexColor, options = {}) {
+        return new THREE.MeshToonMaterial({
+          color: hexColor,
+          gradientMap: this.gradientMap,
+          ...options
+        });
+      }
+
+      // إضافة خط تحديد خارجي حول المجسم لإعطاء طابع الأنمي المرسوم
+      addOutline(mesh, scale = 1.035) {
+        if (!mesh.geometry) return;
+        const outline = new THREE.Mesh(mesh.geometry, this.outlineMat);
+        outline.scale.setScalar(scale);
+        outline.renderOrder = -1;
+        mesh.add(outline);
+      }
+
+      // رسم وجه أنمي عالي الدقة على Canvas (عيون، رموش، لمعة، خدود، فم)
+      createAnimeFaceTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        // لون البشرة الأساسي
+        ctx.fillStyle = '#ffe5d9';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // تظليل ناعم أعلى الجبهة
+        const grad = ctx.createLinearGradient(0, 0, 0, 220);
+        grad.addColorStop(0, 'rgba(235, 175, 165, 0.35)');
+        grad.addColorStop(1, 'rgba(255, 229, 217, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 220);
+
+        // دالة رسم عين أنمي احترافية
+        const drawAnimeEye = (cx, cy, flip = 1) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+
+          // بياض العين
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(0, 4, 42, 34, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // قزحية العين بتدرج بنفسجي-وردي
+          const irisGrad = ctx.createLinearGradient(0, -26, 0, 34);
+          irisGrad.addColorStop(0, '#311042');
+          irisGrad.addColorStop(0.5, '#9333ea');
+          irisGrad.addColorStop(1, '#f472b6');
+          ctx.fillStyle = irisGrad;
+          ctx.beginPath();
+          ctx.ellipse(flip * -2, 5, 28, 30, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // البؤبؤ الداكن
+          ctx.fillStyle = '#1e092b';
+          ctx.beginPath();
+          ctx.ellipse(flip * -2, 6, 13, 15, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // لمعة العين الكبيرة (Catchlight)
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(flip * -11, -7, 9, 7, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // لمعة ثانوية صغيرة
+          ctx.beginPath();
+          ctx.arc(flip * 9, 14, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // الرموش العلوية الكثيفة
+          ctx.strokeStyle = '#1e1028';
+          ctx.lineWidth = 9;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 8, 42, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.stroke();
+
+          // الحاجب الرفيع
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#4a2545';
+          ctx.beginPath();
+          ctx.moveTo(-34, -44);
+          ctx.quadraticCurveTo(0, -54, 34, -42);
+          ctx.stroke();
+
+          ctx.restore();
+        };
+
+        drawAnimeEye(176, 265, 1);
+        drawAnimeEye(336, 265, -1);
+
+        // حمرة الخدود (Anime Blush)
+        const drawBlush = (bx, by) => {
+          const bGrad = ctx.createRadialGradient(bx, by, 4, bx, by, 38);
+          bGrad.addColorStop(0, 'rgba(255, 110, 150, 0.48)');
+          bGrad.addColorStop(1, 'rgba(255, 110, 150, 0)');
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.arc(bx, by, 38, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        drawBlush(148, 316);
+        drawBlush(364, 316);
+
+        // الأنف الصغير
+        ctx.fillStyle = '#d99b8c';
+        ctx.beginPath();
+        ctx.arc(256, 312, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ابتسامة أنمي لطيفة
+        ctx.strokeStyle = '#9e4758';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(256, 338, 16, 0.18 * Math.PI, 0.82 * Math.PI);
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
     }
 
-    async function requestEngineResponse() {
-      if (isEngineThinking || game.game_over()) return;
-      isEngineThinking = true;
-      document.getElementById('engineDot').classList.add('busy');
+    // =========================================================================
+    // 3. بناء شخصية الأنمي 3D المفصلة + نظام التحريك الكامل
+    // =========================================================================
+    class AnimeCharacter {
+      constructor(scene, toonFactory) {
+        this.scene = scene;
+        this.toon = toonFactory;
+        this.root = new THREE.Group();
+        this.scene.add(this.root);
 
-      try {
-        const level = parseInt(document.getElementById('levelSelect').value, 10);
-        const fenToPlay = game.fen();
-        const bestMove = await engine.pickBotMove(fenToPlay, level);
+        this.joints = {};
+        this.customMixer = null;
+        this.customActions = {};
+        this.isCustomGLB = false;
 
-        isEngineThinking = false;
-        document.getElementById('engineDot').classList.remove('busy');
+        // متغيرات الفيزياء الثانوية للشعر والوشاح
+        this.hairSway = new THREE.Vector2(0, 0);
+        this.scarfWave = 0;
 
-        if (bestMove && !game.game_over() && game.fen() === fenToPlay) {
-          await executeMove(bestMove.from, bestMove.to, bestMove.promotion || 'q');
+        this.buildProceduralAnimeGirl();
+      }
 
-          if (queuedPremove && !game.game_over()) {
-            const pm = queuedPremove;
-            setPremove(null);
-            const isLegalNow = game.moves({ verbose: true }).some(m => m.from === pm.from && m.to === pm.to);
-            if (isLegalNow) {
-              await executeMove(pm.from, pm.to, pm.promotion || 'q');
-            } else {
-              renderBoard();
+      buildProceduralAnimeGirl() {
+        const skinMat = this.toon.createToon(0xffe5d9);
+        const hairMat = this.toon.createToon(0xff7eb9); // شعر وردي ساكورا
+        const hairDarkMat = this.toon.createToon(0xe05297);
+        const navyClothMat = this.toon.createToon(0x1e223d);
+        const whiteClothMat = this.toon.createToon(0xf8fafc);
+        const crimsonMat = this.toon.createToon(0xf43f5e);
+        const goldMat = this.toon.createToon(0xfbbf24);
+        const bladeMat = new THREE.MeshStandardMaterial({
+          color: 0xe0f2fe,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.45,
+          metalness: 0.85,
+          roughness: 0.15
+        });
+
+        // --- الحوض (Hips) ---
+        const hips = new THREE.Group();
+        hips.position.y = 0.96;
+        this.root.add(hips);
+        this.joints.hips = hips;
+
+        const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 14), navyClothMat);
+        pelvis.scale.set(1.05, 0.85, 0.9);
+        hips.add(pelvis);
+
+        // --- التنورة الأنمي ذات الكسرات (Pleated Flare Skirt) ---
+        const skirtGroup = new THREE.Group();
+        skirtGroup.position.y = 0.02;
+        hips.add(skirtGroup);
+        this.joints.skirt = skirtGroup;
+
+        const skirtPts = [
+          new THREE.Vector2(0.13, 0.02),
+          new THREE.Vector2(0.19, -0.10),
+          new THREE.Vector2(0.27, -0.25),
+          new THREE.Vector2(0.28, -0.27)
+        ];
+        const skirtGeo = new THREE.LatheGeometry(skirtPts, 28);
+        // إضافة تموج الكسرات
+        const posAttr = skirtGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const y = posAttr.getY(i);
+          const z = posAttr.getZ(i);
+          if (y < -0.05) {
+            const angle = Math.atan2(z, x);
+            const pleat = 1 + 0.055 * Math.sin(angle * 14);
+            posAttr.setX(i, x * pleat);
+            posAttr.setZ(i, z * pleat);
+          }
+        }
+        skirtGeo.computeVertexNormals();
+        const skirtMesh = new THREE.Mesh(skirtGeo, navyClothMat);
+        this.toon.addOutline(skirtMesh, 1.03);
+        skirtGroup.add(skirtMesh);
+
+        // حزام ذهبي
+        const belt = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 10, 24), goldMat);
+        belt.rotation.x = Math.PI / 2;
+        belt.position.y = 0.02;
+        hips.add(belt);
+
+        // --- الجذع العلوي (Spine & Chest) ---
+        const spine = new THREE.Group();
+        spine.position.y = 0.04;
+        hips.add(spine);
+        this.joints.spine = spine;
+
+        const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.125, 0.34, 18), whiteClothMat);
+        torsoMesh.position.y = 0.17;
+        torsoMesh.scale.set(1.05, 1, 0.85);
+        this.toon.addOutline(torsoMesh, 1.04);
+        spine.add(torsoMesh);
+
+        // ياقة بحّارة أنيقة
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.07, 18), navyClothMat);
+        collar.position.y = 0.32;
+        collar.scale.set(1.05, 1, 0.9);
+        spine.add(collar);
+
+        // فيونكة صدر حمراء
+        const bow = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 1), crimsonMat);
+        bow.position.set(0, 0.27, 0.13);
+        bow.scale.set(1.3, 0.8, 0.6);
+        spine.add(bow);
+
+        // --- وشاح أنمي متطاير (Flowing Scarf) ---
+        const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.032, 10, 22), crimsonMat);
+        scarfRing.rotation.x = Math.PI / 2 + 0.12;
+        scarfRing.position.y = 0.35;
+        spine.add(scarfRing);
+
+        const scarfTailPivot = new THREE.Group();
+        scarfTailPivot.position.set(-0.06, 0.34, -0.12);
+        spine.add(scarfTailPivot);
+        this.joints.scarf = scarfTailPivot;
+
+        const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.018), crimsonMat);
+        scarfTail.position.set(0, -0.21, -0.02);
+        scarfTail.rotation.x = 0.22;
+        this.toon.addOutline(scarfTail, 1.04);
+        scarfTailPivot.add(scarfTail);
+
+        // --- الرقبة والرأس (Neck & Head) ---
+        const neck = new THREE.Group();
+        neck.position.y = 0.36;
+        spine.add(neck);
+        this.joints.neck = neck;
+
+        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.09, 14), skinMat);
+        neckMesh.position.y = 0.03;
+        neck.add(neckMesh);
+
+        const head = new THREE.Group();
+        head.position.y = 0.08;
+        neck.add(head);
+        this.joints.head = head;
+
+        // جمجمة الرأس
+        const headGeo = new THREE.SphereGeometry(0.185, 28, 24);
+        headGeo.scale(0.96, 1.03, 0.94);
+        const headMesh = new THREE.Mesh(headGeo, skinMat);
+        headMesh.position.y = 0.15;
+        this.toon.addOutline(headMesh, 1.03);
+        head.add(headMesh);
+
+        // لوحة الوجه الأمامية المنحنية بتكستشر عيون الأنمي
+        const faceTex = this.toon.createAnimeFaceTexture();
+        const faceMat = new THREE.MeshBasicMaterial({
+          map: faceTex,
+          transparent: false
+        });
+        const facePatchGeo = new THREE.SphereGeometry(
+          0.187,
+          24,
+          20,
+          Math.PI * 0.18,
+          Math.PI * 0.64,
+          Math.PI * 0.22,
+          Math.PI * 0.62
+        );
+        facePatchGeo.scale(0.96, 1.03, 0.94);
+        const facePatch = new THREE.Mesh(facePatchGeo, faceMat);
+        facePatch.position.y = 0.15;
+        facePatch.rotation.y = -Math.PI / 2;
+        head.add(facePatch);
+
+        // --- الشعر والخصلات الأمامية والضفائر المزدوجة (Anime Hair + Twintails) ---
+        const hairCapGeo = new THREE.SphereGeometry(0.196, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
+        hairCapGeo.scale(1.0, 1.05, 1.02);
+        const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
+        hairCap.position.set(0, 0.16, -0.01);
+        hairCap.rotation.x = -0.18;
+        this.toon.addOutline(hairCap, 1.03);
+        head.add(hairCap);
+
+        // خصلات الغرة الأمامية (Bangs)
+        const bangAngles = [-0.42, -0.21, 0, 0.21, 0.42];
+        bangAngles.forEach((ang, idx) => {
+          const bang = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.14, 10), idx % 2 === 0 ? hairMat : hairDarkMat);
+          bang.position.set(Math.sin(ang) * 0.165, 0.23, Math.cos(ang) * 0.175);
+          bang.rotation.x = Math.PI + 0.18;
+          bang.rotation.z = -ang * 0.4;
+          head.add(bang);
+        });
+
+        // بناء ضفيرة أنمي متحركة (يمين ويسار)
+        const buildTwintail = (side) => {
+          const tieGroup = new THREE.Group();
+          tieGroup.position.set(side * 0.17, 0.24, -0.05);
+          head.add(tieGroup);
+
+          // ربطة شعر ذهبية
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.011, 8, 16), goldMat);
+          ring.rotation.y = Math.PI / 2;
+          tieGroup.add(ring);
+
+          const upperPivot = new THREE.Group();
+          tieGroup.add(upperPivot);
+
+          const upperHair = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.34, 14), hairMat);
+          upperHair.position.set(side * 0.04, -0.15, -0.04);
+          upperHair.rotation.z = side * 0.25;
+          upperHair.rotation.x = 0.15;
+          this.toon.addOutline(upperHair, 1.04);
+          upperPivot.add(upperHair);
+
+          const lowerPivot = new THREE.Group();
+          lowerPivot.position.set(side * 0.07, -0.28, -0.06);
+          upperPivot.add(lowerPivot);
+
+          const lowerHair = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.36, 14), hairDarkMat);
+          lowerHair.position.set(side * 0.02, -0.16, -0.02);
+          lowerHair.rotation.z = side * 0.12;
+          this.toon.addOutline(lowerHair, 1.04);
+          lowerPivot.add(lowerHair);
+
+          return { upperPivot, lowerPivot };
+        };
+
+        this.joints.hairLeft = buildTwintail(-1);
+        this.joints.hairRight = buildTwintail(1);
+
+        // --- الأذرع (Arms) ---
+        const buildArm = (side) => {
+          const shoulder = new THREE.Group();
+          shoulder.position.set(side * 0.175, 0.31, 0);
+          spine.add(shoulder);
+
+          // كم القميص
+          const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.11, 14), whiteClothMat);
+          sleeve.position.y = -0.04;
+          shoulder.add(sleeve);
+
+          // العضد
+          const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.21, 12), skinMat);
+          upperArm.position.y = -0.13;
+          this.toon.addOutline(upperArm, 1.05);
+          shoulder.add(upperArm);
+
+          const elbow = new THREE.Group();
+          elbow.position.y = -0.24;
+          shoulder.add(elbow);
+
+          // الساعد
+          const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.21, 12), skinMat);
+          forearm.position.y = -0.10;
+          this.toon.addOutline(forearm, 1.05);
+          elbow.add(forearm);
+
+          // سوار معصم
+          const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.035, 12), navyClothMat);
+          cuff.position.y = -0.19;
+          elbow.add(cuff);
+
+          // اليد
+          const hand = new THREE.Group();
+          hand.position.y = -0.22;
+          elbow.add(hand);
+
+          const fist = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 12), skinMat);
+          hand.add(fist);
+
+          return { shoulder, elbow, hand };
+        };
+
+        const leftArm = buildArm(-1);
+        const rightArm = buildArm(1);
+        this.joints.leftShoulder = leftArm.shoulder;
+        this.joints.leftElbow = leftArm.elbow;
+        this.joints.rightShoulder = rightArm.shoulder;
+        this.joints.rightElbow = rightArm.elbow;
+        this.joints.rightHand = rightArm.hand;
+
+        // --- سيف الكاتانا المضيء في اليد اليمنى (Anime Katana) ---
+        const swordGroup = new THREE.Group();
+        swordGroup.rotation.x = Math.PI / 2;
+        rightArm.hand.add(swordGroup);
+        this.joints.sword = swordGroup;
+
+        // مقبض السيف
+        const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.24, 10), navyClothMat);
+        swordGroup.add(hilt);
+
+        // واقي اليد (Tsuba)
+        const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.014, 16), goldMat);
+        guard.position.y = 0.12;
+        swordGroup.add(guard);
+
+        // نصل السيف الطويل
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.96, 0.034), bladeMat);
+        blade.position.y = 0.60;
+        swordGroup.add(blade);
+
+        // طرف النصل الحاد
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.11, 4), bladeMat);
+        tip.position.y = 1.13;
+        tip.scale.set(0.35, 1, 1);
+        swordGroup.add(tip);
+
+        // نقطة مرجعية لطرف السيف لحساب قوس القطع
+        this.swordTipMarker = new THREE.Object3D();
+        this.swordTipMarker.position.set(0, 1.12, 0);
+        swordGroup.add(this.swordTipMarker);
+
+        this.swordBaseMarker = new THREE.Object3D();
+        this.swordBaseMarker.position.set(0, 0.16, 0);
+        swordGroup.add(this.swordBaseMarker);
+
+        // --- الأرجل والجوارب والأحذية (Legs, Stockings & Boots) ---
+        const buildLeg = (side) => {
+          const hip = new THREE.Group();
+          hip.position.set(side * 0.088, -0.02, 0);
+          hips.add(hip);
+
+          // الفخذ
+          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.36, 14), skinMat);
+          thigh.position.y = -0.18;
+          this.toon.addOutline(thigh, 1.04);
+          hip.add(thigh);
+
+          // شريط أعلى الجورب
+          const garter = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.008, 8, 16), crimsonMat);
+          garter.rotation.x = Math.PI / 2;
+          garter.position.y = -0.26;
+          hip.add(garter);
+
+          // الجزء العلوي من الجورب الداكن
+          const upperStocking = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.045, 0.10, 14), navyClothMat);
+          upperStocking.position.y = -0.31;
+          hip.add(upperStocking);
+
+          const knee = new THREE.Group();
+          knee.position.y = -0.36;
+          hip.add(knee);
+
+          // الساق بالجورب
+          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.38, 14), navyClothMat);
+          shin.position.y = -0.19;
+          this.toon.addOutline(shin, 1.04);
+          knee.add(shin);
+
+          // الحذاء الأنيق (Boot)
+          const bootAnkle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.044, 0.14, 14), whiteClothMat);
+          bootAnkle.position.y = -0.36;
+          knee.add(bootAnkle);
+
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.065, 0.19), whiteClothMat);
+          foot.position.set(0, -0.42, 0.04);
+          this.toon.addOutline(foot, 1.05);
+          knee.add(foot);
+
+          const sole = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.022, 0.196), crimsonMat);
+          sole.position.set(0, -0.45, 0.04);
+          knee.add(sole);
+
+          return { hip, knee };
+        };
+
+        const leftLeg = buildLeg(-1);
+        const rightLeg = buildLeg(1);
+        this.joints.leftHip = leftLeg.hip;
+        this.joints.leftKnee = leftLeg.knee;
+        this.joints.rightHip = rightLeg.hip;
+        this.joints.rightKnee = rightLeg.knee;
+
+        this.proceduralRoot = hips;
+      }
+
+      // استيراد مجسم GLB خارجي عند رغبة اللاعب
+      loadCustomGLB(file) {
+        const url = URL.createObjectURL(file);
+        const loader = new GLTFLoader();
+        loader.load(
+          url,
+          (gltf) => {
+            if (this.customModel) {
+              this.root.remove(this.customModel);
+            }
+            this.proceduralRoot.visible = false;
+            this.customModel = gltf.scene;
+
+            // ضبط الحجم تلقائياً ليطابق طول الشخصية (~1.75 متر)
+            const box = new THREE.Box3().setFromObject(this.customModel);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const scale = size.y > 0 ? 1.75 / size.y : 1;
+            this.customModel.scale.setScalar(scale);
+
+            this.root.add(this.customModel);
+            this.isCustomGLB = true;
+
+            if (gltf.animations && gltf.animations.length > 0) {
+              this.customMixer = new THREE.AnimationMixer(this.customModel);
+              this.customActions = {};
+              gltf.animations.forEach((clip) => {
+                this.customActions[clip.name.toLowerCase()] = this.customMixer.clipAction(clip);
+              });
+              const firstAction = Object.values(this.customActions)[0];
+              if (firstAction) firstAction.play();
+            }
+            URL.revokeObjectURL(url);
+          },
+          undefined,
+          (err) => {
+            console.error('خطأ في تحميل ملف GLB:', err);
+            alert('تعذر قراءة ملف GLB. تأكد أنه بصيغة glTF Binary صحيحة.');
+          }
+        );
+      }
+
+      // تحديث حركات المفاصل بسلاسة حسب حالة اللاعب
+      updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping) {
+        if (this.isCustomGLB && this.customMixer) {
+          this.customMixer.update(dt);
+          return;
+        }
+
+        const j = this.joints;
+        const lerpRate = 1 - Math.exp(-16 * dt);
+
+        // القيم المستهدفة للمفاصل
+        const target = {
+          hipsY: 0.96,
+          hipsRotY: 0,
+          hipsRotZ: 0,
+          spineX: 0,
+          spineY: 0,
+          spineZ: 0,
+          headX: 0,
+          headY: 0,
+          lShoulderX: 0.12,
+          lShoulderZ: -0.18,
+          lElbowX: -0.25,
+          rShoulderX: 0.15,
+          rShoulderZ: 0.22,
+          rElbowX: -0.45,
+          rElbowY: 0,
+          swordRotX: Math.PI / 2,
+          swordRotZ: 0,
+          lHipX: 0,
+          lKneeX: 0,
+          rHipX: 0,
+          rKneeX: 0,
+          rootPitch: 0
+        };
+
+        if (state === 'IDLE') {
+          const breath = Math.sin(time * 2.6);
+          target.hipsY = 0.96 + breath * 0.012;
+          target.spineX = 0.03 + breath * 0.02;
+          target.lShoulderZ = -0.18 - breath * 0.03;
+          target.rShoulderZ = 0.22 + breath * 0.03;
+          target.rElbowX = -0.48 + breath * 0.04;
+          target.headX = -0.02 - breath * 0.02;
+        } else if (state === 'WALK') {
+          const cycle = time * 7.5;
+          const s = Math.sin(cycle);
+          const c = Math.cos(cycle);
+          target.hipsY = 0.955 + Math.abs(c) * 0.025;
+          target.hipsRotY = s * 0.08;
+          target.spineX = 0.06;
+          target.spineY = -s * 0.07;
+          target.lHipX = s * 0.52;
+          target.lKneeX = Math.max(0, -c) * 0.65;
+          target.rHipX = -s * 0.52;
+          target.rKneeX = Math.max(0, c) * 0.65;
+          target.lShoulderX = -s * 0.42;
+          target.lElbowX = -0.35;
+          target.rShoulderX = s * 0.28 + 0.1;
+          target.rElbowX = -0.52;
+        } else if (state === 'RUN') {
+          const cycle = time * 13.5;
+          const s = Math.sin(cycle);
+          const c = Math.cos(cycle);
+          target.hipsY = 0.94 + Math.abs(c) * 0.055;
+          target.hipsRotY = s * 0.14;
+          target.spineX = 0.24; // انحناء رياضي للأمام أثناء الركض
+          target.spineY = -s * 0.14;
+          target.headX = -0.16; // رفع الرأس للنظر للأمام
+          target.lHipX = s * 0.95;
+          target.lKneeX = Math.max(0, -c) * 1.25;
+          target.rHipX = -s * 0.95;
+          target.rKneeX = Math.max(0, c) * 1.25;
+          target.lShoulderX = -s * 0.85;
+          target.lElbowX = -1.15;
+          target.rShoulderX = 0.45 + s * 0.25; // سحب السيف للخلف بأسلوب الأنمي
+          target.rShoulderZ = 0.35;
+          target.rElbowX = -0.55;
+        } else if (state === 'JUMP') {
+          if (isDoubleJumping) {
+            // شقلبة هوائية 360 درجة في القفزة المزدوجة
+            target.rootPitch = (time * 16) % (Math.PI * 2);
+            target.lHipX = -0.85;
+            target.lKneeX = 1.3;
+            target.rHipX = -0.85;
+            target.rKneeX = 1.3;
+            target.lShoulderX = -1.2;
+            target.rShoulderX = -1.2;
+          } else if (verticalVel > 0) {
+            // صعود القفزة
+            target.spineX = -0.08;
+            target.lHipX = -0.65;
+            target.lKneeX = 1.05;
+            target.rHipX = 0.25;
+            target.rKneeX = 0.35;
+            target.lShoulderZ = -0.65;
+            target.rShoulderZ = 0.65;
+            target.rElbowX = -0.6;
+          } else {
+            // هبوط في الهواء
+            target.spineX = 0.12;
+            target.lHipX = -0.25;
+            target.lKneeX = 0.45;
+            target.rHipX = -0.15;
+            target.rKneeX = 0.3;
+            target.lShoulderZ = -0.95;
+            target.rShoulderZ = 0.95;
+          }
+        } else if (state === 'DASH') {
+          target.spineX = 0.48;
+          target.headX = -0.35;
+          target.lHipX = -0.55;
+          target.lKneeX = 0.85;
+          target.rHipX = 0.65;
+          target.rKneeX = 0.35;
+          target.lShoulderX = 0.75;
+          target.lShoulderZ = -0.35;
+          target.rShoulderX = 0.85;
+          target.rShoulderZ = 0.42;
+        } else if (state === 'ATTACK') {
+          // منحنى تسارع الضربة (Ease-Out Cubic)
+          const swing = 1 - Math.pow(1 - attackProgress, 3);
+          if (comboStep === 1) {
+            // الضربة الأولى: قطع أفقي واسع من اليمين لليسار
+            const sweep = THREE.MathUtils.lerp(-1.2, 1.35, swing);
+            target.hipsRotY = sweep * 0.55;
+            target.spineY = sweep * 0.65;
+            target.spineX = 0.18;
+            target.rShoulderX = -1.1;
+            target.rShoulderZ = THREE.MathUtils.lerp(1.1, -0.8, swing);
+            target.rElbowX = -0.25;
+            target.swordRotX = Math.PI * 0.62;
+            target.lShoulderX = 0.55;
+            target.rHipX = -0.45;
+            target.lHipX = 0.42;
+          } else if (comboStep === 2) {
+            // الضربة الثانية: قطع قطري صاعد معكوس
+            const sweep = THREE.MathUtils.lerp(1.2, -1.25, swing);
+            target.hipsRotY = sweep * 0.5;
+            target.spineY = sweep * 0.6;
+            target.spineX = -0.12;
+            target.rShoulderX = THREE.MathUtils.lerp(0.5, -1.85, swing);
+            target.rShoulderZ = THREE.MathUtils.lerp(-0.5, 0.75, swing);
+            target.rElbowX = -0.2;
+            target.swordRotX = Math.PI * 0.45;
+            target.lHipX = -0.5;
+            target.rHipX = 0.45;
+          } else {
+            // الضربة الثالثة القاضية: دوران كامل 360 درجة
+            target.hipsRotY = swing * Math.PI * 2;
+            target.spineX = 0.25;
+            target.rShoulderX = -1.35;
+            target.rShoulderZ = 0.95;
+            target.rElbowX = -0.15;
+            target.swordRotX = Math.PI * 0.52;
+            target.lHipX = -0.45;
+            target.rHipX = 0.45;
+          }
+        }
+
+        // تطبيق التنعيم (Interpolation) على كل مفصل
+        j.hips.position.y = THREE.MathUtils.lerp(j.hips.position.y, target.hipsY, lerpRate);
+        j.hips.rotation.y = THREE.MathUtils.lerp(j.hips.rotation.y, target.hipsRotY, lerpRate);
+        j.hips.rotation.x = THREE.MathUtils.lerp(j.hips.rotation.x, target.rootPitch, lerpRate * 1.4);
+
+        j.spine.rotation.x = THREE.MathUtils.lerp(j.spine.rotation.x, target.spineX, lerpRate);
+        j.spine.rotation.y = THREE.MathUtils.lerp(j.spine.rotation.y, target.spineY, lerpRate);
+        j.head.rotation.x = THREE.MathUtils.lerp(j.head.rotation.x, target.headX, lerpRate);
+
+        j.leftShoulder.rotation.x = THREE.MathUtils.lerp(j.leftShoulder.rotation.x, target.lShoulderX, lerpRate);
+        j.leftShoulder.rotation.z = THREE.MathUtils.lerp(j.leftShoulder.rotation.z, target.lShoulderZ, lerpRate);
+        j.leftElbow.rotation.x = THREE.MathUtils.lerp(j.leftElbow.rotation.x, target.lElbowX, lerpRate);
+
+        j.rightShoulder.rotation.x = THREE.MathUtils.lerp(j.rightShoulder.rotation.x, target.rShoulderX, lerpRate * 1.3);
+        j.rightShoulder.rotation.z = THREE.MathUtils.lerp(j.rightShoulder.rotation.z, target.rShoulderZ, lerpRate * 1.3);
+        j.rightElbow.rotation.x = THREE.MathUtils.lerp(j.rightElbow.rotation.x, target.rElbowX, lerpRate * 1.3);
+        j.sword.rotation.x = THREE.MathUtils.lerp(j.sword.rotation.x, target.swordRotX, lerpRate * 1.4);
+
+        j.leftHip.rotation.x = THREE.MathUtils.lerp(j.leftHip.rotation.x, target.lHipX, lerpRate);
+        j.leftKnee.rotation.x = THREE.MathUtils.lerp(j.leftKnee.rotation.x, target.lKneeX, lerpRate);
+        j.rightHip.rotation.x = THREE.MathUtils.lerp(j.rightHip.rotation.x, target.rHipX, lerpRate);
+        j.rightKnee.rotation.x = THREE.MathUtils.lerp(j.rightKnee.rotation.x, target.rKneeX, lerpRate);
+
+        // حركة التنورة مع رفع الأرجل
+        const maxLegLift = Math.max(0, -Math.min(j.leftHip.rotation.x, j.rightHip.rotation.x));
+        j.skirt.rotation.x = -maxLegLift * 0.35;
+
+        // فيزياء الشعر (Twintails) والوشاح (Scarf)
+        const wind = Math.sin(time * 3.8) * 0.08;
+        const speedDrag = moveSpeedRatio * 0.58 + (state === 'DASH' ? 0.85 : 0);
+        const airDrag = THREE.MathUtils.clamp(-verticalVel * 0.06, -0.45, 0.55);
+
+        const targetHairX = speedDrag + airDrag + wind;
+        const targetHairZ = Math.cos(time * 4.5) * 0.06 + moveSpeedRatio * 0.14;
+
+        j.hairLeft.upperPivot.rotation.x = THREE.MathUtils.lerp(j.hairLeft.upperPivot.rotation.x, targetHairX, lerpRate * 0.7);
+        j.hairLeft.upperPivot.rotation.z = THREE.MathUtils.lerp(j.hairLeft.upperPivot.rotation.z, -targetHairZ, lerpRate * 0.7);
+        j.hairLeft.lowerPivot.rotation.x = THREE.MathUtils.lerp(j.hairLeft.lowerPivot.rotation.x, targetHairX * 0.65 + Math.sin(time * 6) * 0.08, lerpRate * 0.6);
+
+        j.hairRight.upperPivot.rotation.x = THREE.MathUtils.lerp(j.hairRight.upperPivot.rotation.x, targetHairX, lerpRate * 0.7);
+        j.hairRight.upperPivot.rotation.z = THREE.MathUtils.lerp(j.hairRight.upperPivot.rotation.z, targetHairZ, lerpRate * 0.7);
+        j.hairRight.lowerPivot.rotation.x = THREE.MathUtils.lerp(j.hairRight.lowerPivot.rotation.x, targetHairX * 0.65 + Math.cos(time * 6) * 0.08, lerpRate * 0.6);
+
+        j.scarf.rotation.x = THREE.MathUtils.lerp(
+          j.scarf.rotation.x,
+          0.18 + speedDrag * 1.15 + airDrag * 0.8 + Math.sin(time * 7) * 0.12,
+          lerpRate * 0.75
+        );
+      }
+
+      getSwordWorldSegment() {
+        const base = new THREE.Vector3();
+        const tip = new THREE.Vector3();
+        this.swordBaseMarker.getWorldPosition(base);
+        this.swordTipMarker.getWorldPosition(tip);
+        return { base, tip };
+      }
+    }
+
+    // =========================================================================
+    // 4. نظام أثر السيف الضوئي والجزيئات (Slash Ribbon + Sparks + Sakura Petals)
+    // =========================================================================
+    class EffectsSystem {
+      constructor(scene) {
+        this.scene = scene;
+        this.sparks = [];
+        this.rings = [];
+
+        // أثر السيف الديناميكي (Trail Ribbon)
+        this.maxTrailSegments = 18;
+        this.trailHistory = [];
+        this.trailGeo = new THREE.BufferGeometry();
+        const vertices = new Float32Array(this.maxTrailSegments * 2 * 3);
+        this.trailGeo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+
+        const indices = [];
+        for (let i = 0; i < this.maxTrailSegments - 1; i++) {
+          const a = i * 2;
+          const b = i * 2 + 1;
+          const c = (i + 1) * 2;
+          const d = (i + 1) * 2 + 1;
+          indices.push(a, b, c, b, d, c);
+        }
+        this.trailGeo.setIndex(indices);
+
+        this.trailMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        this.trailMesh = new THREE.Mesh(this.trailGeo, this.trailMat);
+        this.trailMesh.frustumCulled = false;
+        this.scene.add(this.trailMesh);
+
+        // بتلات الساكورا المتساقطة في الجو
+        this.petalCount = 90;
+        const petalGeo = new THREE.PlaneGeometry(0.11, 0.08);
+        const petalMat = new THREE.MeshBasicMaterial({
+          color: 0xffb7d5,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.85
+        });
+        this.petals = new THREE.InstancedMesh(petalGeo, petalMat, this.petalCount);
+        this.petalData = [];
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < this.petalCount; i++) {
+          const p = {
+            x: (Math.random() - 0.5) * 34,
+            y: Math.random() * 10 + 1,
+            z: (Math.random() - 0.5) * 34,
+            speedY: 0.6 + Math.random() * 0.8,
+            phase: Math.random() * Math.PI * 2
+          };
+          this.petalData.push(p);
+          dummy.position.set(p.x, p.y, p.z);
+          dummy.updateMatrix();
+          this.petals.setMatrixAt(i, dummy.matrix);
+        }
+        this.scene.add(this.petals);
+      }
+
+      recordSlashPoint(baseVec, tipVec, isActive, comboStep) {
+        if (isActive) {
+          this.trailHistory.unshift({ base: baseVec.clone(), tip: tipVec.clone() });
+          if (this.trailHistory.length > this.maxTrailSegments) {
+            this.trailHistory.pop();
+          }
+          const colors = [0x38bdf8, 0xf472b6, 0xfacc15];
+          this.trailMat.color.setHex(colors[(comboStep - 1) % 3]);
+          this.trailMat.opacity = 0.82;
+        } else {
+          this.trailMat.opacity = Math.max(0, this.trailMat.opacity - 0.09);
+          if (this.trailMat.opacity <= 0.01) {
+            this.trailHistory.length = 0;
+          }
+        }
+
+        if (this.trailHistory.length >= 2) {
+          const pos = this.trailGeo.attributes.position;
+          for (let i = 0; i < this.maxTrailSegments; i++) {
+            const sample = this.trailHistory[Math.min(i, this.trailHistory.length - 1)];
+            pos.setXYZ(i * 2, sample.base.x, sample.base.y, sample.base.z);
+            pos.setXYZ(i * 2 + 1, sample.tip.x, sample.tip.y, sample.tip.z);
+          }
+          pos.needsUpdate = true;
+        }
+      }
+
+      spawnSparks(pos, colorHex = 0xfde047, count = 16) {
+        const geo = new THREE.OctahedronGeometry(0.055, 0);
+        for (let i = 0; i < count; i++) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 1
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.copy(pos);
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2.5 + Math.random() * 5.5;
+          this.scene.add(mesh);
+          this.sparks.push({
+            mesh,
+            vel: new THREE.Vector3(
+              Math.cos(angle) * speed,
+              2 + Math.random() * 4.5,
+              Math.sin(angle) * speed
+            ),
+            life: 0.45 + Math.random() * 0.25
+          });
+        }
+      }
+
+      spawnShockwaveRing(pos, colorHex = 0x38bdf8, maxScale = 2.6) {
+        const geo = new THREE.RingGeometry(0.35, 0.55, 28);
+        const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.85
+        });
+        const ring = new THREE.Mesh(geo, mat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.copy(pos);
+        ring.position.y += 0.05;
+        this.scene.add(ring);
+        this.rings.push({ mesh: ring, life: 0.36, maxLife: 0.36, maxScale });
+      }
+
+      update(dt, time) {
+        // تحديث البتلات المتساقطة
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < this.petalCount; i++) {
+          const p = this.petalData[i];
+          p.y -= p.speedY * dt;
+          p.x += Math.sin(time * 1.4 + p.phase) * 0.5 * dt;
+          p.z += Math.cos(time * 1.1 + p.phase) * 0.5 * dt;
+          if (p.y < 0.1) {
+            p.y = 10 + Math.random() * 3;
+          }
+          dummy.position.set(p.x, p.y, p.z);
+          dummy.rotation.set(time * 2 + p.phase, time * 1.5, p.phase);
+          dummy.updateMatrix();
+          this.petals.setMatrixAt(i, dummy.matrix);
+        }
+        this.petals.instanceMatrix.needsUpdate = true;
+
+        // تحديث الشرارات
+        for (let i = this.sparks.length - 1; i >= 0; i--) {
+          const s = this.sparks[i];
+          s.life -= dt;
+          s.vel.y -= 14 * dt;
+          s.mesh.position.addScaledVector(s.vel, dt);
+          s.mesh.rotation.x += 10 * dt;
+          s.mesh.material.opacity = Math.max(0, s.life * 2);
+          if (s.life <= 0) {
+            this.scene.remove(s.mesh);
+            s.mesh.material.dispose();
+            this.sparks.splice(i, 1);
+          }
+        }
+
+        // تحديث الموجات الدائرية
+        for (let i = this.rings.length - 1; i >= 0; i--) {
+          const r = this.rings[i];
+          r.life -= dt;
+          const progress = 1 - r.life / r.maxLife;
+          const scale = 1 + progress * r.maxScale;
+          r.mesh.scale.setScalar(scale);
+          r.mesh.material.opacity = (1 - progress) * 0.85;
+          if (r.life <= 0) {
+            this.scene.remove(r.mesh);
+            r.mesh.geometry.dispose();
+            r.mesh.material.dispose();
+            this.rings.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. بناء ساحة الأنمي ودمى التدريب التفاعلية (Arena + Combat Dummies)
+    // =========================================================================
+    class ArenaWorld {
+      constructor(scene, toonFactory) {
+        this.scene = scene;
+        this.toon = toonFactory;
+        this.platforms = [];
+        this.dummies = [];
+
+        this.buildEnvironment();
+        this.spawnTrainingDummies();
+      }
+
+      buildEnvironment() {
+        // سماء أنمي متدرجة وإضاءة مشرقة
+        this.scene.background = new THREE.Color(0x1e294b);
+        this.scene.fog = new THREE.FogExp2(0x1e294b, 0.016);
+
+        const hemiLight = new THREE.HemisphereLight(0xfff1f2, 0x312e81, 1.25);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
+        dirLight.position.set(14, 24, 12);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.set(1024, 1024);
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 60;
+        const d = 22;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        this.scene.add(dirLight);
+
+        // أرضية الساحة الدائرية بنقش هندسي
+        const floorCanvas = document.createElement('canvas');
+        floorCanvas.width = 512;
+        floorCanvas.height = 512;
+        const fctx = floorCanvas.getContext('2d');
+        fctx.fillStyle = '#262b44';
+        fctx.fillRect(0, 0, 512, 512);
+        fctx.strokeStyle = '#384166';
+        fctx.lineWidth = 4;
+        for (let i = 0; i <= 512; i += 64) {
+          fctx.beginPath(); fctx.moveTo(i, 0); fctx.lineTo(i, 512); fctx.stroke();
+          fctx.beginPath(); fctx.moveTo(0, i); fctx.lineTo(512, i); fctx.stroke();
+        }
+        const floorTex = new THREE.CanvasTexture(floorCanvas);
+        floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+        floorTex.repeat.set(12, 12);
+
+        const floorMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(24, 25, 0.6, 48),
+          new THREE.MeshToonMaterial({ map: floorTex, gradientMap: this.toon.gradientMap })
+        );
+        floorMesh.position.y = -0.3;
+        floorMesh.receiveShadow = true;
+        this.scene.add(floorMesh);
+
+        // دائرة سحرية مضيئة في منتصف الساحة
+        const centerRing = new THREE.Mesh(
+          new THREE.RingGeometry(3.6, 3.85, 48),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+        );
+        centerRing.rotation.x = -Math.PI / 2;
+        centerRing.position.y = 0.02;
+        this.scene.add(centerRing);
+
+        // بوابة توري يابانية (Torii Gate)
+        const toriiMat = this.toon.createToon(0xe11d48);
+        const darkWoodMat = this.toon.createToon(0x1e1b2e);
+        const toriiGroup = new THREE.Group();
+        toriiGroup.position.set(0, 0, -13);
+        this.scene.add(toriiGroup);
+
+        [-3.2, 3.2].forEach((px) => {
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 6.2, 16), toriiMat);
+          pillar.position.set(px, 3.1, 0);
+          this.toon.addOutline(pillar, 1.02);
+          toriiGroup.add(pillar);
+
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.6, 16), darkWoodMat);
+          base.position.set(px, 0.3, 0);
+          toriiGroup.add(base);
+        });
+
+        const topBeam = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.45, 0.65), toriiMat);
+        topBeam.position.set(0, 6.1, 0);
+        this.toon.addOutline(topBeam, 1.02);
+        toriiGroup.add(topBeam);
+
+        const roofCap = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.25, 0.78), darkWoodMat);
+        roofCap.position.set(0, 6.4, 0);
+        toriiGroup.add(roofCap);
+
+        const subBeam = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.32, 0.45), toriiMat);
+        subBeam.position.set(0, 4.9, 0);
+        toriiGroup.add(subBeam);
+
+        // منصات للقفز واختبار الحركة العمودية
+        const platMat = this.toon.createToon(0x475569);
+        const platTrimMat = this.toon.createToon(0xf472b6);
+        const platConfigs = [
+          { x: -7.5, y: 1.1, z: -5, w: 3.4, d: 3.4 },
+          { x: -11.5, y: 2.3, z: -2, w: 3.2, d: 3.2 },
+          { x: 8.5, y: 1.3, z: -4, w: 3.6, d: 3.6 }
+        ];
+
+        platConfigs.forEach((cfg) => {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, 0.4, cfg.d), platMat);
+          mesh.position.set(cfg.x, cfg.y - 0.2, cfg.z);
+          this.toon.addOutline(mesh, 1.02);
+          this.scene.add(mesh);
+
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(cfg.w + 0.08, 0.08, cfg.d + 0.08), platTrimMat);
+          trim.position.set(cfg.x, cfg.y, cfg.z);
+          this.scene.add(trim);
+
+          this.platforms.push({
+            minX: cfg.x - cfg.w / 2,
+            maxX: cfg.x + cfg.w / 2,
+            minZ: cfg.z - cfg.d / 2,
+            maxZ: cfg.z + cfg.d / 2,
+            topY: cfg.y
+          });
+        });
+
+        // أشجار ساكورا وردية محيطة بالساحة
+        const trunkMat = this.toon.createToon(0x4a3531);
+        const foliageMat = this.toon.createToon(0xff85c0);
+        const treePositions = [
+          [-12, -11], [12, -11], [-15, 6], [15, 7], [-8, 14], [9, 14]
+        ];
+        treePositions.forEach(([tx, tz]) => {
+          const tree = new THREE.Group();
+          tree.position.set(tx, 0, tz);
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 3.2, 12), trunkMat);
+          trunk.position.y = 1.6;
+          tree.add(trunk);
+
+          const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 1), foliageMat);
+          crown1.position.set(0, 3.8, 0);
+          this.toon.addOutline(crown1, 1.02);
+          tree.add(crown1);
+
+          const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 1), foliageMat);
+          crown2.position.set(1.1, 3.3, 0.6);
+          tree.add(crown2);
+
+          this.scene.add(tree);
+        });
+      }
+
+      spawnTrainingDummies() {
+        const dummyMat = this.toon.createToon(0x818cf8);
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+        const positions = [
+          new THREE.Vector3(0, 0, -5.5),
+          new THREE.Vector3(-4.8, 0, -2.5),
+          new THREE.Vector3(5.2, 0, -2.5),
+          new THREE.Vector3(0, 0, 6.0)
+        ];
+
+        positions.forEach((pos, idx) => {
+          const group = new THREE.Group();
+          group.position.copy(pos);
+          this.scene.add(group);
+
+          const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.25, 16), this.toon.createToon(0x334155));
+          stand.position.y = 0.125;
+          group.add(stand);
+
+          const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.85, 8, 16), dummyMat);
+          body.position.y = 0.95;
+          this.toon.addOutline(body, 1.03);
+          group.add(body);
+
+          const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), coreMat);
+          core.position.set(0, 1.05, 0.34);
+          group.add(core);
+
+          this.dummies.push({
+            id: idx,
+            group,
+            body,
+            core,
+            hp: 100,
+            maxHp: 100,
+            hitFlash: 0,
+            wobble: 0,
+            respawnTimer: 0
+          });
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. نظام الكاميرا بمنظور الشخص الثالث (Third-Person Orbit Camera)
+    // =========================================================================
+    class ThirdPersonCamera {
+      constructor(camera) {
+        this.camera = camera;
+        this.yaw = 0; // زاوية الدوران الأفقية
+        this.pitch = 0.34; // زاوية الارتفاع العمودية
+        this.distance = 4.6;
+        this.currentPos = new THREE.Vector3(0, 3, 5);
+        this.currentLookAt = new THREE.Vector3(0, 1.3, 0);
+      }
+
+      rotate(deltaYaw, deltaPitch) {
+        this.yaw -= deltaYaw;
+        this.pitch = THREE.MathUtils.clamp(this.pitch + deltaPitch, -0.15, 1.08);
+      }
+
+      zoom(delta) {
+        this.distance = THREE.MathUtils.clamp(this.distance + delta, 2.5, 8.5);
+      }
+
+      update(dt, targetPos, shakeAmount = 0) {
+        const focusPoint = new THREE.Vector3(
+          targetPos.x,
+          targetPos.y + 1.32,
+          targetPos.z
+        );
+
+        const horizDist = Math.cos(this.pitch) * this.distance;
+        const vertOffset = Math.sin(this.pitch) * this.distance;
+
+        const desiredPos = new THREE.Vector3(
+          focusPoint.x + Math.sin(this.yaw) * horizDist,
+          Math.max(0.35, focusPoint.y + vertOffset),
+          focusPoint.z + Math.cos(this.yaw) * horizDist
+        );
+
+        const smooth = 1 - Math.exp(-14 * dt);
+        this.currentPos.lerp(desiredPos, smooth);
+        this.currentLookAt.lerp(focusPoint, smooth * 1.2);
+
+        this.camera.position.copy(this.currentPos);
+        if (shakeAmount > 0.001) {
+          this.camera.position.x += (Math.random() - 0.5) * shakeAmount;
+          this.camera.position.y += (Math.random() - 0.5) * shakeAmount;
+        }
+        this.camera.lookAt(this.currentLookAt);
+      }
+    }
+
+    // =========================================================================
+    // 7. نظام التحكم باللمس المتعدد + الكيبورد والماوس
+    // =========================================================================
+    class InputController {
+      constructor(cameraController, callbacks) {
+        this.cam = cameraController;
+        this.cb = callbacks;
+
+        this.moveVec = new THREE.Vector2(0, 0); // x: يمين/يسار, y: أمام/خلف
+        this.keys = {};
+
+        // تتبع اللمس المتعدد بشكل مستقل
+        this.joyTouchId = null;
+        this.joyOrigin = new THREE.Vector2();
+        this.maxRadius = 46;
+
+        this.camTouchId = null;
+        this.camLastPos = new THREE.Vector2();
+        this.isMouseDragging = false;
+
+        this.joyBaseEl = document.getElementById('joystick-base');
+        this.joyKnobEl = document.getElementById('joystick-knob');
+
+        this.bindEvents();
+      }
+
+      bindEvents() {
+        const leftZone = document.getElementById('touch-left-zone');
+        const rightZone = document.getElementById('touch-right-zone');
+
+        // عصا اللمس اليسرى
+        leftZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          this.cb.onAnyInteraction();
+          if (this.joyTouchId !== null) return;
+          const t = e.changedTouches[0];
+          this.joyTouchId = t.identifier;
+          const rect = this.joyBaseEl.getBoundingClientRect();
+          this.joyOrigin.set(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          this.updateJoystickFromPoint(t.clientX, t.clientY);
+        }, { passive: false });
+
+        leftZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            if (t.identifier === this.joyTouchId) {
+              this.updateJoystickFromPoint(t.clientX, t.clientY);
             }
           }
-        }
-      } catch (e) {
-        isEngineThinking = false;
-        document.getElementById('engineDot').classList.remove('busy');
-      }
-    }
+        }, { passive: false });
 
-    function checkGameEnd() {
-      if (!game.game_over()) return;
-      setPremove(null);
-      let msg = 'انتهت المباراة بالتعادل!';
-      if (game.in_checkmate()) {
-        msg = game.turn() === 'w' ? 'كش مات! فاز الأسود.' : 'كش مات! فاز الأبيض.';
-      }
-      document.getElementById('bestLineBox').textContent = `🏁 ${msg}`;
-    }
-
-    /* =========================================================
-       9. 60fps Pointer Drag + Premoves + 2-Finger Arrow Gesture
-    ========================================================= */
-    const activePointers = new Map();
-    let pieceDrag = null;    // { pointerId, fromSq, isPremove, startX, startY, x, y, active, rafPending }
-    let arrowGesture = null; // { pointerId, startSq, currentSq }
-
-    function getSquareFromPoint(clientX, clientY) {
-      const el = document.elementFromPoint(clientX, clientY);
-      const sqEl = el ? el.closest('.square') : null;
-      return sqEl ? sqEl.dataset.sq : null;
-    }
-
-    function preparePieceDrag(pointerId, sq, piece, isPremove, clientX, clientY) {
-      pieceDrag = {
-        pointerId,
-        fromSq: sq,
-        isPremove,
-        startX: clientX,
-        startY: clientY,
-        x: clientX,
-        y: clientY,
-        active: false,
-        rafPending: false,
-        pieceKey: piece.color + piece.type.toUpperCase()
-      };
-    }
-
-    function activateDragVisuals() {
-      if (!pieceDrag || pieceDrag.active) return;
-      pieceDrag.active = true;
-      dragGhost.innerHTML = PIECE_SVGS[pieceDrag.pieceKey];
-      dragGhost.style.display = 'block';
-      dragGhost.style.transform = `translate3d(${pieceDrag.x - 32}px, ${pieceDrag.y - 32}px, 0) scale(1.22)`;
-      const originEl = boardGrid.querySelector(`[data-sq="${pieceDrag.fromSq}"] .piece-layer`);
-      if (originEl) originEl.classList.add('dragging-origin');
-    }
-
-    function cancelPieceDrag() {
-      if (!pieceDrag) return;
-      dragGhost.style.display = 'none';
-      const originEl = boardGrid.querySelector(`[data-sq="${pieceDrag.fromSq}"] .piece-layer`);
-      if (originEl) originEl.classList.remove('dragging-origin');
-      pieceDrag = null;
-    }
-
-    boardGrid.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    boardGrid.addEventListener('pointerdown', (e) => {
-      const sq = getSquareFromPoint(e.clientX, e.clientY);
-      if (!sq) return;
-
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startSq: sq });
-
-      // Right-click OR Manual Arrow Mode OR Second Finger while Finger 1 holds an empty square!
-      const isSecondFingerArrow = activePointers.size >= 2 && (!pieceDrag || !pieceDrag.active);
-      if (e.button === 2 || arrowModeManual || isSecondFingerArrow) {
-        cancelPieceDrag();
-        arrowGesture = { pointerId: e.pointerId, startSq: sq, currentSq: sq };
-        liveDraftArrow = { from: sq, to: sq };
-        renderArrows();
-        return;
-      }
-
-      if (game.game_over()) return;
-      const dispChess = getDisplayChess();
-      const piece = dispChess.get(sq);
-      const playSide = document.getElementById('playSideSelect').value;
-      const isLiveTail = (viewIndex === moveRecords.length - 1);
-      const isMyTurn = (playSide === 'both') || (dispChess.turn() === playSide);
-
-      // 1. Completing a click-to-move (Normal Turn)
-      if (isMyTurn && selectedSq && legalTargets.some(m => m.to === sq)) {
-        const target = legalTargets.find(m => m.to === sq);
-        executeMove(selectedSq, sq, target.promotion ? null : undefined);
-        return;
-      }
-
-      // 2. Completing a click-to-premove (Opponent's Turn)
-      if (!isMyTurn && isLiveTail && selectedSq && premoveTargets.includes(sq)) {
-        setPremove({ from: selectedSq, to: sq, promotion: 'q' });
-        selectedSq = null;
-        premoveTargets = [];
-        renderBoard();
-        return;
-      }
-
-      // 3. Selecting / Dragging own piece
-      if (piece) {
-        const canControlPiece = (playSide === 'both' && piece.color === dispChess.turn()) ||
-                                (playSide !== 'both' && piece.color === playSide && isLiveTail);
-        if (canControlPiece) {
-          if (userArrows.length || userCircles.size) {
-            userArrows = [];
-            userCircles.clear();
+        const endJoy = (e) => {
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === this.joyTouchId) {
+              this.joyTouchId = null;
+              this.moveVec.set(0, 0);
+              this.joyKnobEl.style.transform = 'translate(0px, 0px)';
+              this.joyKnobEl.classList.remove('running');
+            }
           }
+        };
+        leftZone.addEventListener('touchend', endJoy);
+        leftZone.addEventListener('touchcancel', endJoy);
 
-          if (isMyTurn) {
-            setPremove(null);
-            selectedSq = sq;
-            legalTargets = dispChess.moves({ square: sq, verbose: true });
-            premoveTargets = [];
-            renderBoard();
-            preparePieceDrag(e.pointerId, sq, piece, false, e.clientX, e.clientY);
+        // منطقة تدوير الكاميرا اليمنى باللمس
+        rightZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          this.cb.onAnyInteraction();
+          if (this.camTouchId !== null) return;
+          const t = e.changedTouches[0];
+          this.camTouchId = t.identifier;
+          this.camLastPos.set(t.clientX, t.clientY);
+        }, { passive: false });
+
+        rightZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            if (t.identifier === this.camTouchId) {
+              const dx = t.clientX - this.camLastPos.x;
+              const dy = t.clientY - this.camLastPos.y;
+              this.cam.rotate(dx * 0.0075, dy * 0.0055);
+              this.camLastPos.set(t.clientX, t.clientY);
+            }
+          }
+        }, { passive: false });
+
+        const endCam = (e) => {
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === this.camTouchId) {
+              this.camTouchId = null;
+            }
+          }
+        };
+        rightZone.addEventListener('touchend', endCam);
+        rightZone.addEventListener('touchcancel', endCam);
+
+        // أزرار الأكشن باللمس والماوس
+        const bindActionBtn = (id, fn) => {
+          const el = document.getElementById(id);
+          el.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.cb.onAnyInteraction();
+            el.classList.add('pressed');
+            fn();
+          }, { passive: false });
+          el.addEventListener('touchend', () => el.classList.remove('pressed'));
+          el.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            this.cb.onAnyInteraction();
+            fn();
+          });
+        };
+
+        bindActionBtn('btn-attack', () => this.cb.onAttack());
+        bindActionBtn('btn-jump', () => this.cb.onJump());
+        bindActionBtn('btn-dash', () => this.cb.onDash());
+
+        // دعم الماوس والكيبورد للكمبيوتر
+        window.addEventListener('keydown', (e) => {
+          this.keys[e.code] = true;
+          this.cb.onAnyInteraction();
+          if (e.code === 'Space') this.cb.onJump();
+          if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.cb.onDash();
+          if (e.code === 'KeyJ' || e.code === 'KeyF') this.cb.onAttack();
+        });
+        window.addEventListener('keyup', (e) => {
+          this.keys[e.code] = false;
+        });
+
+        const canvas = document.getElementById('game-canvas');
+        canvas.addEventListener('mousedown', (e) => {
+          this.cb.onAnyInteraction();
+          if (e.button === 0) this.isMouseDragging = true;
+          this.camLastPos.set(e.clientX, e.clientY);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (!this.isMouseDragging) return;
+          const dx = e.clientX - this.camLastPos.x;
+          const dy = e.clientY - this.camLastPos.y;
+          this.cam.rotate(dx * 0.006, dy * 0.0045);
+          this.camLastPos.set(e.clientX, e.clientY);
+        });
+        window.addEventListener('mouseup', () => {
+          this.isMouseDragging = false;
+        });
+        canvas.addEventListener('wheel', (e) => {
+          this.cam.zoom(e.deltaY * 0.003);
+        }, { passive: true });
+      }
+
+      updateJoystickFromPoint(clientX, clientY) {
+        const dx = clientX - this.joyOrigin.x;
+        const dy = clientY - this.joyOrigin.y;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(dist, this.maxRadius);
+        const angle = Math.atan2(dy, dx);
+
+        const kx = Math.cos(angle) * clamped;
+        const ky = Math.sin(angle) * clamped;
+        this.joyKnobEl.style.transform = `translate(${kx}px, ${ky}px)`;
+
+        const strength = clamped / this.maxRadius;
+        if (strength < 0.12) {
+          this.moveVec.set(0, 0);
+          this.joyKnobEl.classList.remove('running');
+        } else {
+          this.moveVec.set(
+            (kx / this.maxRadius),
+            -(ky / this.maxRadius)
+          );
+          if (strength > 0.58) {
+            this.joyKnobEl.classList.add('running');
           } else {
-            setPremove(null);
-            selectedSq = sq;
-            legalTargets = [];
-            premoveTargets = getPremoveTargets(dispChess, sq);
-            renderBoard();
-            preparePieceDrag(e.pointerId, sq, piece, true, e.clientX, e.clientY);
+            this.joyKnobEl.classList.remove('running');
+          }
+        }
+      }
+
+      getMovementInput() {
+        if (this.joyTouchId !== null) {
+          return this.moveVec.clone();
+        }
+        let x = 0;
+        let y = 0;
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) x -= 1;
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) x += 1;
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) y += 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) y -= 1;
+
+        const v = new THREE.Vector2(x, y);
+        if (v.length() > 1) v.normalize();
+        // بالضغط على Alt يمشي ببطء، وبدونها يركض
+        if (this.keys['AltLeft'] && v.length() > 0) v.multiplyScalar(0.45);
+        return v;
+      }
+    }
+
+    // =========================================================================
+    // 8. المحرك الرئيسي للعبة (GameEngine)
+    // =========================================================================
+    class GameEngine {
+      constructor() {
+        this.canvas = document.getElementById('game-canvas');
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.08;
+
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 140);
+
+        this.sound = new SoundEngine();
+        this.toonFactory = new ToonMaterialFactory();
+        this.arena = new ArenaWorld(this.scene, this.toonFactory);
+        this.character = new AnimeCharacter(this.scene, this.toonFactory);
+        this.effects = new EffectsSystem(this.scene);
+        this.tpCam = new ThirdPersonCamera(this.camera);
+
+        // حالة اللاعب والفيزياء
+        this.pos = new THREE.Vector3(0, 0, 2.5);
+        this.vel = new THREE.Vector3(0, 0, 0);
+        this.facingAngle = Math.PI;
+        this.isGrounded = true;
+        this.jumpCount = 0;
+        this.maxJumps = 2;
+
+        // حالة القتال والكومبو والاندفاع
+        this.stamina = 100;
+        this.dashTimer = 0;
+        this.dashDir = new THREE.Vector3();
+
+        this.attackTimer = 0;
+        this.attackDuration = 0;
+        this.comboStep = 0;
+        this.comboWindowTimer = 0;
+        this.queuedNextAttack = false;
+        this.hitTargetsThisSwing = new Set();
+
+        this.totalComboHits = 0;
+        this.comboDisplayTimer = 0;
+        this.hitstopTimer = 0;
+        this.cameraShake = 0;
+
+        this.input = new InputController(this.tpCam, {
+          onAnyInteraction: () => this.sound.unlock(),
+          onAttack: () => this.triggerAttack(),
+          onJump: () => this.triggerJump(),
+          onDash: () => this.triggerDash()
+        });
+
+        this.bindUIButtons();
+        window.addEventListener('resize', () => this.onResize());
+
+        // إخفاء شاشة التحميل بعد تجهيز أول إطار
+        setTimeout(() => {
+          const loader = document.getElementById('loading-screen');
+          loader.style.opacity = '0';
+          setTimeout(() => loader.remove(), 450);
+        }, 350);
+
+        this.clock = new THREE.Clock();
+        this.loop();
+      }
+
+      bindUIButtons() {
+        document.getElementById('btn-reset-pos').addEventListener('click', () => {
+          this.pos.set(0, 0, 2.5);
+          this.vel.set(0, 0, 0);
+          this.tpCam.yaw = 0;
+        });
+
+        const soundBtn = document.getElementById('btn-sound');
+        soundBtn.addEventListener('click', () => {
+          const on = this.sound.toggle();
+          soundBtn.textContent = on ? '🔊 الصوت: مفعل' : '🔇 الصوت: صامت';
+        });
+
+        document.getElementById('glb-input').addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) {
+            this.character.loadCustomGLB(e.target.files[0]);
+          }
+        });
+      }
+
+      triggerJump() {
+        if (this.jumpCount >= this.maxJumps) return;
+        const isDouble = this.jumpCount === 1;
+        this.vel.y = isDouble ? 8.6 : 9.4;
+        this.isGrounded = false;
+        this.jumpCount++;
+        this.sound.playJump(isDouble);
+        this.effects.spawnShockwaveRing(
+          this.pos,
+          isDouble ? 0xf472b6 : 0x38bdf8,
+          isDouble ? 2.4 : 1.7
+        );
+      }
+
+      triggerDash() {
+        if (this.dashTimer > 0 || this.stamina < 25) return;
+        this.stamina -= 25;
+        this.dashTimer = 0.22;
+        this.sound.playDash();
+
+        const moveInput = this.input.getMovementInput();
+        if (moveInput.lengthSq() > 0.02) {
+          const camAngle = this.tpCam.yaw;
+          const forward = new THREE.Vector3(-Math.sin(camAngle), 0, -Math.cos(camAngle));
+          const right = new THREE.Vector3(Math.cos(camAngle), 0, -Math.sin(camAngle));
+          this.dashDir.set(0, 0, 0).addScaledVector(forward, moveInput.y).addScaledVector(right, moveInput.x).normalize();
+          this.facingAngle = Math.atan2(this.dashDir.x, this.dashDir.z);
+        } else {
+          this.dashDir.set(Math.sin(this.facingAngle), 0, Math.cos(this.facingAngle));
+        }
+
+        this.effects.spawnShockwaveRing(this.pos, 0xc084fc, 2.2);
+        this.effects.spawnSparks(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xc084fc, 10);
+      }
+
+      triggerAttack() {
+        // إذا كانت تضرب حالياً، نحفظ الضربة التالية في الطابور
+        if (this.attackTimer > 0) {
+          if (this.attackTimer < this.attackDuration * 0.72 && this.comboStep < 3) {
+            this.queuedNextAttack = true;
           }
           return;
         }
+        this.startComboSwing();
       }
 
-      // 4. Tapped empty square or opponent piece -> Clear selections, premoves & arrows
-      selectedSq = null;
-      legalTargets = [];
-      premoveTargets = [];
-      if (queuedPremove) setPremove(null);
-      if (userArrows.length || userCircles.size) {
-        userArrows = [];
-        userCircles.clear();
-      }
-      renderBoard();
-    });
+      startComboSwing() {
+        this.comboStep = (this.comboWindowTimer > 0 && this.comboStep < 3) ? this.comboStep + 1 : 1;
+        const durations = [0.34, 0.36, 0.48];
+        this.attackDuration = durations[this.comboStep - 1];
+        this.attackTimer = this.attackDuration;
+        this.comboWindowTimer = 0.85;
+        this.queuedNextAttack = false;
+        this.hitTargetsThisSwing.clear();
 
-    window.addEventListener('pointermove', (e) => {
-      if (arrowGesture && arrowGesture.pointerId === e.pointerId) {
-        const sq = getSquareFromPoint(e.clientX, e.clientY);
-        if (sq && sq !== arrowGesture.currentSq) {
-          arrowGesture.currentSq = sq;
-          liveDraftArrow = { from: arrowGesture.startSq, to: sq };
-          renderArrows();
-        }
-        return;
-      }
-
-      if (pieceDrag && pieceDrag.pointerId === e.pointerId) {
-        pieceDrag.x = e.clientX;
-        pieceDrag.y = e.clientY;
-        const dist = Math.hypot(pieceDrag.x - pieceDrag.startX, pieceDrag.y - pieceDrag.startY);
-        if (!pieceDrag.active && dist >= 8) {
-          activateDragVisuals();
-        }
-        if (pieceDrag.active && !pieceDrag.rafPending) {
-          pieceDrag.rafPending = true;
-          requestAnimationFrame(() => {
-            if (!pieceDrag) return;
-            pieceDrag.rafPending = false;
-            dragGhost.style.transform = `translate3d(${pieceDrag.x - 32}px, ${pieceDrag.y - 32}px, 0) scale(1.22)`;
-          });
-        }
-      }
-    }, { passive: true });
-
-    function handlePointerRelease(e) {
-      activePointers.delete(e.pointerId);
-
-      if (arrowGesture && arrowGesture.pointerId === e.pointerId) {
-        const { startSq, currentSq } = arrowGesture;
-        arrowGesture = null;
-        liveDraftArrow = null;
-
-        if (startSq && currentSq) {
-          if (startSq === currentSq) {
-            if (userCircles.has(startSq)) userCircles.delete(startSq);
-            else userCircles.add(startSq);
-          } else {
-            const existingIdx = userArrows.findIndex(a => a.from === startSq && a.to === currentSq);
-            if (existingIdx >= 0) userArrows.splice(existingIdx, 1);
-            else userArrows.push({ from: startSq, to: currentSq });
+        // توجيه تلقائي ناعم نحو أقرب دمية تدريب قريبة لتسهيل القتال باللمس
+        let nearestDummy = null;
+        let minDist = 3.8;
+        for (const d of this.arena.dummies) {
+          if (d.hp <= 0) continue;
+          const dist = this.pos.distanceTo(d.group.position);
+          if (dist < minDist) {
+            minDist = dist;
+            nearestDummy = d;
           }
         }
-        renderArrows();
-        return;
+        if (nearestDummy) {
+          const toTarget = nearestDummy.group.position.clone().sub(this.pos);
+          this.facingAngle = Math.atan2(toTarget.x, toTarget.z);
+        }
+
+        // اندفاعة صغيرة للأمام مع كل ضربة سيف
+        const lungeSpeed = this.comboStep === 3 ? 6.5 : 3.8;
+        this.vel.x = Math.sin(this.facingAngle) * lungeSpeed;
+        this.vel.z = Math.cos(this.facingAngle) * lungeSpeed;
+
+        if (this.comboStep === 3) {
+          this.effects.spawnShockwaveRing(this.pos, 0xfacc15, 3.2);
+        }
+        this.sound.playSlash(this.comboStep);
       }
 
-      if (pieceDrag && pieceDrag.pointerId === e.pointerId) {
-        const { fromSq, isPremove, active } = pieceDrag;
-        cancelPieceDrag();
+      checkSwordCollisions() {
+        if (this.attackTimer <= 0) return;
+        const progress = 1 - this.attackTimer / this.attackDuration;
+        // نافذة الضرر الفعالة أثناء أرجحة السيف
+        if (progress < 0.15 || progress > 0.85) return;
 
-        // Only execute drag-drop if the user actually dragged past threshold (prevents micro-slip on taps)
-        if (active) {
-          const toSq = getSquareFromPoint(e.clientX, e.clientY);
-          if (toSq && toSq !== fromSq) {
-            if (!isPremove) {
-              const target = legalTargets.find(m => m.to === toSq);
-              if (target) {
-                executeMove(fromSq, toSq, target.promotion ? null : undefined);
-              }
-            } else if (premoveTargets.includes(toSq)) {
-              setPremove({ from: fromSq, to: toSq, promotion: 'q' });
-              selectedSq = null;
-              premoveTargets = [];
-              renderBoard();
+        const { tip } = this.character.getSwordWorldSegment();
+        const hitRadius = this.comboStep === 3 ? 2.55 : 1.75;
+
+        for (const dummy of this.arena.dummies) {
+          if (dummy.hp <= 0 || this.hitTargetsThisSwing.has(dummy.id)) continue;
+
+          const dummyCenter = dummy.group.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+          const distToTip = tip.distanceTo(dummyCenter);
+          const distToPlayer = this.pos.distanceTo(dummy.group.position);
+
+          if (distToTip <= hitRadius || (this.comboStep === 3 && distToPlayer <= 2.7)) {
+            this.hitTargetsThisSwing.add(dummy.id);
+            const isCrit = this.comboStep === 3 || Math.random() < 0.25;
+            const baseDmg = [22, 28, 48][this.comboStep - 1];
+            const dmg = isCrit ? Math.round(baseDmg * 1.45) : baseDmg;
+
+            dummy.hp = Math.max(0, dummy.hp - dmg);
+            dummy.hitFlash = 0.18;
+            dummy.wobble = 0.45;
+            if (dummy.hp === 0) {
+              dummy.respawnTimer = 2.8;
+              dummy.group.visible = false;
             }
+
+            // تحديث الكومبو وتأثيرات الإصابة
+            this.totalComboHits++;
+            this.comboDisplayTimer = 2.6;
+            this.updateComboHUD();
+
+            this.hitstopTimer = isCrit ? 0.055 : 0.032;
+            this.cameraShake = isCrit ? 0.18 : 0.09;
+            this.sound.playHit(isCrit);
+
+            this.effects.spawnSparks(dummyCenter, isCrit ? 0xfacc15 : 0xff5d9e, isCrit ? 24 : 14);
+            this.spawnDamagePopup(dummyCenter.clone().add(new THREE.Vector3(0, 0.7, 0)), dmg, isCrit);
           }
         }
       }
-    }
 
-    window.addEventListener('pointerup', handlePointerRelease);
-    window.addEventListener('pointercancel', handlePointerRelease);
+      spawnDamagePopup(worldPos, dmg, isCrit) {
+        const projected = worldPos.project(this.camera);
+        if (projected.z > 1) return;
+        const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
 
-    function showPromotionModal(color) {
-      const modal = document.getElementById('promoModal');
-      const box = document.getElementById('promoChoices');
-      box.innerHTML = '';
-      ['q', 'r', 'b', 'n'].forEach(p => {
-        const btn = document.createElement('button');
-        btn.className = 'promo-btn';
-        btn.innerHTML = PIECE_SVGS[color + p.toUpperCase()];
-        btn.addEventListener('click', () => {
-          modal.classList.remove('open');
-          if (pendingPromo) {
-            const { from, to } = pendingPromo;
-            pendingPromo = null;
-            executeMove(from, to, p);
-          }
-        });
-        box.appendChild(btn);
-      });
-      modal.classList.add('open');
-    }
+        const el = document.createElement('div');
+        el.className = 'dmg-popup' + (isCrit ? ' crit' : '');
+        el.textContent = isCrit ? `حرج! -${dmg}` : `-${dmg}`;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        document.getElementById('floating-layer').appendChild(el);
+        setTimeout(() => el.remove(), 760);
+      }
 
-    /* =========================================================
-       10. Full Game Review & PGN/FEN Import
-    ========================================================= */
-    async function runFullReview(pgnOrFen) {
-      const btn = document.getElementById('reviewGameBtn');
-      btn.disabled = true;
-      btn.textContent = 'جارٍ التحليل...';
-
-      try {
-        let movesToReplay = [];
-        let startFen = null;
-
-        if (pgnOrFen) {
-          const trimmed = pgnOrFen.trim();
-          const testFen = new Chess();
-          if (testFen.load(trimmed)) {
-            startFen = trimmed;
-          } else {
-            const testPgn = new Chess();
-            if (testPgn.load_pgn(trimmed)) {
-              movesToReplay = testPgn.history({ verbose: true });
-            } else {
-              alert('نص PGN أو FEN غير صالح!');
-              return;
-            }
-          }
+      updateComboHUD() {
+        const box = document.getElementById('combo-box');
+        const num = document.getElementById('combo-num');
+        if (this.totalComboHits > 0) {
+          num.textContent = `${this.totalComboHits}x`;
+          box.classList.add('active');
         } else {
-          movesToReplay = game.history({ verbose: true });
+          box.classList.remove('active');
         }
-
-        game = startFen ? new Chess(startFen) : new Chess();
-        moveRecords = [];
-        setPremove(null);
-        currentOpening = 'وضعية البداية';
-
-        let prevEval = await engine.evaluateObjective(game.fen());
-
-        for (const m of movesToReplay) {
-          const fenBefore = game.fen();
-          const preAnalysis = prevEval;
-          const moveObj = game.move({ from: m.from, to: m.to, promotion: m.promotion });
-          const fenAfter = game.fen();
-          const postAnalysis = await engine.evaluateObjective(fenAfter);
-          prevEval = postAnalysis;
-
-          const sanHistory = game.history();
-          const prevRec = moveRecords[moveRecords.length - 1] || null;
-          const classification = classifyMove({
-            fenBefore,
-            moveObj,
-            preAnalysis,
-            postAnalysis,
-            sanHistory,
-            prevMoveRecord: prevRec
-          });
-          if (classification.openingName) currentOpening = classification.openingName;
-          moveRecords.push({
-            move: moveObj,
-            fenBefore,
-            fenAfter,
-            evalWhite: postAnalysis.evalWhite,
-            bestMove: postAnalysis.best,
-            classification
-          });
-          latestEvalWhite = postAnalysis.evalWhite;
-          latestBestMove = postAnalysis.best;
-        }
-
-        viewIndex = moveRecords.length - 1;
-        renderBoard();
-        renderMovesAndStats();
-        updateEvalBar(latestEvalWhite);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'مراجعة شاملة';
-      }
-    }
-
-    /* =========================================================
-       11. Gemini AI Coach Integration
-    ========================================================= */
-    function appendChatMsg(text, sender) {
-      const container = document.getElementById('chatMessages');
-      const div = document.createElement('div');
-      div.className = `msg ${sender}`;
-      div.textContent = text;
-      container.appendChild(div);
-      container.scrollTop = container.scrollHeight;
-      return div;
-    }
-
-    async function askGeminiCoach(userQuestion) {
-      const apiKey = getApiKey();
-      if (!apiKey) {
-        appendChatMsg('يرجى إدخال مفتاح Gemini API أولاً من زر "⚙️ مفتاح المدرب" بالأعلى لتفعيل الدردشة على موقعك.', 'bot');
-        document.getElementById('apiModal').classList.add('open');
-        return;
       }
 
-      appendChatMsg(userQuestion, 'user');
-      const loadingBubble = appendChatMsg('جارٍ تحليل الموقف مع Stockfish...', 'bot');
+      update(dt, elapsed) {
+        // تأثير Hitstop لحظي عند الضربة القوية
+        if (this.hitstopTimer > 0) {
+          this.hitstopTimer -= dt;
+          this.effects.update(dt * 0.25, elapsed);
+          this.tpCam.update(dt, this.pos, this.cameraShake);
+          this.cameraShake *= 0.85;
+          return;
+        }
 
-      const dispChess = getDisplayChess();
-      const activeRec = viewIndex >= 0 ? moveRecords[viewIndex] : null;
-      const evalPawns = (latestEvalWhite / 100).toFixed(2);
-      const lastMoveDesc = activeRec && activeRec.classification
-        ? `${activeRec.move.san} (${BADGE_META[activeRec.classification.type].label} - ${activeRec.classification.reason})`
-        : 'بداية المباراة';
+        this.cameraShake = Math.max(0, this.cameraShake - dt * 1.4);
 
-      const systemContext = `أنت مدرب شطرنج خبير (Grandmaster Coach) تتحدث باللغة العربية بأسلوب واضح وعملي.
-أنت مرتبط مباشرة بمحرك Stockfish وتقرأ بيانات الرقعة الحية التالية:
-- وضعية الرقعة الحالية (FEN): ${dispChess.fen()}
-- الدور الحالي على: ${dispChess.turn() === 'w' ? 'الأبيض' : 'الأسود'}
-- الافتتاحية: ${currentOpening}
-- آخر نقلة وتصنيفها: ${lastMoveDesc}
-- تقييم Stockfish الحالي (بمنظور الأبيض): ${evalPawns} بيدق
-- أفضل نقلة يقترحها المحرك حالياً: ${latestBestMove ? latestBestMove.san : 'غير محدد'}
-- سجل النقلات (PGN): ${game.pgn() || 'لم تبدأ النقلات بعد'}
+        // تجديد طاقة الاندفاع (Stamina)
+        if (this.dashTimer <= 0) {
+          this.stamina = Math.min(100, this.stamina + 24 * dt);
+        }
+        document.getElementById('stamina-bar').style.width = `${this.stamina}%`;
 
-اشرح للمستخدم السبب الاستراتيجي والتكتيكي بلغة سلسة ومباشرة دون إطالة مملة.`;
-
-      chatHistory.push({ role: 'user', parts: [{ text: userQuestion }] });
-
-      try {
-        const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-        let replyText = null;
-
-        for (const model of models) {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemContext }] },
-                contents: chatHistory.slice(-10)
-              })
-            }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (replyText) break;
+        // مؤقت نافذة الكومبو
+        if (this.comboWindowTimer > 0) this.comboWindowTimer -= dt;
+        if (this.comboDisplayTimer > 0) {
+          this.comboDisplayTimer -= dt;
+          if (this.comboDisplayTimer <= 0) {
+            this.totalComboHits = 0;
+            this.updateComboHUD();
           }
         }
 
-        if (!replyText) throw new Error('تأكد من صحة مفتاح API أو رصيد الاستخدام.');
+        // حركة اللاعب بالنسبة لاتجاه الكاميرا
+        const moveInput = this.input.getMovementInput();
+        const inputStrength = moveInput.length();
+        const isRunning = inputStrength > 0.58;
+        const targetSpeed = inputStrength === 0 ? 0 : (isRunning ? 7.4 : 3.2);
 
-        loadingBubble.textContent = replyText;
-        chatHistory.push({ role: 'model', parts: [{ text: replyText }] });
-      } catch (err) {
-        loadingBubble.textContent = `تعذر الاتصال بـ Gemini: ${err.message}`;
+        if (this.dashTimer > 0) {
+          this.dashTimer -= dt;
+          this.vel.x = this.dashDir.x * 16.5;
+          this.vel.z = this.dashDir.z * 16.5;
+        } else if (this.attackTimer > 0) {
+          this.attackTimer -= dt;
+          this.vel.x *= Math.exp(-10 * dt);
+          this.vel.z *= Math.exp(-10 * dt);
+
+          if (this.attackTimer <= 0) {
+            this.attackTimer = 0;
+            if (this.queuedNextAttack) {
+              this.startComboSwing();
+            }
+          }
+        } else if (inputStrength > 0) {
+          const camYaw = this.tpCam.yaw;
+          const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+          const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+          const wishDir = new THREE.Vector3()
+            .addScaledVector(forward, moveInput.y)
+            .addScaledVector(right, moveInput.x)
+            .normalize();
+
+          const accel = 1 - Math.exp(-14 * dt);
+          this.vel.x = THREE.MathUtils.lerp(this.vel.x, wishDir.x * targetSpeed, accel);
+          this.vel.z = THREE.MathUtils.lerp(this.vel.z, wishDir.z * targetSpeed, accel);
+
+          // تدوير الشخصية بسلاسة نحو اتجاه الحركة
+          const desiredAngle = Math.atan2(wishDir.x, wishDir.z);
+          let diff = desiredAngle - this.facingAngle;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          this.facingAngle += diff * (1 - Math.exp(-16 * dt));
+        } else {
+          const decel = 1 - Math.exp(-14 * dt);
+          this.vel.x = THREE.MathUtils.lerp(this.vel.x, 0, decel);
+          this.vel.z = THREE.MathUtils.lerp(this.vel.z, 0, decel);
+        }
+
+        // الجاذبية والتصادم مع الأرض والمنصات
+        this.vel.y -= 24 * dt;
+        const prevY = this.pos.y;
+        this.pos.addScaledVector(this.vel, dt);
+
+        // حدود الساحة الدائرية (نصف القطر 22.5)
+        const distFromCenter = Math.hypot(this.pos.x, this.pos.z);
+        if (distFromCenter > 22.5) {
+          const ratio = 22.5 / distFromCenter;
+          this.pos.x *= ratio;
+          this.pos.z *= ratio;
+        }
+
+        // فحص الوقوف على المنصات المرتفعة
+        let landedOnPlatform = false;
+        if (this.vel.y <= 0) {
+          for (const p of this.arena.platforms) {
+            if (
+              this.pos.x >= p.minX && this.pos.x <= p.maxX &&
+              this.pos.z >= p.minZ && this.pos.z <= p.maxZ &&
+              prevY >= p.topY - 0.08 && this.pos.y <= p.topY
+            ) {
+              this.pos.y = p.topY;
+              this.vel.y = 0;
+              landedOnPlatform = true;
+              break;
+            }
+          }
+        }
+
+        if (landedOnPlatform || this.pos.y <= 0) {
+          if (!landedOnPlatform) this.pos.y = 0;
+          if (!this.isGrounded && this.vel.y < -4) {
+            this.effects.spawnShockwaveRing(this.pos, 0x94a3b8, 1.3);
+          }
+          this.vel.y = 0;
+          this.isGrounded = true;
+          this.jumpCount = 0;
+        } else {
+          this.isGrounded = false;
+        }
+
+        // تحديث موقع واتجاه الشخصية
+        this.character.root.position.copy(this.pos);
+        this.character.root.rotation.y = this.facingAngle;
+
+        // تحديد حالة التحريك الحالية وعرضها في الواجهة
+        const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
+        let animState = 'IDLE';
+        let arabicLabel = 'وقوف';
+
+        if (this.attackTimer > 0) {
+          animState = 'ATTACK';
+          arabicLabel = `ضربة سيف ${this.comboStep}`;
+        } else if (this.dashTimer > 0) {
+          animState = 'DASH';
+          arabicLabel = 'اندفاع سريع';
+        } else if (!this.isGrounded) {
+          animState = 'JUMP';
+          arabicLabel = this.jumpCount === 2 ? 'قفزة مزدوجة' : 'قفز';
+        } else if (horizSpeed > 4.6) {
+          animState = 'RUN';
+          arabicLabel = 'ركض';
+        } else if (horizSpeed > 0.4) {
+          animState = 'WALK';
+          arabicLabel = 'مشي';
+        }
+
+        document.getElementById('state-label').textContent = arabicLabel;
+
+        const attackProgress = this.attackDuration > 0 ? (1 - this.attackTimer / this.attackDuration) : 0;
+        this.character.updateAnimation(
+          dt,
+          elapsed,
+          animState,
+          THREE.MathUtils.clamp(horizSpeed / 7.4, 0, 1),
+          this.comboStep,
+          attackProgress,
+          this.vel.y,
+          this.jumpCount === 2 && this.vel.y > 0
+        );
+
+        // تسجيل أثر السيف الضوئي وفحص إصابات الدمى
+        const { base, tip } = this.character.getSwordWorldSegment();
+        this.effects.recordSlashPoint(base, tip, this.attackTimer > 0, this.comboStep);
+        this.checkSwordCollisions();
+
+        // تحديث دمى التدريب
+        for (const d of this.arena.dummies) {
+          if (d.hp <= 0) {
+            d.respawnTimer -= dt;
+            if (d.respawnTimer <= 0) {
+              d.hp = d.maxHp;
+              d.group.visible = true;
+              this.effects.spawnShockwaveRing(d.group.position, 0x818cf8, 2.0);
+            }
+            continue;
+          }
+          d.core.rotation.y += 2.5 * dt;
+          if (d.wobble > 0) {
+            d.wobble = Math.max(0, d.wobble - dt * 2.2);
+            d.group.rotation.z = Math.sin(elapsed * 45) * d.wobble * 0.45;
+          } else {
+            d.group.rotation.z = 0;
+          }
+          if (d.hitFlash > 0) {
+            d.hitFlash -= dt;
+            d.body.material.emissive.setHex(0xff3366);
+            d.body.material.emissiveIntensity = 0.75;
+          } else {
+            d.body.material.emissive.setHex(0x000000);
+            d.body.material.emissiveIntensity = 0;
+          }
+        }
+
+        this.effects.update(dt, elapsed);
+        this.tpCam.update(dt, this.pos, this.cameraShake);
+      }
+
+      onResize() {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      loop() {
+        requestAnimationFrame(() => this.loop());
+        const dt = Math.min(this.clock.getDelta(), 0.05);
+        const elapsed = this.clock.elapsedTime;
+        this.update(dt, elapsed);
+        this.renderer.render(this.scene, this.camera);
       }
     }
 
-    /* =========================================================
-       12. Event Bindings, Fullscreen Toggle & Initialization
-    ========================================================= */
-    function updatePlayerLabels() {
-      const side = document.getElementById('playSideSelect').value;
-      const lvlText = document.getElementById('levelSelect').selectedOptions[0].text;
-      document.getElementById('bottomPlayerName').textContent = side === 'b' ? 'أنت (الأسود)' : side === 'w' ? 'أنت (الأبيض)' : 'الأبيض';
-      document.getElementById('topPlayerName').textContent = side === 'both' ? 'الأسود' : `Stockfish (${lvlText})`;
-    }
-
-    function resetGame() {
-      game = new Chess();
-      moveRecords = [];
-      viewIndex = -1;
-      selectedSq = null;
-      legalTargets = [];
-      premoveTargets = [];
-      setPremove(null);
-      hintArrow = null;
-      userArrows = [];
-      userCircles.clear();
-      currentOpening = 'وضعية البداية';
-      latestEvalWhite = 20;
-      latestBestMove = null;
-      isEngineThinking = false;
-      document.getElementById('engineDot').classList.remove('busy');
-
-      const side = document.getElementById('playSideSelect').value;
-      flipped = (side === 'b');
-      updatePlayerLabels();
-
-      renderBoard();
-      renderMovesAndStats();
-      updateEvalBar(20);
-
-      if (side === 'b') {
-        requestEngineResponse();
-      }
-    }
-
-    document.getElementById('newGameBtn').addEventListener('click', resetGame);
-    document.getElementById('playSideSelect').addEventListener('change', resetGame);
-    document.getElementById('levelSelect').addEventListener('change', updatePlayerLabels);
-    document.getElementById('reviewGameBtn').addEventListener('click', () => runFullReview());
-
-    // Board Fullscreen Mode Toggle
-    const fullscreenBtn = document.getElementById('fullscreenBtn');
-    fullscreenBtn.addEventListener('click', () => {
-      const active = document.body.classList.toggle('board-fullscreen');
-      fullscreenBtn.textContent = active ? '✕ خروج' : '⛶ ملء الشاشة';
-      fullscreenBtn.classList.toggle('active-toggle', active);
-      if (active && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      } else if (!active && document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
-      }
-      renderBoard();
+    // تشغيل المحرك عند جاهزية الصفحة
+    window.addEventListener('DOMContentLoaded', () => {
+      new GameEngine();
     });
-
-    document.getElementById('arrowModeBtn').addEventListener('click', (e) => {
-      arrowModeManual = !arrowModeManual;
-      e.target.classList.toggle('active-toggle', arrowModeManual);
-    });
-
-    document.getElementById('flipBtn').addEventListener('click', () => {
-      flipped = !flipped;
-      renderBoard();
-      renderMovesAndStats();
-    });
-
-    document.getElementById('soundBtn').addEventListener('click', (e) => {
-      sfx.enabled = !sfx.enabled;
-      e.target.textContent = sfx.enabled ? '🔊' : '🔇';
-    });
-
-    document.getElementById('hintBtn').addEventListener('click', async () => {
-      const dispChess = getDisplayChess();
-      const res = await engine.evaluateObjective(dispChess.fen());
-      if (res && res.best) {
-        hintArrow = { from: res.best.from, to: res.best.to };
-        latestBestMove = res.best;
-        document.getElementById('bestLineBox').textContent = `💡 اقتراح المحرك: ${res.best.san}`;
-        renderArrows();
-      }
-    });
-
-    // Move Navigation
-    document.getElementById('firstMoveBtn').addEventListener('click', () => {
-      viewIndex = -1; hintArrow = null; renderBoard(); renderMovesAndStats(); updateEvalBar(20);
-    });
-    document.getElementById('prevMoveBtn').addEventListener('click', () => {
-      if (viewIndex >= 0) {
-        viewIndex--; hintArrow = null; renderBoard(); renderMovesAndStats();
-        updateEvalBar(viewIndex >= 0 ? moveRecords[viewIndex].evalWhite : 20);
-      }
-    });
-    document.getElementById('nextMoveBtn').addEventListener('click', () => {
-      if (viewIndex < moveRecords.length - 1) {
-        viewIndex++; hintArrow = null; renderBoard(); renderMovesAndStats();
-        updateEvalBar(moveRecords[viewIndex].evalWhite);
-      }
-    });
-    document.getElementById('lastMoveBtn').addEventListener('click', () => {
-      if (moveRecords.length > 0) {
-        viewIndex = moveRecords.length - 1; hintArrow = null; renderBoard(); renderMovesAndStats();
-        updateEvalBar(moveRecords[viewIndex].evalWhite);
-      }
-    });
-
-    // Tabs
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(btn.dataset.tab).classList.add('active');
-      });
-    });
-
-    // PGN / FEN Modal
-    const pgnModal = document.getElementById('pgnModal');
-    document.getElementById('pgnBtn').addEventListener('click', () => {
-      document.getElementById('pgnTextarea').value = game.pgn() || game.fen();
-      pgnModal.classList.add('open');
-    });
-    document.getElementById('closePgnBtn').addEventListener('click', () => pgnModal.classList.remove('open'));
-    document.getElementById('copyPgnBtn').addEventListener('click', () => {
-      navigator.clipboard?.writeText(document.getElementById('pgnTextarea').value);
-      alert('تم النسخ!');
-    });
-    document.getElementById('loadPgnBtn').addEventListener('click', () => {
-      const txt = document.getElementById('pgnTextarea').value;
-      pgnModal.classList.remove('open');
-      runFullReview(txt);
-    });
-
-    // API Key Modal
-    const apiModal = document.getElementById('apiModal');
-    document.getElementById('apiKeyBtn').addEventListener('click', () => {
-      document.getElementById('apiKeyInput').value = getApiKey();
-      apiModal.classList.add('open');
-    });
-    document.getElementById('closeApiBtn').addEventListener('click', () => apiModal.classList.remove('open'));
-    document.getElementById('saveApiBtn').addEventListener('click', () => {
-      const val = document.getElementById('apiKeyInput').value.trim();
-      if (val) localStorage.setItem('gemini_chess_api_key', val);
-      updateApiKeyBtnState();
-      apiModal.classList.remove('open');
-    });
-    document.getElementById('clearApiBtn').addEventListener('click', () => {
-      localStorage.removeItem('gemini_chess_api_key');
-      document.getElementById('apiKeyInput').value = '';
-      updateApiKeyBtnState();
-    });
-
-    // Coach Chat
-    const chatInput = document.getElementById('chatInput');
-    document.getElementById('sendChatBtn').addEventListener('click', () => {
-      const q = chatInput.value.trim();
-      if (!q) return;
-      chatInput.value = '';
-      askGeminiCoach(q);
-    });
-    chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('sendChatBtn').click();
-    });
-    document.querySelectorAll('.quick-prompts button').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelector('[data-tab="coachTab"]').click();
-        askGeminiCoach(btn.dataset.prompt);
-      });
-    });
-
-    // Boot
-    updateApiKeyBtnState();
-    resetGame();
-  })();
   </script>
 </body>
 </html>
