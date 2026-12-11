@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ماكيما 3D — نسخة متكاملة ومرتبطة بالملفات (60+ FPS)</title>
+  <title>ماكيما 3D — عالم طوكيو المفتوح (60+ FPS)</title>
 
   <script>
     window.__gameErrors = [];
@@ -17,11 +17,11 @@
       if (!box && document.body) {
         box = document.createElement('div');
         box.id = 'error-console-box';
-        box.style.cssText = 'position:fixed;top:88px;left:12px;right:12px;max-height:92px;overflow:auto;z-index:9999;background:rgba(45,8,18,0.92);color:#fecdd3;border:1px solid #f43f5e;border-radius:10px;padding:8px 10px;font-family:monospace;font-size:11px;direction:ltr;text-align:left;white-space:pre-wrap;pointer-events:auto;';
+        box.style.cssText = 'position:fixed;top:88px;left:12px;right:12px;max-height:110px;overflow:auto;z-index:9999;background:rgba(45,8,18,0.92);color:#fecdd3;border:1px solid #f43f5e;border-radius:10px;padding:8px 10px;font-family:monospace;font-size:11px;direction:ltr;text-align:left;white-space:pre-wrap;pointer-events:auto;';
         document.body.appendChild(box);
       }
       if (box) {
-        box.textContent = window.__gameErrors.slice(-2).join('\n---\n');
+        box.textContent = window.__gameErrors.slice(-3).join('\n---\n');
       }
     };
 
@@ -48,7 +48,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #140e22;
+      background: #090c1d;
       font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
       color: #f8fafc;
     }
@@ -71,7 +71,7 @@
       z-index: 20;
     }
     .status-card {
-      background: rgba(18, 13, 30, 0.82);
+      background: rgba(18, 13, 30, 0.84);
       border: 1px solid rgba(244, 63, 94, 0.45);
       border-radius: 14px;
       padding: 9px 13px;
@@ -266,7 +266,7 @@
     <div class="status-card">
       <div class="status-head">
         <span id="char-label">ماكيما — شيطان السيطرة</span>
-        <span id="wave-badge" style="color:#facc15;font-size:12px;">موجة 1</span>
+        <span id="zone-badge" style="color:#facc15;font-size:12px;">طوكيو</span>
       </div>
       <div class="meter"><div class="meter-hp" id="hp-bar"></div></div>
       <div class="meter" style="height:5px;"><div class="meter-en" id="en-bar"></div></div>
@@ -278,7 +278,7 @@
 
     <div class="toolbar">
       <div id="fps-pill">60 FPS</div>
-      <div id="modules-pill">ربط الملفات: جاهز</div>
+      <div id="modules-pill">جاري التحميل...</div>
       <button class="tool-btn" id="btn-sound">🔊 الصوت</button>
       <button class="tool-btn" id="btn-coat">🧥 المعطف</button>
       <button class="tool-btn" id="btn-fly">✨ طيران</button>
@@ -318,10 +318,27 @@
 
     const THREE = await loadThreeModule();
 
-    // ========================================================================
-    // 1. جسر ربط الملفات المعزولة (صوت + ماب + بدائل مدمجة مضمونة)
-    // ========================================================================
-    class BuiltInSoundEngine {
+    // إتاحة THREE عالمياً لأي ملف خارجي قد يقرأ window.THREE
+    window.THREE = THREE;
+
+    // تحميل الملفات المعزولة بشكل آمن مع تسجيل أي خطأ استيراد فوراً
+    const [{ TokyoCityWorld }, { EffectsSystem }, { CityNPCManager }] = await Promise.all([
+      import('./city.js').catch((e) => {
+        window.__logGameError('Import city.js', e);
+        throw e;
+      }),
+      import('./effects.js').catch((e) => {
+        window.__logGameError('Import effects.js', e);
+        throw e;
+      }),
+      import('./npcs.js').catch((e) => {
+        window.__logGameError('Import npcs.js', e);
+        throw e;
+      })
+    ]);
+
+    // محرك صوت مدمج خفيف وسريع
+    class SoundEngine {
       constructor() {
         this.ctx = null;
         this.muted = false;
@@ -337,7 +354,7 @@
         }
         return this.ctx;
       }
-      tone(freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.12) {
+      tone(freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.11) {
         const ctx = this.ensureContext();
         if (!ctx) return;
         const now = ctx.currentTime;
@@ -356,19 +373,19 @@
       }
       playSlash(step = 1) {
         const base = step === 1 ? 320 : step === 2 ? 420 : 540;
-        this.tone(base, 110, 0.13, 'sawtooth', 0.09);
+        this.tone(base, 110, 0.13, 'sawtooth', 0.085);
       }
       playBang() {
-        this.tone(190, 42, 0.28, 'square', 0.16);
+        this.tone(190, 42, 0.28, 'square', 0.15);
       }
       playChains() {
-        this.tone(520, 220, 0.22, 'triangle', 0.11);
+        this.tone(520, 220, 0.22, 'triangle', 0.1);
       }
       playCrush() {
-        this.tone(140, 38, 0.35, 'sawtooth', 0.15);
+        this.tone(140, 38, 0.35, 'sawtooth', 0.14);
       }
       playJump() {
-        this.tone(240, 520, 0.14, 'sine', 0.09);
+        this.tone(240, 520, 0.14, 'sine', 0.08);
       }
       playDash() {
         this.tone(480, 180, 0.11, 'triangle', 0.08);
@@ -378,86 +395,7 @@
       }
     }
 
-    class BuiltInMapBuilder {
-      constructor(scene) {
-        this.scene = scene;
-        this.group = new THREE.Group();
-        this.group.name = 'BuiltInArenaMap';
-        this.scene.add(this.group);
-      }
-      build() {
-        const floorMat = new THREE.MeshBasicMaterial({ color: 0x201930 });
-        const ground = new THREE.Mesh(new THREE.CircleGeometry(38, 48).rotateX(-Math.PI / 2), floorMat);
-        ground.position.y = 0;
-        this.group.add(ground);
-
-        const outerRingMat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
-        const outerRing = new THREE.Mesh(new THREE.RingGeometry(22.2, 22.55, 64).rotateX(-Math.PI / 2), outerRingMat);
-        outerRing.position.y = 0.015;
-        this.group.add(outerRing);
-
-        const innerRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-        const innerRing = new THREE.Mesh(new THREE.RingGeometry(5.8, 6.0, 48).rotateX(-Math.PI / 2), innerRingMat);
-        innerRing.position.y = 0.015;
-        this.group.add(innerRing);
-
-        const grid = new THREE.GridHelper(64, 32, 0xf43f5e, 0x372a52);
-        grid.position.y = 0.01;
-        this.group.add(grid);
-
-        const pillarGeo = new THREE.CylinderGeometry(0.45, 0.56, 6.8, 12);
-        const pillarMat = new THREE.MeshBasicMaterial({ color: 0x31254a });
-        const crownRingGeo = new THREE.TorusGeometry(0.62, 0.045, 8, 22).rotateX(Math.PI / 2);
-
-        for (let i = 0; i < 12; i++) {
-          const ang = (i / 12) * Math.PI * 2;
-          const px = Math.cos(ang) * 24.5;
-          const pz = Math.sin(ang) * 24.5;
-
-          const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-          pillar.position.set(px, 3.4, pz);
-          this.group.add(pillar);
-
-          const crown = new THREE.Mesh(crownRingGeo, i % 2 === 0 ? outerRingMat : innerRingMat);
-          crown.position.set(px, 5.4, pz);
-          this.group.add(crown);
-        }
-
-        const padGeo = new THREE.CylinderGeometry(2.2, 2.4, 0.08, 24);
-        const padMat = new THREE.MeshBasicMaterial({ color: 0x3b2c59 });
-        const padPositions = [
-          [9, 0.04, 9],
-          [-9, 0.04, 9],
-          [9, 0.04, -9],
-          [-9, 0.04, -9]
-        ];
-        padPositions.forEach(([x, y, z]) => {
-          const pad = new THREE.Mesh(padGeo, padMat);
-          pad.position.set(x, y, z);
-          this.group.add(pad);
-        });
-      }
-      update() {}
-    }
-
-    async function tryImportOptional(path) {
-      try {
-        return await import(path);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    const [extMapMod, extAudioMod] = await Promise.all([
-      tryImportOptional('./map.js'),
-      tryImportOptional('./audio.js')
-    ]);
-
-    const connectedParts = ['الأساس'];
-
-    // ========================================================================
-    // 2. أدوات البناء والدمج الهندسي (Geometry & Loft Builders)
-    // ========================================================================
+    // أدوات البناء الهندسي للمجسم
     function mergeStaticEntries(entries) {
       const prepared = [];
       let totalVerts = 0;
@@ -666,9 +604,6 @@
       return geo;
     }
 
-    // ========================================================================
-    // 3. قوالب الشخصيات ومصنع الخامات (Presets & ArtFactory)
-    // ========================================================================
     const CHARACTER_PRESETS = [
       {
         id: 'MAKIMA',
@@ -707,14 +642,9 @@
         this.outlineMat = new THREE.MeshBasicMaterial({ color: 0x180d13, side: THREE.BackSide });
         this._texCache = new Map();
       }
-
       createMat(hexColor, extra = {}) {
-        return new THREE.MeshBasicMaterial({
-          color: hexColor,
-          ...extra
-        });
+        return new THREE.MeshBasicMaterial({ color: hexColor, ...extra });
       }
-
       addOutline(mesh, thickness = 0.0028) {
         if (!mesh || !mesh.geometry) return null;
         const outGeo = createNormalOutlineGeometry(mesh.geometry, thickness);
@@ -723,19 +653,15 @@
         mesh.add(outMesh);
         return outMesh;
       }
-
       createAnimeIrisTexture(eyeCfg) {
         const key = `iris_${eyeCfg.irisTopColor}_${eyeCfg.irisBottomColor}_${eyeCfg.ringColor}_${eyeCfg.hasConcentricRings}`;
         if (this._texCache.has(key)) return this._texCache.get(key);
 
         const size = 160;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = size; canvas.height = size;
         const ctx = canvas.getContext('2d');
-        const cx = size / 2;
-        const cy = size / 2;
-        const r = size * 0.48;
+        const cx = size / 2, cy = size / 2, r = size * 0.48;
 
         const grad = ctx.createLinearGradient(0, cy - r, 0, cy + r);
         grad.addColorStop(0.0, eyeCfg.ringColor || '#78350f');
@@ -744,44 +670,32 @@
         grad.addColorStop(1.0, '#ffffff');
 
         ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
 
         if (eyeCfg.hasConcentricRings) {
           ctx.strokeStyle = eyeCfg.ringColor || '#991b1b';
           ctx.lineWidth = 3;
           [0.36, 0.62, 0.86].forEach((ratio) => {
-            ctx.beginPath();
-            ctx.arc(cx, cy, r * ratio, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx, cy, r * ratio, 0, Math.PI * 2); ctx.stroke();
           });
         }
-
-        ctx.strokeStyle = '#1f090d';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeStyle = '#1f090d'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.stroke();
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.generateMipmaps = false;
-        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
         this._texCache.set(key, tex);
         return tex;
       }
-
       createSkinFaceTexture(skinCfg) {
         const key = `skin_${skinCfg.baseColor}_${skinCfg.blushColor}`;
         if (this._texCache.has(key)) return this._texCache.get(key);
 
         const size = 128;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = size; canvas.height = size;
         const ctx = canvas.getContext('2d');
-
         ctx.fillStyle = '#' + new THREE.Color(skinCfg.baseColor).getHexString();
         ctx.fillRect(0, 0, size, size);
 
@@ -790,22 +704,17 @@
           const g = ctx.createRadialGradient(bx, 70, 1, bx, 70, 9);
           g.addColorStop(0, blushHex);
           g.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.globalAlpha = 0.28;
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(bx, 70, 9, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.globalAlpha = 0.28; ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(bx, 70, 9, 0, Math.PI * 2); ctx.fill();
         });
         ctx.globalAlpha = 1;
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.generateMipmaps = false;
-        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
         this._texCache.set(key, tex);
         return tex;
       }
-
       createShirtTexture(shirtHex = 0xf8fafc) {
         const key = `shirt_${shirtHex}`;
         if (this._texCache.has(key)) return this._texCache.get(key);
@@ -822,25 +731,19 @@
           ctx.fillRect(cx - 3, 0, 6, h);
           for (let by = 14; by < h - 8; by += 20) {
             ctx.fillStyle = '#64748b';
-            ctx.beginPath();
-            ctx.arc(cx, by, 1.8, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.beginPath(); ctx.arc(cx, by, 1.8, 0, Math.PI * 2); ctx.fill();
           }
         });
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = THREE.RepeatWrapping;
-        tex.generateMipmaps = false;
-        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
         this._texCache.set(key, tex);
         return tex;
       }
     }
 
-    // ========================================================================
-    // 4. نظام الوجه والشعر 3D (FaceRig & HairBuilder)
-    // ========================================================================
     class FaceRig3D {
       constructor(art, config) {
         this.art = art;
@@ -856,13 +759,11 @@
         this.expression = 'CALM';
         this.build();
       }
-
       createSculptedHeadGeometry() {
         const f = this.cfg.faceShape;
         const rx = f.headWidth, ry = f.headHeight, rz = f.headDepth;
         const geo = new THREE.SphereGeometry(1, 24, 18);
-        const pos = geo.attributes.position;
-        const uv = geo.attributes.uv;
+        const pos = geo.attributes.position, uv = geo.attributes.uv;
         const eyeX = this.cfg.eyes.spacing;
 
         for (let i = 0; i < pos.count; i++) {
@@ -875,7 +776,6 @@
           } else {
             const t = Math.min(1, -ny);
             x *= 1.0 - (1.0 - f.jawWidth * 0.85) * Math.pow(t, 1.32);
-
             if (z > 0) {
               z *= 1.0 - 0.11 * Math.pow(t, 1.38);
               [-1, 1].forEach((side) => {
@@ -884,13 +784,11 @@
                 const d2 = dx * dx + dy * dy;
                 if (d2 < 1.0) z -= Math.pow(1.0 - d2, 1.4) * 0.014;
               });
-
               const noseX = Math.abs(x) / 0.016;
               const noseY = (y + 0.024) / 0.032;
               if (noseX < 1.0 && noseY > -0.7 && noseY < 0.9) {
                 z += f.noseProminence * Math.max(0, Math.cos(noseY * Math.PI * 0.55)) * (1.0 - noseX * noseX);
               }
-
               if (t > 0.62) {
                 const chinT = (t - 0.62) / 0.38;
                 const centerMask = Math.max(0, 1 - Math.abs(x) / 0.052);
@@ -909,7 +807,6 @@
         geo.computeVertexNormals();
         return geo;
       }
-
       build() {
         const skinTex = this.art.createSkinFaceTexture(this.cfg.skin);
         const skinMat = this.art.createMat(0xffffff, { map: skinTex });
@@ -929,8 +826,7 @@
           { geo: earGeo, pos: [-earX, -0.014, -0.008], rot: [0, 0.38, 0.14], scale: [-es, es, es], matIndex: 1 },
           { geo: earGeo, pos: [ earX, -0.014, -0.008], rot: [0, -0.38, -0.14], scale: [es, es, es], matIndex: 1 }
         ]);
-        headGeo.dispose();
-        earGeo.dispose();
+        headGeo.dispose(); earGeo.dispose();
 
         const headMesh = new THREE.Mesh(mergedHead, [skinMat, pureSkinMat]);
         this.art.addOutline(headMesh, 0.0028);
@@ -1037,12 +933,10 @@
         ], 0.0011, 0.0010, 6, 0.9);
         this.lowerLipPivot.add(new THREE.Mesh(lowerLipGeo, lipLineMat));
       }
-
       setExpression(exprName, mouthOpen = 0) {
         this.expression = exprName;
         this.mouthOpenTarget = THREE.MathUtils.clamp(mouthOpen, 0, 1);
       }
-
       update(dt, time) {
         this.blinkTimer -= dt;
         if (this.blinkTimer <= 0) {
@@ -1052,33 +946,27 @@
         if (this.blinkProgress > 0) {
           this.blinkProgress += dt * 7.5;
           if (this.blinkProgress >= 1.0) {
-            this.blinkProgress = 0;
-            this.blinkValue = 0;
+            this.blinkProgress = 0; this.blinkValue = 0;
           } else {
             this.blinkValue = Math.sin(this.blinkProgress * Math.PI);
           }
         }
-
         const lidSquint = this.expression === 'COMBAT' ? 0.16 : 0;
         const effectiveBlink = Math.max(this.blinkValue, lidSquint);
-
         for (let i = 0; i < this.eyes.length; i++) {
           const eye = this.eyes[i];
           if (eye?.upperEyelidGroup) eye.upperEyelidGroup.position.y = THREE.MathUtils.lerp(0.011, -0.007, effectiveBlink);
           if (eye?.lidCoverMesh) eye.lidCoverMesh.scale.y = THREE.MathUtils.lerp(0.05, 0.88, effectiveBlink);
         }
-
         for (let i = 0; i < this.brows.length; i++) {
           const b = this.brows[i];
           if (!b?.pivot) continue;
           const targetRotZ = this.expression === 'COMBAT' ? b.side * 0.16 : (this.expression === 'POWER' ? b.side * 0.10 : b.side * -0.04);
           b.pivot.rotation.z = THREE.MathUtils.lerp(b.pivot.rotation.z, targetRotZ, 0.18);
         }
-
         let dynamicMouth = this.mouthOpenTarget;
         if (this.expression === 'POWER') dynamicMouth = Math.max(0.45, 0.55 + Math.sin(time * 24) * 0.35);
         this.mouthOpenCurrent = THREE.MathUtils.lerp(this.mouthOpenCurrent, dynamicMouth, 0.28);
-
         if (this.mouthCavity && this.lowerLipPivot) {
           if (this.mouthOpenCurrent > 0.04) {
             this.mouthCavity.scale.y = this.mouthOpenCurrent * 0.65;
@@ -1100,7 +988,6 @@
         this.braidSegments = [];
         this.braidRoot = null;
       }
-
       build() {
         const hCfg = this.cfg.hair;
         const fCfg = this.cfg.faceShape;
@@ -1195,8 +1082,7 @@
           new THREE.Vector3(-0.010, -0.068, 0.002)
         ], 0.021, 0.016, 6, 1.1);
         const sharedBraidGeo = mergeStaticEntries([{ geo: leftPlait, matIndex: 0 }, { geo: rightPlait, matIndex: 1 }]);
-        leftPlait.dispose();
-        rightPlait.dispose();
+        leftPlait.dispose(); rightPlait.dispose();
 
         const sharedFlowGeo = create3DHairStrandGeometry([
           new THREE.Vector3(0, 0.01, 0),
@@ -1230,9 +1116,6 @@
       }
     }
 
-    // ========================================================================
-    // 5. مجسم الشخصية الكامل (MakimaCharacterRig)
-    // ========================================================================
     class MakimaCharacterRig {
       constructor(scene, art, initialConfig) {
         this.scene = scene;
@@ -1252,7 +1135,6 @@
         this._seg = { base: this._base, tip: this._tip };
         this.buildCharacter();
       }
-
       setPreset(preset) {
         this.config = preset;
         const wasCoat = this.joints.coat ? this.joints.coat.visible : false;
@@ -1267,7 +1149,6 @@
         if (this.joints.coat) this.joints.coat.visible = wasCoat;
         if (this.joints.backHalo) this.joints.backHalo.visible = wasHalo;
       }
-
       buildCharacter() {
         const p = this.config.proportions;
         const out = this.config.outfit;
@@ -1304,8 +1185,7 @@
           { y: 0.126, rx: 0.110 * ww, rz: 0.084 * ww, squareness: 0.12 }
         ], 14);
         const mergedPelvis = mergeStaticEntries([{ geo: pelvisGeo, matIndex: 0 }, { geo: beltGeo, matIndex: 1 }]);
-        pelvisGeo.dispose();
-        beltGeo.dispose();
+        pelvisGeo.dispose(); beltGeo.dispose();
         hips.add(new THREE.Mesh(mergedPelvis, [slacksMat, tieMat]));
 
         const spine = new THREE.Group();
@@ -1334,9 +1214,7 @@
           { geo: collarGeo, matIndex: 0 },
           { geo: tieKnotGeo, matIndex: 1 }
         ]);
-        torsoGeo.dispose();
-        collarGeo.dispose();
-        tieKnotGeo.dispose();
+        torsoGeo.dispose(); collarGeo.dispose(); tieKnotGeo.dispose();
         spine.add(new THREE.Mesh(mergedTorso, [shirtMat, tieMat]));
 
         const tiePivot = new THREE.Group();
@@ -1558,24 +1436,20 @@
         this.joints.rightHip = rightLeg.hip;
         this.joints.rightKnee = rightLeg.knee;
       }
-
       toggleCoat() {
         if (!this.joints.coat) return false;
         this.joints.coat.visible = !this.joints.coat.visible;
         return this.joints.coat.visible;
       }
-
       setControlHalo(active) {
         if (this.joints.backHalo) this.joints.backHalo.visible = active;
       }
-
       getSwordWorldSegment() {
         this.root.updateWorldMatrix(true, false);
         if (this.swordBaseMarker) this.swordBaseMarker.getWorldPosition(this._base);
         if (this.swordTipMarker) this.swordTipMarker.getWorldPosition(this._tip);
         return this._seg;
       }
-
       updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping, isLevitating) {
         try {
           const safeDt = Math.min(Math.max(dt || 0.016, 0.0001), 0.1);
@@ -1758,7 +1632,7 @@
     }
 
     // ========================================================================
-    // 6. تهيئة المشهد، الماب، الصوت، والأعداء
+    // تهيئة المشهد والملفات المعزولة الثلاثة
     // ========================================================================
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({
@@ -1769,101 +1643,50 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x181129);
-    scene.fog = new THREE.FogExp2(0x181129, 0.016);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 280);
 
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 120);
+    const cityWorld = new TokyoCityWorld(scene);
+    const effects = new EffectsSystem(scene);
+    const npcManager = new CityNPCManager(scene, cityWorld);
+    const soundEngine = new SoundEngine();
 
-    let mapController = null;
-    try {
-      const ExternalMapClass = extMapMod?.GameMap || extMapMod?.default || window.GameMap;
-      if (typeof ExternalMapClass === 'function') {
-        mapController = new ExternalMapClass(scene, THREE);
-        if (typeof mapController.build === 'function') mapController.build();
-        connectedParts.push('ماب خارجي');
-      }
-    } catch (e) {
-      window.__logGameError('MapBridge', e);
-    }
-    if (!mapController) {
-      mapController = new BuiltInMapBuilder(scene);
-      mapController.build();
-      connectedParts.push('ماب مدمج');
-    }
-
-    let soundEngine = null;
-    try {
-      const ExternalAudioClass = extAudioMod?.GameAudio || extAudioMod?.default || window.GameAudio;
-      if (typeof ExternalAudioClass === 'function') {
-        soundEngine = new ExternalAudioClass();
-        connectedParts.push('صوت خارجي');
-      }
-    } catch (e) {
-      window.__logGameError('AudioBridge', e);
-    }
-    if (!soundEngine) {
-      soundEngine = new BuiltInSoundEngine();
-      connectedParts.push('صوت مدمج');
-    }
-
-    document.getElementById('modules-pill').textContent = connectedParts.join(' + ');
+    document.getElementById('modules-pill').textContent = 'city.js + effects.js + npcs.js';
 
     let presetIdx = 0;
     const art = new ArtFactory();
     const rig = new MakimaCharacterRig(scene, art, CHARACTER_PRESETS[presetIdx]);
 
-    const enemies = [];
-    const vfxRings = [];
-    const enemyGeo = new THREE.OctahedronGeometry(0.68, 1);
-    const enemyEyeGeo = new THREE.SphereGeometry(0.14, 8, 8);
-    const enemyEyeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const spawnPt = cityWorld.getSpawnPoint();
+    const player = {
+      pos: spawnPt.clone(),
+      vel: new THREE.Vector3(),
+      yaw: 0,
+      state: 'IDLE',
+      isGrounded: true,
+      jumpCount: 0,
+      isDoubleJumping: false,
+      isLevitating: false,
+      comboStep: 0,
+      comboCount: 0,
+      comboTimer: 0,
+      actionTimer: 0,
+      actionDuration: 0,
+      hitSet: new Set(),
+      shake: 0
+    };
 
-    let wave = 1;
     let kills = 0;
     let playerHp = 100;
     let playerEnergy = 100;
-
-    function spawnWave(waveNum) {
-      const count = Math.min(3 + waveNum, 9);
-      for (let i = 0; i < count; i++) {
-        const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-        const dist = 10 + Math.random() * 8;
-        const mat = new THREE.MeshBasicMaterial({
-          color: waveNum % 2 === 0 ? 0x7c3aed : 0xdc2626
-        });
-        const mesh = new THREE.Mesh(enemyGeo, mat);
-        mesh.position.set(Math.cos(ang) * dist, 1.0, Math.sin(ang) * dist);
-        const eye = new THREE.Mesh(enemyEyeGeo, enemyEyeMat);
-        eye.position.set(0, 0.15, 0.56);
-        mesh.add(eye);
-        scene.add(mesh);
-        enemies.push({
-          mesh,
-          hp: 45 + waveNum * 15,
-          vel: new THREE.Vector3(),
-          atkCd: 1.5 + Math.random()
-        });
-      }
-      document.getElementById('wave-badge').textContent = `موجة ${waveNum}`;
-    }
-    spawnWave(wave);
-
-    function spawnRing(pos, hex, maxScale = 4.5, duration = 0.42) {
-      const geo = new THREE.RingGeometry(0.35, 0.55, 22).rotateX(-Math.PI / 2);
-      const mat = new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(pos.x, Math.max(0.08, pos.y), pos.z);
-      scene.add(mesh);
-      vfxRings.push({ mesh, geo, mat, age: 0, duration, maxScale });
-    }
 
     const dmgLayer = document.getElementById('dmg-layer');
     const _proj = new THREE.Vector3();
     function popupDamage(worldPos, amount, isCrit = false) {
       _proj.copy(worldPos);
-      _proj.y += 1.1;
+      _proj.y += 1.25;
       _proj.project(camera);
       if (_proj.z > 1) return;
       const x = (_proj.x * 0.5 + 0.5) * window.innerWidth;
@@ -1881,31 +1704,141 @@
       setTimeout(() => div.remove(), 720);
     }
 
-    // ========================================================================
-    // 7. التحكم والقدرات والحلقة الرئيسية (60+ FPS)
-    // ========================================================================
-    const player = {
-      pos: new THREE.Vector3(0, 0, 0),
-      vel: new THREE.Vector3(0, 0, 0),
-      yaw: 0,
-      state: 'IDLE',
-      isGrounded: true,
-      jumpCount: 0,
-      isDoubleJumping: false,
-      isLevitating: false,
-      comboStep: 0,
-      comboCount: 0,
-      comboTimer: 0,
-      actionTimer: 0,
-      actionDuration: 0,
-      hitSet: new Set(),
-      shake: 0
-    };
+    const comboTag = document.getElementById('combo-tag');
+    function bumpCombo() {
+      player.comboCount++;
+      player.comboTimer = 2.6;
+      comboTag.textContent = `${player.comboCount}x COMBO!`;
+      comboTag.classList.add('visible');
+    }
 
-    let camYaw = 0;
-    let camPitch = 0.34;
-    const camDist = 5.4;
+    function registerNPCHit(npc, dmg, hitPos, knockback = 0, stun = 0.35, crush = 0) {
+      const res = npcManager.applyDamage(npc, dmg, player.pos, knockback, stun, crush);
+      const finalDmg = res.hitWall ? dmg + 15 : dmg;
+      if (res.hitWall && npc.hp > 0) {
+        npcManager.applyDamage(npc, 15, player.pos, 0, 0.25, 0);
+      }
+      popupDamage(hitPos || npc.group.position, finalDmg, res.hitWall || dmg >= 35);
+      effects.spawnSparks(hitPos || npc.group.position, res.hitWall ? 0xf97316 : 0xfde047, res.hitWall ? 16 : 10);
+      bumpCombo();
+      if (res.killed) {
+        kills++;
+        document.getElementById('kills-badge').textContent = kills;
+      }
+    }
 
+    // القدرات المربوطة بالملفات الثلاثة
+    function triggerAttack() {
+      if (player.state === 'BANG' || player.state === 'CRUSH') return;
+      player.comboStep = (player.comboStep % 3) + 1;
+      player.state = 'ATTACK';
+      player.actionDuration = 0.34;
+      player.actionTimer = 0.34;
+      player.hitSet.clear();
+      player.vel.x += Math.sin(player.yaw) * 4.5;
+      player.vel.z += Math.cos(player.yaw) * 4.5;
+      soundEngine.playSlash(player.comboStep);
+    }
+
+    function triggerBang() {
+      if (playerEnergy < 20) return;
+      playerEnergy -= 20;
+      player.state = 'BANG';
+      player.actionDuration = 0.45;
+      player.actionTimer = 0.45;
+      player.shake = 0.35;
+      soundEngine.playBang();
+
+      const dir = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).normalize();
+      const origin = player.pos.clone().add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(dir, 0.8);
+      const beamLen = 36;
+      effects.spawnBangBeam(origin, dir, beamLen);
+      effects.spawnShockwaveRing(origin, 0xef4444, 3.8);
+
+      npcManager.getActiveNPCs().forEach((npc) => {
+        const toN = npc.group.position.clone().sub(origin);
+        toN.y = 0;
+        const along = toN.dot(dir);
+        if (along >= -0.5 && along <= beamLen) {
+          const perp = Math.sqrt(Math.max(0, toN.lengthSq() - along * along));
+          if (perp <= 2.4) {
+            registerNPCHit(npc, 65, npc.group.position, 12, 0.55, 0);
+          }
+        }
+      });
+    }
+
+    function triggerChains() {
+      if (playerEnergy < 25) return;
+      playerEnergy -= 25;
+      player.state = 'CHAINS';
+      player.actionDuration = 0.55;
+      player.actionTimer = 0.55;
+      soundEngine.playChains();
+      effects.spawnShockwaveRing(player.pos, 0xfacc15, 5.5);
+
+      const targets = npcManager.getActiveNPCs()
+        .filter((n) => n.group.position.distanceTo(player.pos) <= 14)
+        .slice(0, 5);
+
+      targets.forEach((npc) => {
+        effects.spawnControlChain(player.pos, npc, 2.2);
+        npcManager.pullNPCToward(npc, player.pos, 14, 0.25);
+        registerNPCHit(npc, 42, npc.group.position, 0, 0.75, 0);
+      });
+    }
+
+    function triggerCrush() {
+      if (playerEnergy < 35) return;
+      playerEnergy -= 35;
+      player.state = 'CRUSH';
+      player.actionDuration = 0.65;
+      player.actionTimer = 0.65;
+      player.shake = 0.55;
+      soundEngine.playCrush();
+
+      const fwd = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+      const center = player.pos.clone().addScaledVector(fwd, 5.0);
+      center.y = cityWorld.getGroundHeightAt(center.x, center.z);
+
+      effects.spawnOrbitalCrushDomain(center, 18);
+
+      npcManager.getActiveNPCs().forEach((npc) => {
+        if (npc.group.position.distanceTo(center) <= 13) {
+          effects.spawnJudgmentPillar(npc.group.position);
+          registerNPCHit(npc, 85, npc.group.position, 0, 0.85, 1.3);
+        }
+      });
+    }
+
+    function triggerJump() {
+      if (player.isLevitating) return;
+      if (player.isGrounded) {
+        player.vel.y = 9.2;
+        player.isGrounded = false;
+        player.jumpCount = 1;
+        player.isDoubleJumping = false;
+        soundEngine.playJump();
+      } else if (player.jumpCount < 2) {
+        player.vel.y = 8.6;
+        player.jumpCount = 2;
+        player.isDoubleJumping = true;
+        soundEngine.playJump();
+      }
+    }
+
+    function triggerDash() {
+      if (playerEnergy < 12) return;
+      playerEnergy -= 12;
+      player.state = 'DASH';
+      player.actionDuration = 0.24;
+      player.actionTimer = 0.24;
+      player.vel.x = Math.sin(player.yaw) * 16;
+      player.vel.z = Math.cos(player.yaw) * 16;
+      soundEngine.playDash();
+    }
+
+    // التحكم واللمس والكيبورد
     const joy = { x: 0, y: 0 };
     const joyZone = document.getElementById('joy-zone');
     const joyKnob = document.getElementById('joy-knob');
@@ -1948,7 +1881,10 @@
     joyZone.addEventListener('touchend', clearJoy);
     joyZone.addEventListener('touchcancel', clearJoy);
 
+    let camYaw = 0, camPitch = 0.34;
+    const camDist = 5.4;
     let camTouchId = null, lastX = 0, lastY = 0;
+
     canvas.addEventListener('touchstart', (e) => {
       if (camTouchId === null && e.changedTouches.length > 0) {
         const t = e.changedTouches[0];
@@ -1983,120 +1919,6 @@
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    const comboTag = document.getElementById('combo-tag');
-    function bumpCombo() {
-      player.comboCount++;
-      player.comboTimer = 2.6;
-      comboTag.textContent = `${player.comboCount}x COMBO!`;
-      comboTag.classList.add('visible');
-    }
-
-    function triggerAttack() {
-      if (player.state === 'BANG' || player.state === 'CRUSH') return;
-      player.comboStep = (player.comboStep % 3) + 1;
-      player.state = 'ATTACK';
-      player.actionDuration = 0.34;
-      player.actionTimer = 0.34;
-      player.hitSet.clear();
-      player.vel.x += Math.sin(player.yaw) * 4.5;
-      player.vel.z += Math.cos(player.yaw) * 4.5;
-      if (typeof soundEngine.playSlash === 'function') soundEngine.playSlash(player.comboStep);
-    }
-
-    function triggerBang() {
-      if (playerEnergy < 20) return;
-      playerEnergy -= 20;
-      player.state = 'BANG';
-      player.actionDuration = 0.45;
-      player.actionTimer = 0.45;
-      player.shake = 0.35;
-      if (typeof soundEngine.playBang === 'function') soundEngine.playBang();
-
-      const fwd = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-      const center = player.pos.clone().addScaledVector(fwd, 3.2);
-      spawnRing(center, 0xef4444, 5.2, 0.45);
-
-      enemies.forEach((en) => {
-        if (en.mesh.position.distanceTo(center) < 4.5) {
-          en.hp -= 55;
-          en.vel.addScaledVector(fwd, 15);
-          en.vel.y = 4.5;
-          popupDamage(en.mesh.position, 55, true);
-          bumpCombo();
-        }
-      });
-    }
-
-    function triggerChains() {
-      if (playerEnergy < 25) return;
-      playerEnergy -= 25;
-      player.state = 'CHAINS';
-      player.actionDuration = 0.48;
-      player.actionTimer = 0.48;
-      if (typeof soundEngine.playChains === 'function') soundEngine.playChains();
-      spawnRing(player.pos, 0xfacc15, 6.5, 0.5);
-
-      enemies.forEach((en) => {
-        const dx = player.pos.x - en.mesh.position.x;
-        const dz = player.pos.z - en.mesh.position.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 7.5 && d > 0.01) {
-          en.hp -= 40;
-          en.vel.x = (dx / d) * 11;
-          en.vel.z = (dz / d) * 11;
-          popupDamage(en.mesh.position, 40, true);
-          bumpCombo();
-        }
-      });
-    }
-
-    function triggerCrush() {
-      if (playerEnergy < 35) return;
-      playerEnergy -= 35;
-      player.state = 'CRUSH';
-      player.actionDuration = 0.55;
-      player.actionTimer = 0.55;
-      player.shake = 0.55;
-      if (typeof soundEngine.playCrush === 'function') soundEngine.playCrush();
-      spawnRing(player.pos, 0xc084fc, 8.0, 0.55);
-
-      enemies.forEach((en) => {
-        if (en.mesh.position.distanceTo(player.pos) < 8.5) {
-          en.hp -= 75;
-          popupDamage(en.mesh.position, 75, true);
-          bumpCombo();
-        }
-      });
-    }
-
-    function triggerJump() {
-      if (player.isLevitating) return;
-      if (player.isGrounded) {
-        player.vel.y = 9.2;
-        player.isGrounded = false;
-        player.jumpCount = 1;
-        player.isDoubleJumping = false;
-        if (typeof soundEngine.playJump === 'function') soundEngine.playJump();
-      } else if (player.jumpCount < 2) {
-        player.vel.y = 8.6;
-        player.jumpCount = 2;
-        player.isDoubleJumping = true;
-        if (typeof soundEngine.playJump === 'function') soundEngine.playJump();
-      }
-    }
-
-    function triggerDash() {
-      if (playerEnergy < 12) return;
-      playerEnergy -= 12;
-      player.state = 'DASH';
-      player.actionDuration = 0.24;
-      player.actionTimer = 0.24;
-      player.vel.x = Math.sin(player.yaw) * 16;
-      player.vel.z = Math.cos(player.yaw) * 16;
-      if (typeof soundEngine.playDash === 'function') soundEngine.playDash();
-      spawnRing(player.pos, 0xfda4af, 2.5, 0.28);
-    }
-
     const bindBtn = (id, fn) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -2113,7 +1935,7 @@
     let soundMuted = false;
     document.getElementById('btn-sound').onclick = (e) => {
       soundMuted = !soundMuted;
-      if (typeof soundEngine.setMuted === 'function') soundEngine.setMuted(soundMuted);
+      soundEngine.setMuted(soundMuted);
       e.currentTarget.classList.toggle('active', !soundMuted);
       e.currentTarget.textContent = soundMuted ? '🔇 مكتوم' : '🔊 الصوت';
     };
@@ -2127,7 +1949,7 @@
       player.isLevitating = !player.isLevitating;
       rig.setControlHalo(player.isLevitating);
       e.currentTarget.classList.toggle('active', player.isLevitating);
-      if (player.isLevitating && player.pos.y < 1.2) player.vel.y = 4.5;
+      if (player.isLevitating) player.vel.y = 4.0;
     };
 
     document.getElementById('btn-preset').onclick = () => {
@@ -2151,20 +1973,27 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    // الحلقة الرئيسية
     let lastTime = performance.now();
-    let fpsCounter = 0;
-    let fpsTimer = lastTime;
+    let fpsCounter = 0, fpsTimer = lastTime;
     const fpsPill = document.getElementById('fps-pill');
     const hpBar = document.getElementById('hp-bar');
     const enBar = document.getElementById('en-bar');
     const stateBadge = document.getElementById('state-badge');
-    const killsBadge = document.getElementById('kills-badge');
+    const zoneBadge = document.getElementById('zone-badge');
+
+    function getZoneName(x, z) {
+      if (z >= 92) return 'النهر والقرية المائية';
+      if (x >= 60) return 'حي النيون البنفسجي';
+      if (x <= -105) return 'حي الساكورا';
+      if (z <= -65) return 'الجادة الشمالية';
+      return 'قلب شيبويا';
+    }
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const rawDt = (now - lastTime) * 0.001;
+      const dt = Math.min(Math.max((now - lastTime) * 0.001, 0.001), 0.05);
       lastTime = now;
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       const elapsed = now * 0.001;
 
       fpsCounter++;
@@ -2175,7 +2004,7 @@
       }
 
       playerEnergy = Math.min(100, playerEnergy + 12 * dt);
-      playerHp = Math.min(100, playerHp + 2.2 * dt);
+      playerHp = Math.min(100, playerHp + 2.0 * dt);
 
       if (player.comboTimer > 0) {
         player.comboTimer -= dt;
@@ -2193,7 +2022,7 @@
       if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
 
       const mag = Math.min(1, Math.hypot(inX, inZ));
-      const locked = player.state === 'ATTACK' || player.state === 'BANG' || player.state === 'CHAINS' || player.state === 'CRUSH' || player.state === 'DASH';
+      const locked = ['ATTACK', 'BANG', 'CHAINS', 'CRUSH', 'DASH'].includes(player.state);
 
       if (locked) {
         player.actionTimer -= dt;
@@ -2214,8 +2043,9 @@
         player.vel.z *= Math.pow(0.05, dt);
       }
 
+      const groundY = cityWorld.getGroundHeightAt(player.pos.x, player.pos.z);
       if (player.isLevitating) {
-        const targetY = 1.65 + Math.sin(elapsed * 2.5) * 0.15;
+        const targetY = groundY + 1.65 + Math.sin(elapsed * 2.5) * 0.15;
         player.vel.y = (targetY - player.pos.y) * 5.0;
         player.isGrounded = false;
       } else {
@@ -2223,19 +2053,15 @@
       }
 
       player.pos.addScaledVector(player.vel, dt);
+      cityWorld.resolveCircleCollision(player.pos, 0.45);
 
-      if (player.pos.y <= 0 && !player.isLevitating) {
-        player.pos.y = 0;
+      const newGroundY = cityWorld.getGroundHeightAt(player.pos.x, player.pos.z);
+      if (!player.isLevitating && player.pos.y <= newGroundY) {
+        player.pos.y = newGroundY;
         player.vel.y = 0;
         player.isGrounded = true;
         player.jumpCount = 0;
         player.isDoubleJumping = false;
-      }
-
-      const distCenter = Math.hypot(player.pos.x, player.pos.z);
-      if (distCenter > 22.0) {
-        player.pos.x = (player.pos.x / distCenter) * 22.0;
-        player.pos.z = (player.pos.z / distCenter) * 22.0;
       }
 
       const hSpd = Math.hypot(player.vel.x, player.vel.z);
@@ -2256,78 +2082,31 @@
         player.isDoubleJumping, player.isLevitating
       );
 
+      // أثر السيف وضربات السيف
+      const seg = rig.getSwordWorldSegment();
+      effects.recordSlashPoint(seg.base, seg.tip, player.state === 'ATTACK' && atkProg > 0.12 && atkProg < 0.88, player.comboStep);
+
       if (player.state === 'ATTACK' && atkProg > 0.2 && atkProg < 0.85) {
-        const seg = rig.getSwordWorldSegment();
         const mx = (seg.base.x + seg.tip.x) * 0.5;
         const mz = (seg.base.z + seg.tip.z) * 0.5;
-        for (let i = 0; i < enemies.length; i++) {
-          const en = enemies[i];
-          if (player.hitSet.has(en)) continue;
-          if (Math.hypot(en.mesh.position.x - mx, en.mesh.position.z - mz) < 1.85) {
-            player.hitSet.add(en);
+        npcManager.getActiveNPCs().forEach((npc) => {
+          if (player.hitSet.has(npc)) return;
+          if (Math.hypot(npc.group.position.x - mx, npc.group.position.z - mz) < 1.95) {
+            player.hitSet.add(npc);
             const dmg = player.comboStep === 3 ? 42 : 24;
-            en.hp -= dmg;
-            en.vel.x += Math.sin(player.yaw) * (player.comboStep === 3 ? 12 : 6);
-            en.vel.z += Math.cos(player.yaw) * (player.comboStep === 3 ? 12 : 6);
-            player.shake = player.comboStep === 3 ? 0.24 : 0.1;
-            popupDamage(en.mesh.position, dmg, player.comboStep === 3);
-            bumpCombo();
+            registerNPCHit(npc, dmg, npc.group.position, player.comboStep === 3 ? 6 : 2.5, 0.35, 0);
+            player.shake = player.comboStep === 3 ? 0.22 : 0.1;
           }
-        }
+        });
       }
 
-      for (let i = enemies.length - 1; i >= 0; i--) {
-        const en = enemies[i];
-        en.mesh.rotation.y += 2.2 * dt;
-        if (en.hp <= 0) {
-          spawnRing(en.mesh.position, 0xe11d48, 3.0, 0.35);
-          scene.remove(en.mesh);
-          en.mesh.material.dispose();
-          enemies.splice(i, 1);
-          kills++;
-          killsBadge.textContent = kills;
-          continue;
-        }
-        const dx = player.pos.x - en.mesh.position.x;
-        const dz = player.pos.z - en.mesh.position.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 1.45) {
-          en.mesh.position.x += (dx / d) * 2.8 * dt;
-          en.mesh.position.z += (dz / d) * 2.8 * dt;
-        } else {
-          en.atkCd -= dt;
-          if (en.atkCd <= 0) {
-            en.atkCd = 1.6;
-            playerHp = Math.max(0, playerHp - 7);
-            player.shake = 0.18;
-          }
-        }
-        en.mesh.position.addScaledVector(en.vel, dt);
-        en.vel.multiplyScalar(Math.pow(0.08, dt));
-        if (en.mesh.position.y < 1.0) en.mesh.position.y = 1.0;
-      }
-
-      if (enemies.length === 0) {
-        wave++;
-        spawnWave(wave);
-      }
-
-      for (let i = vfxRings.length - 1; i >= 0; i--) {
-        const r = vfxRings[i];
-        r.age += dt;
-        const p = r.age / r.duration;
-        if (p >= 1) {
-          scene.remove(r.mesh); r.geo.dispose(); r.mat.dispose(); vfxRings.splice(i, 1);
-        } else {
-          const s = 1 + p * r.maxScale;
-          r.mesh.scale.set(s, s, s);
-          r.mat.opacity = 1 - p;
-        }
-      }
-
-      if (mapController && typeof mapController.update === 'function') {
-        mapController.update(elapsed, dt);
-      }
+      // تحديث الملفات المعزولة الثلاثة
+      cityWorld.update(dt, player.pos);
+      effects.update(dt, player.pos, player.isLevitating, elapsed);
+      npcManager.update(dt, elapsed, player.pos, camera.position, (dmg) => {
+        playerHp = Math.max(0, playerHp - dmg);
+        player.shake = 0.18;
+      });
 
       const targetCamX = player.pos.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
       const targetCamY = player.pos.y + 1.45 + Math.sin(camPitch) * camDist;
@@ -2347,6 +2126,7 @@
       hpBar.style.width = `${playerHp}%`;
       enBar.style.width = `${playerEnergy}%`;
       stateBadge.textContent = player.state;
+      zoneBadge.textContent = getZoneName(player.pos.x, player.pos.z);
 
       renderer.render(scene, camera);
     }
