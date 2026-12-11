@@ -26,7 +26,7 @@
       if (!box && document.body) {
         box = document.createElement('div');
         box.id = 'error-console-box';
-        box.style.cssText = 'position:fixed;top:88px;left:12px;right:12px;max-height:110px;overflow:auto;z-index:9999;background:rgba(45,8,18,0.92);color:#fecdd3;border:1px solid #f43f5e;border-radius:10px;padding:8px 10px;font-family:monospace;font-size:11px;direction:ltr;text-align:left;white-space:pre-wrap;pointer-events:auto;';
+        box.style.cssText = 'position:fixed;top:92px;left:12px;right:12px;max-height:110px;overflow:auto;z-index:9999;background:rgba(45,8,18,0.92);color:#fecdd3;border:1px solid #f43f5e;border-radius:10px;padding:8px 10px;font-family:monospace;font-size:11px;direction:ltr;text-align:left;white-space:pre-wrap;pointer-events:auto;';
         document.body.appendChild(box);
       }
       if (box) {
@@ -84,13 +84,14 @@
       border: 1px solid rgba(244, 63, 94, 0.45);
       border-radius: 14px;
       padding: 9px 13px;
-      min-width: 215px;
+      min-width: 225px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     .status-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       font-size: 13px;
       font-weight: 800;
       color: #fda4af;
@@ -117,8 +118,14 @@
     .status-meta {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      gap: 6px;
       font-size: 11px;
       color: #cbd5e1;
+    }
+    #stage-badge {
+      color: #facc15;
+      font-weight: 700;
     }
 
     .toolbar {
@@ -137,13 +144,14 @@
       font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
+      touch-action: manipulation;
     }
     .tool-btn:active {
       transform: scale(0.94);
     }
     .tool-btn.active {
       border-color: #facc15;
-      background: rgba(190, 24, 93, 0.75);
+      background: rgba(190, 24, 93, 0.78);
       color: #fef08a;
     }
     #fps-pill {
@@ -230,6 +238,7 @@
       align-items: center;
       justify-content: center;
       pointer-events: auto;
+      touch-action: manipulation;
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
     }
     .skill-btn:active {
@@ -281,6 +290,7 @@
       <div class="meter" style="height:5px;"><div class="meter-en" id="en-bar"></div></div>
       <div class="status-meta">
         <span>القضاء: <strong id="kills-badge">0</strong></span>
+        <span id="stage-badge">الطور العادي</span>
         <span id="state-badge">IDLE</span>
       </div>
     </div>
@@ -288,6 +298,7 @@
     <div class="toolbar">
       <div id="fps-pill">60 FPS</div>
       <div id="modules-pill">جاري التحميل...</div>
+      <button class="tool-btn" id="btn-transform">🔥 تحول</button>
       <button class="tool-btn" id="btn-sound">🔊 الصوت</button>
       <button class="tool-btn" id="btn-coat">🧥 المعطف</button>
       <button class="tool-btn" id="btn-fly">✨ طيران</button>
@@ -312,11 +323,14 @@
   <script type="module">
     import * as THREE from 'three';
 
-    // إتاحة THREE عالمياً لأي ملف خارجي قد يقرأ window.THREE
     window.THREE = THREE;
 
-    // تحميل الملفات المعزولة بشكل آمن مع تسجيل أي خطأ استيراد فوراً
-    const [{ TokyoCityWorld }, { EffectsSystem }, { CityNPCManager }] = await Promise.all([
+    const [
+      { TokyoCityWorld },
+      { EffectsSystem },
+      { CityNPCManager },
+      { AuraTransformationSystem }
+    ] = await Promise.all([
       import('./city.js').catch((e) => {
         window.__logGameError('Import city.js', e);
         throw e;
@@ -327,6 +341,10 @@
       }),
       import('./npcs.js').catch((e) => {
         window.__logGameError('Import npcs.js', e);
+        throw e;
+      }),
+      import('./aura-system.js').catch((e) => {
+        window.__logGameError('Import aura-system.js', e);
         throw e;
       })
     ]);
@@ -376,6 +394,13 @@
       }
       playCrush() {
         this.tone(140, 38, 0.35, 'sawtooth', 0.14);
+      }
+      playTransform(stageIdx = 1) {
+        if (stageIdx === 0) {
+          this.tone(360, 140, 0.2, 'sine', 0.09);
+        } else {
+          this.tone(220, 660 + stageIdx * 180, 0.36, 'sawtooth', 0.13);
+        }
       }
       playJump() {
         this.tone(240, 520, 0.14, 'sine', 0.08);
@@ -1642,11 +1667,12 @@
     const npcManager = new CityNPCManager(scene, cityWorld);
     const soundEngine = new SoundEngine();
 
-    document.getElementById('modules-pill').textContent = 'city.js + effects.js + npcs.js';
-
     let presetIdx = 0;
     const art = new ArtFactory();
     const rig = new MakimaCharacterRig(scene, art, CHARACTER_PRESETS[presetIdx]);
+    const auraSystem = new AuraTransformationSystem(scene, rig, effects);
+
+    document.getElementById('modules-pill').textContent = '4 ملفات متصلة ✓';
 
     const spawnPt = cityWorld.getSpawnPoint();
     const player = {
@@ -1670,6 +1696,10 @@
     let kills = 0;
     let playerHp = 100;
     let playerEnergy = 100;
+
+    function syncHaloState() {
+      rig.setControlHalo(player.isLevitating || auraSystem.stage.showHalo);
+    }
 
     const dmgLayer = document.getElementById('dmg-layer');
     const _proj = new THREE.Vector3();
@@ -1701,14 +1731,15 @@
       comboTag.classList.add('visible');
     }
 
-    function registerNPCHit(npc, dmg, hitPos, knockback = 0, stun = 0.35, crush = 0) {
+    function registerNPCHit(npc, baseDmg, hitPos, knockback = 0, stun = 0.35, crush = 0) {
+      const dmg = Math.round(baseDmg * auraSystem.getModifiers().damageMultiplier);
       const res = npcManager.applyDamage(npc, dmg, player.pos, knockback, stun, crush);
       const finalDmg = res.hitWall ? dmg + 15 : dmg;
       if (res.hitWall && npc.hp > 0) {
         npcManager.applyDamage(npc, 15, player.pos, 0, 0.25, 0);
       }
-      popupDamage(hitPos || npc.group.position, finalDmg, res.hitWall || dmg >= 35);
-      effects.spawnSparks(hitPos || npc.group.position, res.hitWall ? 0xf97316 : 0xfde047, res.hitWall ? 16 : 10);
+      popupDamage(hitPos || npc.group.position, finalDmg, res.hitWall || finalDmg >= 40);
+      effects.spawnSparks(hitPos || npc.group.position, res.hitWall ? 0xf97316 : auraSystem.stage.secondaryColor, res.hitWall ? 16 : 10);
       bumpCombo();
       if (res.killed) {
         kills++;
@@ -1723,8 +1754,9 @@
       player.actionDuration = 0.34;
       player.actionTimer = 0.34;
       player.hitSet.clear();
-      player.vel.x += Math.sin(player.yaw) * 4.5;
-      player.vel.z += Math.cos(player.yaw) * 4.5;
+      const spdMult = auraSystem.getModifiers().speedMultiplier;
+      player.vel.x += Math.sin(player.yaw) * 4.5 * spdMult;
+      player.vel.z += Math.cos(player.yaw) * 4.5 * spdMult;
       soundEngine.playSlash(player.comboStep);
     }
 
@@ -1799,6 +1831,23 @@
       });
     }
 
+    function triggerTransform() {
+      const st = auraSystem.cycleStage(player.pos);
+      syncHaloState();
+      soundEngine.playTransform(st.index);
+
+      const btn = document.getElementById('btn-transform');
+      if (btn) {
+        btn.classList.toggle('active', st.index > 0);
+        btn.textContent = st.index === 0 ? '🔥 تحول' : `⚡ ${st.name}`;
+      }
+      const stageBadge = document.getElementById('stage-badge');
+      if (stageBadge) {
+        stageBadge.textContent = st.name;
+      }
+      player.shake = st.index > 0 ? 0.28 : 0.08;
+    }
+
     function triggerJump() {
       if (player.isLevitating) return;
       if (player.isGrounded) {
@@ -1821,8 +1870,9 @@
       player.state = 'DASH';
       player.actionDuration = 0.24;
       player.actionTimer = 0.24;
-      player.vel.x = Math.sin(player.yaw) * 16;
-      player.vel.z = Math.cos(player.yaw) * 16;
+      const spdMult = auraSystem.getModifiers().speedMultiplier;
+      player.vel.x = Math.sin(player.yaw) * 16 * spdMult;
+      player.vel.z = Math.cos(player.yaw) * 16 * spdMult;
       soundEngine.playDash();
     }
 
@@ -1903,6 +1953,7 @@
       if (e.code === 'KeyK') triggerBang();
       if (e.code === 'KeyL') triggerChains();
       if (e.code === 'KeyU') triggerCrush();
+      if (e.code === 'KeyT') triggerTransform();
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -1919,6 +1970,8 @@
     bindBtn('btn-jump', triggerJump);
     bindBtn('btn-dash', triggerDash);
 
+    document.getElementById('btn-transform').onclick = triggerTransform;
+
     let soundMuted = false;
     document.getElementById('btn-sound').onclick = (e) => {
       soundMuted = !soundMuted;
@@ -1934,7 +1987,7 @@
 
     document.getElementById('btn-fly').onclick = (e) => {
       player.isLevitating = !player.isLevitating;
-      rig.setControlHalo(player.isLevitating);
+      syncHaloState();
       e.currentTarget.classList.toggle('active', player.isLevitating);
       if (player.isLevitating) player.vel.y = 4.0;
     };
@@ -1943,6 +1996,8 @@
       presetIdx = (presetIdx + 1) % CHARACTER_PRESETS.length;
       const next = CHARACTER_PRESETS[presetIdx];
       rig.setPreset(next);
+      auraSystem.attachToRig();
+      syncHaloState();
       document.getElementById('char-label').textContent = next.name;
     };
 
@@ -1989,7 +2044,8 @@
         fpsTimer = now;
       }
 
-      playerEnergy = Math.min(100, playerEnergy + 12 * dt);
+      const auraMods = auraSystem.getModifiers();
+      playerEnergy = Math.min(100, playerEnergy + 12 * auraMods.energyRegenMultiplier * dt);
       playerHp = Math.min(100, playerHp + 2.0 * dt);
 
       if (player.comboTimer > 0) {
@@ -2017,7 +2073,7 @@
 
       if (!locked && mag > 0.05) {
         const ang = Math.atan2(inX, inZ) + camYaw;
-        const spd = mag > 0.65 ? 8.2 : 4.2;
+        const spd = (mag > 0.65 ? 8.2 : 4.2) * auraMods.speedMultiplier;
         player.vel.x = Math.sin(ang) * spd * mag;
         player.vel.z = Math.cos(ang) * spd * mag;
         let diff = ang - player.yaw;
@@ -2051,6 +2107,7 @@
       }
 
       const hSpd = Math.hypot(player.vel.x, player.vel.z);
+      const speedRatio = Math.min(1, hSpd / (8.2 * auraMods.speedMultiplier));
       if (!locked) {
         if (!player.isGrounded && !player.isLevitating) player.state = 'JUMP';
         else if (hSpd > 5.2) player.state = 'RUN';
@@ -2063,7 +2120,7 @@
       const atkProg = player.state === 'ATTACK' ? 1 - (player.actionTimer / Math.max(0.01, player.actionDuration)) : 0;
 
       rig.updateAnimation(
-        dt, elapsed, player.state, Math.min(1, hSpd / 8.2),
+        dt, elapsed, player.state, speedRatio,
         player.comboStep, atkProg, player.vel.y,
         player.isDoubleJumping, player.isLevitating
       );
@@ -2087,6 +2144,7 @@
 
       cityWorld.update(dt, player.pos);
       effects.update(dt, player.pos, player.isLevitating, elapsed);
+      auraSystem.update(dt, elapsed, player.pos, speedRatio, playerEnergy / 100);
       npcManager.update(dt, elapsed, player.pos, camera.position, (dmg) => {
         playerHp = Math.max(0, playerHp - dmg);
         player.shake = 0.18;
