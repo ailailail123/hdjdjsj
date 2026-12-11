@@ -2,192 +2,53 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Crimson Blade: Anime Souls 3D</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Anime Souls 3D</title>
   <link rel="stylesheet" href="./style.css" />
-
-  <!-- استدعاء محرك Three.js الحديث عبر Import Map بدون الحاجة لأي أدوات تثبيت -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
       }
     }
   </script>
 </head>
 <body>
-  <!-- حاوية العرض ثلاثي الأبعاد -->
-  <canvas id="game-canvas"></canvas>
-
-  <!-- 1. شاشة التحميل والدخول الاحترافية -->
-  <div id="intro-overlay" class="overlay active">
-    <div class="intro-vignette"></div>
-    <div class="intro-content">
-      <div class="game-emblem">⚔️</div>
-      <h1 class="game-title">CRIMSON SOULS</h1>
-      <p class="game-subtitle">عالم السيوف والظلال — تجربة 3D على المتصفح</p>
-
-      <!-- شريط التحميل الأولي -->
-      <div id="loading-box" class="loading-box">
-        <div class="loading-bar-bg">
-          <div id="loading-bar-fill" class="loading-bar-fill"></div>
-        </div>
-        <span id="loading-text" class="loading-text">جاري تهيئة العالم والشخصية... 0%</span>
-      </div>
-
-      <!-- زر الدخول يظهر فور اكتمال التحميل -->
-      <button id="start-game-btn" class="primary-btn hidden">
-        <span>ابدأ المغامرة</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- 2. واجهة اللعب الرئيسية (HUD) -->
-  <div id="hud-layer" class="hud-layer hidden">
-    <!-- أعلى اليمين: معلومات الشخصية وأشرطة الحالة -->
-    <div class="status-panel">
-      <div class="character-header">
-        <div class="avatar-badge">Lv.<span id="hud-player-level">1</span></div>
-        <div class="char-meta">
-          <div class="char-name">المبارزة القرمزية</div>
-          <div class="weapon-rank">السيف: <span id="hud-weapon-name">نصل المبتدئ</span> (Lv.<span id="hud-weapon-level">1</span>)</div>
-        </div>
-      </div>
-
-      <!-- شريط الصحة HP -->
-      <div class="stat-row">
-        <span class="stat-label">HP</span>
-        <div class="bar-track hp-track">
-          <div id="hp-bar-fill" class="bar-fill hp-fill" style="width: 100%;"></div>
-          <span id="hp-text" class="bar-value">100 / 100</span>
-        </div>
-      </div>
-
-      <!-- شريط الطاقة السحرية Mana -->
-      <div class="stat-row">
-        <span class="stat-label">MP</span>
-        <div class="bar-track mp-track">
-          <div id="mp-bar-fill" class="bar-fill mp-fill" style="width: 100%;"></div>
-          <span id="mp-text" class="bar-value">80 / 80</span>
-        </div>
-      </div>
-
-      <!-- شريط الخبرة XP -->
-      <div class="stat-row">
-        <span class="stat-label">XP</span>
-        <div class="bar-track xp-track">
-          <div id="xp-bar-fill" class="bar-fill xp-fill" style="width: 0%;"></div>
-          <span id="xp-text" class="bar-value">0 / 100</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- أعلى اليسار: أزرار الحقيبة والكاميرا -->
-    <div class="top-actions">
-      <button id="btn-toggle-inventory" class="icon-action-btn" title="الحقيبة والمعدات">
-        🎒 <span>الحقيبة</span>
-      </button>
-      <button id="btn-reset-camera" class="icon-action-btn" title="إعادة ضبط الكاميرا">
-        🎥 <span>الكاميرا</span>
-      </button>
-    </div>
-
-    <!-- إشعارات منتصف الشاشة (تلفيل، فتح مهارة، ضرر) -->
-    <div id="toast-banner" class="toast-banner hidden"></div>
-
-    <!-- منطقة التحكم باللمس للآيباد (أسفل الشاشة) -->
-    <div class="touch-controls">
-      <!-- يسار: عصا الحركة الافتراضية (Joystick) -->
-      <div id="joystick-zone" class="joystick-zone">
-        <div id="joystick-base" class="joystick-base">
-          <div id="joystick-stick" class="joystick-stick"></div>
-        </div>
-      </div>
-
-      <!-- يمين: أزرار الهجوم، الـ Dash، والقدرات المقفلة -->
-      <div class="combat-pad">
-        <!-- المهارات (تفتح مع تلفيل السلاح) -->
-        <div class="skills-arc">
-          <button id="btn-skill-1" class="skill-btn locked" data-skill="1">
-            <span class="skill-icon">⚡</span>
-            <span class="lock-tag">🔒 Lv.2</span>
-            <div class="cooldown-overlay"></div>
-          </button>
-          <button id="btn-skill-2" class="skill-btn locked" data-skill="2">
-            <span class="skill-icon">🔥</span>
-            <span class="lock-tag">🔒 Lv.4</span>
-            <div class="cooldown-overlay"></div>
-          </button>
-          <button id="btn-skill-3" class="skill-btn locked" data-skill="3">
-            <span class="skill-icon">🌑</span>
-            <span class="lock-tag">🔒 Lv.6</span>
-            <div class="cooldown-overlay"></div>
-          </button>
-        </div>
-
-        <!-- الاندفاع السريع (Dash) والهجوم الأساسي -->
-        <div class="main-buttons">
-          <button id="btn-dash" class="action-circle dash-btn">
-            <span>DASH</span>
-            <div id="dash-cooldown" class="cooldown-overlay"></div>
-          </button>
-          <button id="btn-attack" class="action-circle attack-btn">
-            <span>⚔️</span>
-          </button>
-        </div>
+  <div id="loading-screen">
+    <div class="loading-box">
+      <div id="loading-text">جاري تحميل اللعبة والشخصية...</div>
+      <div class="loading-bar">
+        <div id="loading-bar-fill"></div>
       </div>
     </div>
   </div>
 
-  <!-- 3. نافذة الحقيبة والمعدات (Inventory Modal) -->
-  <div id="inventory-modal" class="modal-backdrop hidden">
-    <div class="inventory-window">
-      <div class="modal-header">
-        <h2>🎒 الحقيبة والمعدات المجهزة</h2>
-        <button id="btn-close-inventory" class="close-btn">✕</button>
+  <div id="game-ui">
+    <div id="hud-top">
+      <div id="player-stats">
+        <div id="hp-bar-wrap"><div id="hp-bar-fill"></div></div>
+        <div id="stamina-bar-wrap"><div id="stamina-bar-fill"></div></div>
       </div>
+      <div id="hud-actions">
+        <button id="btn-inventory" type="button">الحقيبة</button>
+      </div>
+    </div>
 
-      <div class="inventory-body">
-        <!-- القسم الأيمن: المعدات الملبوسة حالياً على الشخصية -->
-        <div class="equipped-section">
-          <h3>المعدات الملبوسة حالياً</h3>
-          <div class="equipped-slots">
-            <div class="equip-slot">
-              <span class="slot-title">⚔️ السلاح</span>
-              <strong id="eq-weapon-label">سيف المبتدئ (Lv.1)</strong>
-            </div>
-            <div class="equip-slot">
-              <span class="slot-title">🛡️ الدرع</span>
-              <strong id="eq-armor-label">بدون درع (زي رسمي)</strong>
-            </div>
-            <div class="equip-slot">
-              <span class="slot-title">💍 التميمة</span>
-              <strong id="eq-accessory-label">لا يوجد</strong>
-            </div>
-          </div>
+    <div id="inventory-panel" class="hidden">
+      <div id="inventory-list"></div>
+      <button id="btn-close-inventory" type="button">إغلاق</button>
+    </div>
 
-          <div class="stats-summary">
-            <div>الهجوم: <span id="stat-atk">15</span></div>
-            <div>الدفاع: <span id="stat-def">5</span></div>
-            <div>السرعة: <span id="stat-spd">100%</span></div>
-          </div>
-        </div>
-
-        <!-- القسم الأيسر: العناصر المتوفرة في الحقيبة -->
-        <div class="bag-section">
-          <h3>العناصر المتاحة (اضغط للتجهيز أو الخلع)</h3>
-          <div id="inventory-grid" class="inventory-grid">
-            <!-- يتم توليد العناصر ديناميكياً من ملف ui.js -->
-          </div>
-        </div>
+    <div id="touch-controls">
+      <div id="joystick-zone"></div>
+      <div id="action-buttons">
+        <button id="btn-attack" type="button">هجوم</button>
+        <button id="btn-dash" type="button">اندفاع</button>
       </div>
     </div>
   </div>
 
-  <!-- نقطة انطلاق الكود البرمجي -->
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
