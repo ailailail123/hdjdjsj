@@ -1,0 +1,155 @@
+// =========================================
+// src/config.js
+// إعدادات التوازن، التلفيل، المهارات، والحقيبة
+// =========================================
+
+export const GAME_CONFIG = {
+  world: {
+    arenaRadius: 34,
+    fogColor: 0x18222d,
+    fogNear: 14,
+    fogFar: 62,
+    ambientColor: 0x8fa8c8,
+    ambientIntensity: 0.75,
+    sunColor: 0xffe4b5,
+    sunIntensity: 1.65,
+  },
+
+  player: {
+    baseLevel: 1,
+    baseHp: 100,
+    baseMp: 80,
+    mpRegenPerSec: 6,
+    hpRegenOutOfCombat: 2.5,
+    baseWalkSpeed: 7.5,
+    sprintMultiplier: 1.35,
+    baseAtk: 16,
+    baseDef: 5,
+    dashSpeed: 24,
+    dashDuration: 0.18,
+    dashCooldown: 1.35,
+    dashMpCost: 0,
+    cameraDistance: 6.2,
+    minCameraDistance: 3.2,
+    maxCameraDistance: 10.5,
+    cameraHeightOffset: 1.65,
+  },
+
+  progression: {
+    // معادلة XP متوازنة: ليست سريعة جداً ولا بطيئة جداً
+    baseXpToNextLevel: 100,
+    xpGrowthFactor: 1.28,
+    weaponXpPerKill: 35,
+    weaponXpToNextLevel: 100,
+    weaponXpGrowth: 1.35,
+  },
+
+  // القدرات المقفلة التي تُفتح مع ارتفاع مستوى السلاح
+  skills: [
+    {
+      id: 1,
+      name: "اندفاع البرق",
+      icon: "⚡",
+      requiredWeaponLevel: 2,
+      mpCost: 18,
+      cooldown: 3.5,
+      damageMultiplier: 1.85,
+      range: 5.5,
+      color: 0x38bdf8,
+    },
+    {
+      id: 2,
+      name: "عاصفة القرمزي",
+      icon: "🔥",
+      requiredWeaponLevel: 4,
+      mpCost: 30,
+      cooldown: 5.5,
+      damageMultiplier: 2.6,
+      range: 6.5,
+      color: 0xf97316,
+    },
+    {
+      id: 3,
+      name: "قطع الظلال",
+      icon: "🌑",
+      requiredWeaponLevel: 6,
+      mpCost: 45,
+      cooldown: 8.0,
+      damageMultiplier: 3.6,
+      range: 8.0,
+      color: 0xa855f7,
+    },
+  ],
+
+  // إعدادات وحوش الغابة المستوى 1
+  monsterTemplate: {
+    name: "حارس الغابة الظلي",
+    level: 1,
+    maxHp: 52,
+    atk: 9,
+    moveSpeed: 4.2,
+    aggroRange: 12.5,
+    attackRange: 2.2,
+    attackCooldown: 1.6,
+    xpReward: 28,
+    respawnDelay: 6.0,
+    count: 6,
+  },
+
+  // العناصر المتوفرة في الحقيبة
+  itemsCatalog: [
+    {
+      id: "starter_blade",
+      name: "نصل المبتدئ",
+      slot: "weapon",
+      desc: "سيف مستوى 1 متوازن للقتال الأساسي في الغابة.",
+      atkBonus: 0,
+      defBonus: 0,
+      spdBonus: 0,
+      bladeColor: 0xdbeafe,
+      glowColor: 0x60a5fa,
+    },
+    {
+      id: "crimson_katana",
+      name: "نصل الشفق القرمزي",
+      slot: "weapon",
+      desc: "نصل حاد يعزز قوة الهجوم وسرعة الضربة.",
+      atkBonus: 8,
+      defBonus: 0,
+      spdBonus: 0.05,
+      bladeColor: 0xfecdd3,
+      glowColor: 0xf43f5e,
+    },
+    {
+      id: "iron_pauldrons",
+      name: "درع الكتف الحديدي",
+      slot: "armor",
+      desc: "أكتاف ودروع معدنية تزيد الدفاع وتظهر بوضوح على الشخصية.",
+      atkBonus: 0,
+      defBonus: 12,
+      spdBonus: -0.04,
+      armorColor: 0x475569,
+      accentColor: 0xcbd5e1,
+    },
+    {
+      id: "shadow_mantle",
+      name: "عباءة الظل الصقيلة",
+      slot: "armor",
+      desc: "درع خفيف متوازن يزيد الدفاع ويحافظ على خفة الحركة.",
+      atkBonus: 2,
+      defBonus: 9,
+      spdBonus: 0.06,
+      armorColor: 0x1e293b,
+      accentColor: 0xe11d48,
+    },
+    {
+      id: "wind_charm",
+      name: "تميمة الريح",
+      slot: "accessory",
+      desc: "تزيد سرعة الحركة وتمنح خفة إضافية أثناء الـ Dash.",
+      atkBonus: 2,
+      defBonus: 2,
+      spdBonus: 0.12,
+    },
+  ],
+};
