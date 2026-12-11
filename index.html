@@ -37,7 +37,7 @@
       position: fixed;
       inset: 0;
       z-index: 100;
-      background: radial-gradient(circle at center, #1e1b4b 0%, #090a16 100%);
+      background: radial-gradient(circle at center, #1f1629 0%, #090a14 100%);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -51,9 +51,9 @@
     .loader-ring {
       width: 58px;
       height: 58px;
-      border: 4px solid rgba(255, 117, 175, 0.2);
-      border-top-color: #ff6eb4;
-      border-right-color: #38bdf8;
+      border: 4px solid rgba(239, 68, 68, 0.22);
+      border-top-color: #ef4444;
+      border-right-color: #facc15;
       border-radius: 50%;
       animation: spin 0.9s linear infinite;
     }
@@ -77,14 +77,14 @@
     }
 
     .status-card {
-      background: rgba(15, 18, 38, 0.72);
+      background: rgba(15, 16, 28, 0.78);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 16px;
       padding: 10px 14px;
-      min-width: 195px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      min-width: 205px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     }
 
     .char-title {
@@ -95,15 +95,16 @@
       font-weight: 700;
       margin-bottom: 6px;
       color: #f8fafc;
+      gap: 8px;
     }
 
     .state-badge {
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(56, 189, 248, 0.22);
-      color: #7dd3fc;
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
     }
 
     .bar-wrap {
@@ -118,7 +119,7 @@
     .bar-fill-hp {
       width: 100%;
       height: 100%;
-      background: linear-gradient(90deg, #ff5d9e, #ff8ec7);
+      background: linear-gradient(90deg, #dc2626, #f87171);
       border-radius: 999px;
       transition: width 0.2s ease;
     }
@@ -126,7 +127,7 @@
     .bar-fill-stamina {
       width: 100%;
       height: 100%;
-      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      background: linear-gradient(90deg, #eab308, #fde047);
       border-radius: 999px;
       transition: width 0.1s linear;
     }
@@ -134,31 +135,31 @@
     .top-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 7px;
       justify-content: flex-end;
       pointer-events: auto;
     }
 
     .hud-btn {
-      background: rgba(15, 18, 38, 0.78);
+      background: rgba(15, 16, 28, 0.82);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border: 1px solid rgba(255, 255, 255, 0.18);
       color: #f8fafc;
-      padding: 9px 12px;
+      padding: 8px 11px;
       border-radius: 12px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       transition: transform 0.12s ease, background 0.15s ease;
     }
 
     .hud-btn:active {
       transform: scale(0.94);
-      background: rgba(56, 189, 248, 0.28);
+      background: rgba(239, 68, 68, 0.28);
     }
 
     /* عداد الكومبو */
@@ -183,10 +184,10 @@
       font-size: 34px;
       font-weight: 900;
       line-height: 1;
-      background: linear-gradient(135deg, #fde047, #fb7185);
+      background: linear-gradient(135deg, #fde047, #ef4444);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 3px 10px rgba(251, 113, 133, 0.45));
+      filter: drop-shadow(0 3px 10px rgba(239, 68, 68, 0.45));
     }
 
     .combo-label {
@@ -209,7 +210,7 @@
       font-weight: 900;
       font-size: 19px;
       color: #ffffff;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 12px #ff4d94;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 12px #ef4444;
       transform: translate(-50%, -50%);
       animation: floatUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
@@ -262,23 +263,23 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.15);
+      box-shadow: inset 0 0 20px rgba(250, 204, 21, 0.14);
     }
 
     #joystick-knob {
       width: 52px;
       height: 52px;
       border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7);
-      border: 2px solid rgba(255, 255, 255, 0.75);
-      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.55);
+      background: radial-gradient(circle at 30% 30%, #fde047, #ca8a04);
+      border: 2px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 6px 18px rgba(202, 138, 4, 0.5);
       transform: translate(0px, 0px);
       transition: background 0.15s ease;
     }
 
     #joystick-knob.running {
-      background: radial-gradient(circle at 30% 30%, #fda4af, #e11d48);
-      box-shadow: 0 6px 20px rgba(225, 29, 72, 0.65);
+      background: radial-gradient(circle at 30% 30%, #fca5a5, #dc2626);
+      box-shadow: 0 6px 20px rgba(220, 38, 38, 0.65);
     }
 
     /* أزرار الأكشن على اليمين */
@@ -319,8 +320,8 @@
       height: 84px;
       right: 6px;
       bottom: 6px;
-      background: radial-gradient(circle at 30% 30%, rgba(251, 113, 133, 0.88), rgba(190, 18, 60, 0.92));
-      box-shadow: 0 8px 26px rgba(225, 29, 72, 0.5);
+      background: radial-gradient(circle at 30% 30%, rgba(248, 113, 113, 0.9), rgba(185, 28, 28, 0.94));
+      box-shadow: 0 8px 26px rgba(220, 38, 38, 0.55);
       font-size: 14px;
     }
 
@@ -329,8 +330,8 @@
       height: 64px;
       right: 12px;
       bottom: 102px;
-      background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.85), rgba(3, 105, 161, 0.9));
-      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.45);
+      background: radial-gradient(circle at 30% 30%, rgba(250, 204, 21, 0.85), rgba(161, 98, 7, 0.92));
+      box-shadow: 0 6px 20px rgba(234, 179, 8, 0.45);
       font-size: 12px;
     }
 
@@ -339,8 +340,8 @@
       height: 62px;
       right: 102px;
       bottom: 18px;
-      background: radial-gradient(circle at 30% 30%, rgba(192, 132, 252, 0.85), rgba(107, 33, 168, 0.9));
-      box-shadow: 0 6px 20px rgba(147, 51, 234, 0.45);
+      background: radial-gradient(circle at 30% 30%, rgba(71, 85, 105, 0.9), rgba(15, 23, 42, 0.94));
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.55);
       font-size: 12px;
     }
 
@@ -356,8 +357,8 @@
       left: 50%;
       transform: translateX(-50%);
       z-index: 18;
-      background: rgba(15, 18, 38, 0.62);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 16, 28, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       padding: 5px 12px;
       border-radius: 999px;
       font-size: 11px;
@@ -368,7 +369,7 @@
 
     @media (max-width: 720px) {
       #hint-bar { display: none; }
-      .status-card { min-width: 162px; padding: 8px 10px; }
+      .status-card { min-width: 165px; padding: 8px 10px; }
     }
   </style>
 
@@ -387,15 +388,15 @@
   <!-- شاشة التحميل -->
   <div id="loading-screen">
     <div class="loader-ring"></div>
-    <div style="font-size: 18px; font-weight: 800;">جاري تجهيز عالم الأنمي 3D...</div>
-    <div id="loading-sub" style="font-size: 13px; color: #94a3b8;">بناء الشخصية، إضاءة السيل-شيد، ونظام الكاميرا</div>
+    <div style="font-size: 18px; font-weight: 800;">جاري نحت الشخصية وعالم الأنمي 3D...</div>
+    <div id="loading-sub" style="font-size: 13px; color: #94a3b8;">تجهيز ملامح الوجه، الفيزياء، ونظام الكاميرا</div>
   </div>
 
   <!-- الواجهة العلوية -->
   <div id="hud-top">
     <div class="status-card">
       <div class="char-title">
-        <span>ساكورا — مقاتلة الكاتانا</span>
+        <span>ماكيما — النصل القرمزي</span>
         <span class="state-badge" id="state-label">وقوف</span>
       </div>
       <div class="bar-wrap" title="نقاط الصحة">
@@ -407,13 +408,13 @@
     </div>
 
     <div class="top-actions">
+      <button class="hud-btn" id="btn-coat">🧥 المعطف: مخفي</button>
       <label class="hud-btn" for="glb-input" title="استيراد مجسم أنمي GLB من جهازك">
         <span>📦 استيراد GLB</span>
       </label>
       <input type="file" id="glb-input" accept=".glb,.gltf" style="display:none" />
-
       <button class="hud-btn" id="btn-reset-pos">🔄 إعادة الموقع</button>
-      <button class="hud-btn" id="btn-sound">🔊 الصوت: مفعل</button>
+      <button class="hud-btn" id="btn-sound">🔊 الصوت</button>
     </div>
   </div>
 
@@ -451,7 +452,7 @@
     </button>
   </div>
 
-  <div id="hint-bar">اليسار: تحريك (سحب خفيف = مشي | سحب كامل = ركض) • اليمين: تدوير الكاميرا • أو WASD + Space + Shift + Click</div>
+  <div id="hint-bar">اليسار: تحريك (سحب خفيف = مشي | سحب كامل = ركض) • اليمين: تدوير الكاميرا • أو WASD + Space + Shift + F</div>
 
   <canvas id="game-canvas"></canvas>
 
@@ -460,7 +461,7 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     // =========================================================================
-    // 1. نظام الصوت البرمجي (Web Audio API) — يعمل بدون ملفات خارجية
+    // 1. نظام الصوت البرمجي (Web Audio API)
     // =========================================================================
     class SoundEngine {
       constructor() {
@@ -489,7 +490,6 @@
         if (!this.ctx) return;
 
         const now = this.ctx.currentTime;
-        // صوت هواء السيف (White Noise Filtered)
         const bufferSize = this.ctx.sampleRate * 0.18;
         const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
         const data = buffer.getChannelData(0);
@@ -502,8 +502,8 @@
 
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(600 + comboStep * 280, now);
-        filter.frequency.exponentialRampToValueAtTime(180, now + 0.17);
+        filter.frequency.setValueAtTime(580 + comboStep * 260, now);
+        filter.frequency.exponentialRampToValueAtTime(160, now + 0.17);
         filter.Q.value = 1.6;
 
         const gain = this.ctx.createGain();
@@ -582,24 +582,25 @@
     }
 
     // =========================================================================
-    // 2. مصنع خامات الأنمي (Toon Shading + Outlines + Anime Face Texture)
+    // 2. مصنع خامات الأنمي الناعمة + رسم وجه ماكيما عالي الدقة (1024x1024)
     // =========================================================================
-    class ToonMaterialFactory {
+    class AnimeArtFactory {
       constructor() {
-        // تدرج إضاءة حاد بأسلوب الأنمي (4 درجات)
+        // تدرج إضاءة أنمي ناعم (5 درجات لتدرج ظل البشرة والقماش بانسيابية)
         const colors = new Uint8Array([
-          85, 85, 105, 255,
-          155, 155, 175, 255,
-          225, 225, 235, 255,
+          115, 110, 125, 255,
+          165, 160, 175, 255,
+          208, 205, 215, 255,
+          240, 238, 244, 255,
           255, 255, 255, 255
         ]);
-        this.gradientMap = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
-        this.gradientMap.minFilter = THREE.NearestFilter;
-        this.gradientMap.magFilter = THREE.NearestFilter;
+        this.gradientMap = new THREE.DataTexture(colors, 5, 1, THREE.RGBAFormat);
+        this.gradientMap.minFilter = THREE.LinearFilter;
+        this.gradientMap.magFilter = THREE.LinearFilter;
         this.gradientMap.needsUpdate = true;
 
         this.outlineMat = new THREE.MeshBasicMaterial({
-          color: 0x1a1025,
+          color: 0x1e1318,
           side: THREE.BackSide
         });
       }
@@ -612,8 +613,7 @@
         });
       }
 
-      // إضافة خط تحديد خارجي حول المجسم لإعطاء طابع الأنمي المرسوم
-      addOutline(mesh, scale = 1.035) {
+      addOutline(mesh, scale = 1.022) {
         if (!mesh.geometry) return;
         const outline = new THREE.Mesh(mesh.geometry, this.outlineMat);
         outline.scale.setScalar(scale);
@@ -621,382 +621,658 @@
         mesh.add(outline);
       }
 
-      // رسم وجه أنمي عالي الدقة على Canvas (عيون، رموش، لمعة، خدود، فم)
-      createAnimeFaceTexture() {
+      // رسم وجه ماكيما عالي الدقة مع العيون الذهبية ذات الحلقات الحمراء المتداخلة
+      createMakimaFaceTexture() {
+        const size = 1024;
         const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 512;
+        canvas.width = size;
+        canvas.height = size;
         const ctx = canvas.getContext('2d');
 
-        // لون البشرة الأساسي
-        ctx.fillStyle = '#ffe5d9';
-        ctx.fillRect(0, 0, 512, 512);
+        // 1. لون البشرة الأساسي الدافئ الناعم
+        ctx.fillStyle = '#ffe9de';
+        ctx.fillRect(0, 0, size, size);
 
-        // تظليل ناعم أعلى الجبهة
-        const grad = ctx.createLinearGradient(0, 0, 0, 220);
-        grad.addColorStop(0, 'rgba(235, 175, 165, 0.35)');
-        grad.addColorStop(1, 'rgba(255, 229, 217, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 512, 220);
+        // تظليل محيطي ناعم حول الجبهة والذقن لإعطاء عمق ثلاثي الأبعاد
+        const ambientGrad = ctx.createRadialGradient(512, 490, 140, 512, 512, 520);
+        ambientGrad.addColorStop(0, 'rgba(255, 238, 229, 0)');
+        ambientGrad.addColorStop(0.7, 'rgba(242, 201, 187, 0.35)');
+        ambientGrad.addColorStop(1, 'rgba(228, 180, 168, 0.65)');
+        ctx.fillStyle = ambientGrad;
+        ctx.fillRect(0, 0, size, size);
 
-        // دالة رسم عين أنمي احترافية
-        const drawAnimeEye = (cx, cy, flip = 1) => {
+        // ظل خفيف تحت الغرة أعلى الجبهة
+        const foreheadGrad = ctx.createLinearGradient(0, 180, 0, 420);
+        foreheadGrad.addColorStop(0, 'rgba(218, 168, 158, 0.45)');
+        foreheadGrad.addColorStop(1, 'rgba(255, 233, 222, 0)');
+        ctx.fillStyle = foreheadGrad;
+        ctx.fillRect(260, 180, 504, 240);
+
+        // 2. دالة رسم عين ماكيما المميزة (ذهبية بحلقات قرمزية متداخلة)
+        const drawMakimaEye = (cx, cy, isRightEyeOnScreen) => {
           ctx.save();
           ctx.translate(cx, cy);
+          const dir = isRightEyeOnScreen ? -1 : 1;
 
-          // بياض العين
-          ctx.fillStyle = '#ffffff';
+          // ظل الجفن العلوي الناعم
+          ctx.fillStyle = 'rgba(195, 140, 135, 0.35)';
           ctx.beginPath();
-          ctx.ellipse(0, 4, 42, 34, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, -4, 46, 32, dir * 0.06, 0, Math.PI * 2);
           ctx.fill();
 
-          // قزحية العين بتدرج بنفسجي-وردي
-          const irisGrad = ctx.createLinearGradient(0, -26, 0, 34);
-          irisGrad.addColorStop(0, '#311042');
-          irisGrad.addColorStop(0.5, '#9333ea');
-          irisGrad.addColorStop(1, '#f472b6');
+          // بياض العين (Sclera) بتدرج واقعي ناعم
+          const scleraGrad = ctx.createLinearGradient(0, -26, 0, 26);
+          scleraGrad.addColorStop(0, '#e2e8f0');
+          scleraGrad.addColorStop(0.35, '#ffffff');
+          scleraGrad.addColorStop(1, '#f8fafc');
+          ctx.fillStyle = scleraGrad;
+          ctx.beginPath();
+          ctx.moveTo(-44, 2);
+          ctx.bezierCurveTo(-32, -26, 28, -28, 44, 0);
+          ctx.bezierCurveTo(28, 24, -28, 24, -44, 2);
+          ctx.closePath();
+          ctx.fill();
+
+          // قص الرسم داخل حدود بياض العين
+          ctx.save();
+          ctx.clip();
+
+          // القزحية الذهبية المتدرجة
+          const irisGrad = ctx.createRadialGradient(0, -2, 4, 0, 0, 25);
+          irisGrad.addColorStop(0, '#fef08a');
+          irisGrad.addColorStop(0.45, '#facc15');
+          irisGrad.addColorStop(0.85, '#eab308');
+          irisGrad.addColorStop(1, '#a16207');
           ctx.fillStyle = irisGrad;
           ctx.beginPath();
-          ctx.ellipse(flip * -2, 5, 28, 30, 0, 0, Math.PI * 2);
+          ctx.arc(0, 0, 24.5, 0, Math.PI * 2);
           ctx.fill();
 
-          // البؤبؤ الداكن
-          ctx.fillStyle = '#1e092b';
+          // الحلقات القرمزية المتداخلة المميزة لماكيما
+          ctx.strokeStyle = '#991b1b';
+          ctx.lineWidth = 2.1;
+          [9.5, 16.5, 22.8].forEach((r) => {
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+
+          // البؤبؤ الداكن في المركز
+          ctx.fillStyle = '#450a0a';
           ctx.beginPath();
-          ctx.ellipse(flip * -2, 6, 13, 15, 0, 0, Math.PI * 2);
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
           ctx.fill();
 
-          // لمعة العين الكبيرة (Catchlight)
-          ctx.fillStyle = '#ffffff';
+          // لمعة العين الواقعية الهادئة (Catchlight)
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
           ctx.beginPath();
-          ctx.ellipse(flip * -11, -7, 9, 7, -0.3, 0, Math.PI * 2);
+          ctx.ellipse(dir * -8, -8, 6.2, 4.5, -0.35, 0, Math.PI * 2);
           ctx.fill();
 
-          // لمعة ثانوية صغيرة
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
           ctx.beginPath();
-          ctx.arc(flip * 9, 14, 4.2, 0, Math.PI * 2);
+          ctx.arc(dir * 8, 8, 2.6, 0, Math.PI * 2);
           ctx.fill();
 
-          // الرموش العلوية الكثيفة
-          ctx.strokeStyle = '#1e1028';
-          ctx.lineWidth = 9;
+          ctx.restore(); // إنهاء القص
+
+          // خط الرموش العلوي الأنيق والحاد
+          ctx.strokeStyle = '#231418';
+          ctx.lineWidth = 6.2;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(0, 8, 42, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.moveTo(-45, 3);
+          ctx.bezierCurveTo(-30, -27, 28, -28, 46, -1);
           ctx.stroke();
 
-          // الحاجب الرفيع
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = '#4a2545';
+          // رمش جانبي خفيف
+          ctx.lineWidth = 3.2;
           ctx.beginPath();
-          ctx.moveTo(-34, -44);
-          ctx.quadraticCurveTo(0, -54, 34, -42);
+          ctx.moveTo(dir * 42, 0);
+          ctx.lineTo(dir * 49, -5);
+          ctx.stroke();
+
+          // خط الجفن السفلي الرقيق
+          ctx.strokeStyle = 'rgba(90, 50, 55, 0.55)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(-28, 14);
+          ctx.quadraticCurveTo(0, 21, 28, 14);
+          ctx.stroke();
+
+          // ثنية الجفن العلوي (Double Eyelid)
+          ctx.strokeStyle = 'rgba(155, 95, 90, 0.55)';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(-34, -18);
+          ctx.quadraticCurveTo(0, -32, 34, -19);
+          ctx.stroke();
+
+          // الحاجب الرفيع بلون الشعر النحاسي-الوردي الهادئ
+          ctx.strokeStyle = '#8f3d38';
+          ctx.lineWidth = 3.6;
+          ctx.beginPath();
+          ctx.moveTo(-38, -36);
+          ctx.quadraticCurveTo(2, -45, 40, -34);
           ctx.stroke();
 
           ctx.restore();
         };
 
-        drawAnimeEye(176, 265, 1);
-        drawAnimeEye(336, 265, -1);
+        // رسم العينين في منتصف الوجه بدقة
+        drawMakimaEye(426, 488, false);
+        drawMakimaEye(598, 488, true);
 
-        // حمرة الخدود (Anime Blush)
-        const drawBlush = (bx, by) => {
-          const bGrad = ctx.createRadialGradient(bx, by, 4, bx, by, 38);
-          bGrad.addColorStop(0, 'rgba(255, 110, 150, 0.48)');
-          bGrad.addColorStop(1, 'rgba(255, 110, 150, 0)');
+        // 3. تورد خفيف جداً وطبيعي على الوجنتين
+        const drawSoftBlush = (bx, by) => {
+          const bGrad = ctx.createRadialGradient(bx, by, 4, bx, by, 44);
+          bGrad.addColorStop(0, 'rgba(244, 130, 140, 0.26)');
+          bGrad.addColorStop(1, 'rgba(244, 130, 140, 0)');
           ctx.fillStyle = bGrad;
           ctx.beginPath();
-          ctx.arc(bx, by, 38, 0, Math.PI * 2);
+          ctx.arc(bx, by, 44, 0, Math.PI * 2);
           ctx.fill();
         };
-        drawBlush(148, 316);
-        drawBlush(364, 316);
+        drawSoftBlush(396, 540);
+        drawSoftBlush(628, 540);
 
-        // الأنف الصغير
-        ctx.fillStyle = '#d99b8c';
+        // 4. تظليل جسر الأنف وطرفه بواقعية أنمي ناعمة
+        const noseGrad = ctx.createLinearGradient(504, 515, 520, 565);
+        noseGrad.addColorStop(0, 'rgba(205, 150, 140, 0)');
+        noseGrad.addColorStop(0.65, 'rgba(205, 150, 140, 0.42)');
+        noseGrad.addColorStop(1, 'rgba(185, 125, 118, 0.55)');
+        ctx.fillStyle = noseGrad;
         ctx.beginPath();
-        ctx.arc(256, 312, 3.2, 0, Math.PI * 2);
+        ctx.ellipse(514, 552, 4.5, 14, 0.12, 0, Math.PI * 2);
         ctx.fill();
 
-        // ابتسامة أنمي لطيفة
-        ctx.strokeStyle = '#9e4758';
-        ctx.lineWidth = 4.2;
+        // لمعة خفيفة على طرف الأنف
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.arc(510, 554, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 5. الفم: ابتسامة ماكيما الهادئة الغامضة مع تظليل الشفاه
+        // ظل خفيف تحت الشفة السفلية
+        const lipShadow = ctx.createRadialGradient(512, 622, 2, 512, 622, 22);
+        lipShadow.addColorStop(0, 'rgba(195, 135, 130, 0.42)');
+        lipShadow.addColorStop(1, 'rgba(195, 135, 130, 0)');
+        ctx.fillStyle = lipShadow;
+        ctx.beginPath();
+        ctx.arc(512, 622, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // لون الشفاه الطبيعي الخفيف
+        ctx.fillStyle = 'rgba(232, 148, 152, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(512, 608, 18, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // خط الابتسامة الرقيق المتقن
+        ctx.strokeStyle = '#9e4750';
+        ctx.lineWidth = 3.2;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(256, 338, 16, 0.18 * Math.PI, 0.82 * Math.PI);
+        ctx.moveTo(490, 604);
+        ctx.quadraticCurveTo(512, 613, 534, 604);
         ctx.stroke();
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
         return tex;
       }
     }
 
     // =========================================================================
-    // 3. بناء شخصية الأنمي 3D المفصلة + نظام التحريك الكامل
+    // 3. بناء مجسم ماكيما المنحوت بانسيابية (Sculpted Makima 3D Character)
     // =========================================================================
-    class AnimeCharacter {
-      constructor(scene, toonFactory) {
+    class MakimaCharacter {
+      constructor(scene, artFactory) {
         this.scene = scene;
-        this.toon = toonFactory;
+        this.art = artFactory;
         this.root = new THREE.Group();
         this.scene.add(this.root);
 
         this.joints = {};
+        this.braidSegments = [];
         this.customMixer = null;
         this.customActions = {};
         this.isCustomGLB = false;
 
-        // متغيرات الفيزياء الثانوية للشعر والوشاح
-        this.hairSway = new THREE.Vector2(0, 0);
-        this.scarfWave = 0;
-
-        this.buildProceduralAnimeGirl();
+        this.buildSculptedMakima();
       }
 
-      buildProceduralAnimeGirl() {
-        const skinMat = this.toon.createToon(0xffe5d9);
-        const hairMat = this.toon.createToon(0xff7eb9); // شعر وردي ساكورا
-        const hairDarkMat = this.toon.createToon(0xe05297);
-        const navyClothMat = this.toon.createToon(0x1e223d);
-        const whiteClothMat = this.toon.createToon(0xf8fafc);
-        const crimsonMat = this.toon.createToon(0xf43f5e);
-        const goldMat = this.toon.createToon(0xfbbf24);
-        const bladeMat = new THREE.MeshStandardMaterial({
-          color: 0xe0f2fe,
-          emissive: 0x38bdf8,
-          emissiveIntensity: 0.45,
+      // دالة مساعدة لإنشاء أطراف وملابس منحوتة بسلاسة (Tapered Organic Lathe Mesh)
+      createOrganicLimb(points, material, scaleX = 1, scaleZ = 1, radialSegs = 22) {
+        const vecs = points.map(([r, y]) => new THREE.Vector2(r, y));
+        const geo = new THREE.LatheGeometry(vecs, radialSegs);
+        if (scaleX !== 1 || scaleZ !== 1) {
+          const pos = geo.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            pos.setX(i, pos.getX(i) * scaleX);
+            pos.setZ(i, pos.getZ(i) * scaleZ);
+          }
+          geo.computeVertexNormals();
+        }
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.castShadow = true;
+        this.art.addOutline(mesh, 1.022);
+        return mesh;
+      }
+
+      // نحت هندسة رأس أنمي ثلاثي الأبعاد مع خدود وذقن وأنف ناعم وتوزيع UV دقيق
+      createSculptedAnimeHeadGeo() {
+        const radius = 0.172;
+        const geo = new THREE.SphereGeometry(radius, 56, 44);
+        const pos = geo.attributes.position;
+        const uv = geo.attributes.uv;
+
+        for (let i = 0; i < pos.count; i++) {
+          let x = pos.getX(i);
+          let y = pos.getY(i);
+          let z = pos.getZ(i);
+
+          const ny = y / radius; // -1 أسفل الذقن إلى +1 أعلى الرأس
+
+          if (ny > 0) {
+            // قحف الرأس العلوي: استدارة أنمي طبيعية
+            x *= 1.01;
+            z *= 1.04;
+          } else {
+            // النصف السفلي: تضييق الخدين والفك نحو ذقن أنمي ناعم
+            const t = Math.min(1, -ny);
+            const jawTaper = 1.0 - 0.36 * Math.pow(t, 1.38);
+            x *= jawTaper;
+
+            // تسطيح خفيف للوجنتين من الأمام وإبراز الذقن بلطف
+            if (z > 0) {
+              z *= (1.0 - 0.10 * Math.pow(t, 1.5));
+              // ذقن أنمي ناعم في الأسفل
+              if (t > 0.65) {
+                const chinFactor = (t - 0.65) / 0.35;
+                z += 0.011 * chinFactor * (1 - Math.min(1, Math.abs(x) / 0.06));
+                y -= 0.014 * chinFactor;
+              }
+            } else {
+              // مؤخرة الرأس والرقبة
+              z *= (1.0 - 0.18 * Math.pow(t, 1.2));
+            }
+          }
+
+          // تجويف خفيف لمنطقة العينين لإعطاء عمق واقعي
+          if (z > 0.09 && ny > -0.06 && ny < 0.12) {
+            const eyeDistX = Math.abs(Math.abs(x) - 0.056);
+            if (eyeDistX < 0.042) {
+              const socket = (1 - eyeDistX / 0.042) * Math.sin(((ny + 0.06) / 0.18) * Math.PI);
+              z -= 0.0055 * socket;
+            }
+          }
+
+          // بروز الأنف الأنمي الرقيق في المنتصف
+          if (z > 0.12 && Math.abs(x) < 0.026 && ny > -0.17 && ny < -0.01) {
+            const noseProfile = Math.sin(((ny + 0.17) / 0.16) * Math.PI);
+            const widthFalloff = 1 - Math.abs(x) / 0.026;
+            z += 0.013 * noseProfile * widthFalloff;
+          }
+
+          pos.setXYZ(i, x, y, z);
+
+          // ضبط إحداثيات UV بدقة بحيث يقع منتصف الصورة في منتصف الوجه الأمامي (+Z)
+          const angle = Math.atan2(x, z); // 0 في المنتصف تماماً
+          const u = 0.5 + (angle / Math.PI) * 0.52;
+          const v = 0.5 + (y / (radius * 2.08));
+          uv.setXY(i, THREE.MathUtils.clamp(u, 0.01, 0.99), THREE.MathUtils.clamp(v, 0.01, 0.99));
+        }
+
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      buildSculptedMakima() {
+        // لوحة الألوان الخاصة بشخصية ماكيما
+        const skinMat = this.art.createToon(0xffe9de);
+        const hairMat = this.art.createToon(0xc85a53);      // شعر وردي-نحاسي مميز لماكيما
+        const hairShadeMat = this.art.createToon(0xa3413c); // خصلات ظل أعمق
+        const shirtMat = this.art.createToon(0xf8fafc);     // قميص رسمي أبيض ناصع
+        const tieMat = this.art.createToon(0x14151a);       // ربطة عنق سوداء
+        const slacksMat = this.art.createToon(0x1b1d24);    // بنطال أسود رسمي مفصل
+        const coatMat = this.art.createToon(0x1e2028);      // معطف طويل اختياري
+        const shoeMat = this.art.createToon(0x0f1015);      // حذاء رسمي أسود
+        const crimsonMat = this.art.createToon(0x991b1b);   // تفاصيل قرمزية
+        const silverMat = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
           metalness: 0.85,
-          roughness: 0.15
+          roughness: 0.2
+        });
+        const bladeMat = new THREE.MeshStandardMaterial({
+          color: 0xfff1f2,
+          emissive: 0xdc2626,
+          emissiveIntensity: 0.45,
+          metalness: 0.88,
+          roughness: 0.14
         });
 
-        // --- الحوض (Hips) ---
+        // --- 1. الحوض والخصر (Hips & High-Waisted Trousers) ---
+        // طول الشخصية طويل ومتناسق (الحوض عند ارتفاع 1.04 متر)
         const hips = new THREE.Group();
-        hips.position.y = 0.96;
+        hips.position.y = 1.04;
         this.root.add(hips);
         this.joints.hips = hips;
 
-        const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 14), navyClothMat);
-        pelvis.scale.set(1.05, 0.85, 0.9);
-        hips.add(pelvis);
+        const pelvisMesh = this.createOrganicLimb(
+          [
+            [0.01, -0.14],
+            [0.145, -0.09],
+            [0.162, -0.01],
+            [0.148, 0.06],
+            [0.122, 0.11]
+          ],
+          slacksMat,
+          1.06,
+          0.84,
+          26
+        );
+        hips.add(pelvisMesh);
 
-        // --- التنورة الأنمي ذات الكسرات (Pleated Flare Skirt) ---
-        const skirtGroup = new THREE.Group();
-        skirtGroup.position.y = 0.02;
-        hips.add(skirtGroup);
-        this.joints.skirt = skirtGroup;
-
-        const skirtPts = [
-          new THREE.Vector2(0.13, 0.02),
-          new THREE.Vector2(0.19, -0.10),
-          new THREE.Vector2(0.27, -0.25),
-          new THREE.Vector2(0.28, -0.27)
-        ];
-        const skirtGeo = new THREE.LatheGeometry(skirtPts, 28);
-        // إضافة تموج الكسرات
-        const posAttr = skirtGeo.attributes.position;
-        for (let i = 0; i < posAttr.count; i++) {
-          const x = posAttr.getX(i);
-          const y = posAttr.getY(i);
-          const z = posAttr.getZ(i);
-          if (y < -0.05) {
-            const angle = Math.atan2(z, x);
-            const pleat = 1 + 0.055 * Math.sin(angle * 14);
-            posAttr.setX(i, x * pleat);
-            posAttr.setZ(i, z * pleat);
-          }
-        }
-        skirtGeo.computeVertexNormals();
-        const skirtMesh = new THREE.Mesh(skirtGeo, navyClothMat);
-        this.toon.addOutline(skirtMesh, 1.03);
-        skirtGroup.add(skirtMesh);
-
-        // حزام ذهبي
-        const belt = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 10, 24), goldMat);
+        // حزام الخصر وإبزيم فضي
+        const belt = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.013, 10, 28), shoeMat);
         belt.rotation.x = Math.PI / 2;
-        belt.position.y = 0.02;
+        belt.scale.set(1.06, 0.84, 1);
+        belt.position.y = 0.095;
         hips.add(belt);
 
-        // --- الجذع العلوي (Spine & Chest) ---
+        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.014), silverMat);
+        buckle.position.set(0, 0.095, 0.112);
+        hips.add(buckle);
+
+        // --- 2. الجذع العلوي والقميص الأبيض وربطة العنق (Torso, Shirt & Black Tie) ---
         const spine = new THREE.Group();
-        spine.position.y = 0.04;
+        spine.position.y = 0.09;
         hips.add(spine);
         this.joints.spine = spine;
 
-        const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.125, 0.34, 18), whiteClothMat);
-        torsoMesh.position.y = 0.17;
-        torsoMesh.scale.set(1.05, 1, 0.85);
-        this.toon.addOutline(torsoMesh, 1.04);
+        // الجذع المنحوت بانسيابية (خصر نحيف وصدر وأكتاف أنيقة)
+        const torsoMesh = this.createOrganicLimb(
+          [
+            [0.118, 0.0],
+            [0.112, 0.08],
+            [0.126, 0.17],
+            [0.146, 0.25],
+            [0.152, 0.31],
+            [0.125, 0.36],
+            [0.055, 0.39]
+          ],
+          shirtMat,
+          1.08,
+          0.78,
+          28
+        );
         spine.add(torsoMesh);
 
-        // ياقة بحّارة أنيقة
-        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.07, 18), navyClothMat);
-        collar.position.y = 0.32;
-        collar.scale.set(1.05, 1, 0.9);
-        spine.add(collar);
+        // ياقة القميص المطوية (V-Collar)
+        [-1, 1].forEach((side) => {
+          const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.085, 0.014), shirtMat);
+          lapel.position.set(side * 0.038, 0.355, 0.082);
+          lapel.rotation.z = side * -0.36;
+          lapel.rotation.x = -0.22;
+          lapel.rotation.y = side * 0.25;
+          this.art.addOutline(lapel, 1.03);
+          spine.add(lapel);
+        });
 
-        // فيونكة صدر حمراء
-        const bow = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 1), crimsonMat);
-        bow.position.set(0, 0.27, 0.13);
-        bow.scale.set(1.3, 0.8, 0.6);
-        spine.add(bow);
+        // ربطة العنق السوداء (عقدة + جسم الربطة المتحرك)
+        const tieKnot = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.038, 8), tieMat);
+        tieKnot.position.set(0, 0.34, 0.104);
+        tieKnot.rotation.x = Math.PI - 0.15;
+        spine.add(tieKnot);
 
-        // --- وشاح أنمي متطاير (Flowing Scarf) ---
-        const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.032, 10, 22), crimsonMat);
-        scarfRing.rotation.x = Math.PI / 2 + 0.12;
-        scarfRing.position.y = 0.35;
-        spine.add(scarfRing);
+        const tiePivot = new THREE.Group();
+        tiePivot.position.set(0, 0.325, 0.108);
+        spine.add(tiePivot);
+        this.joints.tie = tiePivot;
 
-        const scarfTailPivot = new THREE.Group();
-        scarfTailPivot.position.set(-0.06, 0.34, -0.12);
-        spine.add(scarfTailPivot);
-        this.joints.scarf = scarfTailPivot;
+        const tieBlade = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.008), tieMat);
+        tieBlade.position.set(0, -0.12, 0.012);
+        tieBlade.rotation.x = -0.08;
+        this.art.addOutline(tieBlade, 1.03);
+        tiePivot.add(tieBlade);
 
-        const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.018), crimsonMat);
-        scarfTail.position.set(0, -0.21, -0.02);
-        scarfTail.rotation.x = 0.22;
-        this.toon.addOutline(scarfTail, 1.04);
-        scarfTailPivot.add(scarfTail);
+        const tieTip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.035, 4), tieMat);
+        tieTip.position.set(0, -0.255, 0.022);
+        tieTip.rotation.x = Math.PI;
+        tieTip.rotation.y = Math.PI / 4;
+        tieTip.scale.set(1, 1, 0.28);
+        tiePivot.add(tieTip);
 
-        // --- الرقبة والرأس (Neck & Head) ---
+        // --- معطف ماكيما الداكن المنسدل على الأكتاف (اختياري عبر الزر العلوي) ---
+        const coatGroup = new THREE.Group();
+        coatGroup.visible = false; // مخفي افتراضياً لإظهار القميص وربطة العنق، ويمكن تفعيله بضغطة زر
+        spine.add(coatGroup);
+        this.joints.coat = coatGroup;
+
+        [-1, 1].forEach((side) => {
+          const shoulderPad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 14), coatMat);
+          shoulderPad.position.set(side * 0.165, 0.34, -0.01);
+          shoulderPad.scale.set(1.1, 0.7, 1.2);
+          this.art.addOutline(shoulderPad, 1.02);
+          coatGroup.add(shoulderPad);
+
+          const coatWing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.92, 0.025), coatMat);
+          coatWing.position.set(side * 0.12, -0.10, -0.125);
+          coatWing.rotation.y = side * -0.18;
+          coatWing.rotation.z = side * 0.04;
+          coatWing.rotation.x = 0.06;
+          this.art.addOutline(coatWing, 1.02);
+          coatGroup.add(coatWing);
+        });
+
+        // --- 3. الرقبة والرأس الأنمي المنحوت (Neck & Sculpted Head) ---
         const neck = new THREE.Group();
-        neck.position.y = 0.36;
+        neck.position.y = 0.385;
         spine.add(neck);
         this.joints.neck = neck;
 
-        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.09, 14), skinMat);
-        neckMesh.position.y = 0.03;
+        const neckMesh = this.createOrganicLimb(
+          [
+            [0.052, -0.01],
+            [0.044, 0.04],
+            [0.046, 0.09]
+          ],
+          skinMat,
+          1.0,
+          0.95,
+          18
+        );
         neck.add(neckMesh);
 
         const head = new THREE.Group();
-        head.position.y = 0.08;
+        head.position.y = 0.085;
         neck.add(head);
         this.joints.head = head;
 
-        // جمجمة الرأس
-        const headGeo = new THREE.SphereGeometry(0.185, 28, 24);
-        headGeo.scale(0.96, 1.03, 0.94);
-        const headMesh = new THREE.Mesh(headGeo, skinMat);
-        headMesh.position.y = 0.15;
-        this.toon.addOutline(headMesh, 1.03);
+        // الرأس المنحوت مع تكستشر ملامح ماكيما الدقيقة
+        const faceTex = this.art.createMakimaFaceTexture();
+        const headMat = new THREE.MeshToonMaterial({
+          map: faceTex,
+          gradientMap: this.art.gradientMap
+        });
+        const sculptedHeadGeo = this.createSculptedAnimeHeadGeo();
+        const headMesh = new THREE.Mesh(sculptedHeadGeo, headMat);
+        headMesh.position.y = 0.155;
+        this.art.addOutline(headMesh, 1.02);
         head.add(headMesh);
 
-        // لوحة الوجه الأمامية المنحنية بتكستشر عيون الأنمي
-        const faceTex = this.toon.createAnimeFaceTexture();
-        const faceMat = new THREE.MeshBasicMaterial({
-          map: faceTex,
-          transparent: false
-        });
-        const facePatchGeo = new THREE.SphereGeometry(
-          0.187,
-          24,
-          20,
-          Math.PI * 0.18,
-          Math.PI * 0.64,
-          Math.PI * 0.22,
-          Math.PI * 0.62
-        );
-        facePatchGeo.scale(0.96, 1.03, 0.94);
-        const facePatch = new THREE.Mesh(facePatchGeo, faceMat);
-        facePatch.position.y = 0.15;
-        facePatch.rotation.y = -Math.PI / 2;
-        head.add(facePatch);
-
-        // --- الشعر والخصلات الأمامية والضفائر المزدوجة (Anime Hair + Twintails) ---
-        const hairCapGeo = new THREE.SphereGeometry(0.196, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
-        hairCapGeo.scale(1.0, 1.05, 1.02);
-        const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
-        hairCap.position.set(0, 0.16, -0.01);
-        hairCap.rotation.x = -0.18;
-        this.toon.addOutline(hairCap, 1.03);
-        head.add(hairCap);
-
-        // خصلات الغرة الأمامية (Bangs)
-        const bangAngles = [-0.42, -0.21, 0, 0.21, 0.42];
-        bangAngles.forEach((ang, idx) => {
-          const bang = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.14, 10), idx % 2 === 0 ? hairMat : hairDarkMat);
-          bang.position.set(Math.sin(ang) * 0.165, 0.23, Math.cos(ang) * 0.175);
-          bang.rotation.x = Math.PI + 0.18;
-          bang.rotation.z = -ang * 0.4;
-          head.add(bang);
+        // أذنان منحوتتان على الجانبين
+        [-1, 1].forEach((side) => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 12), skinMat);
+          ear.position.set(side * 0.162, 0.145, -0.015);
+          ear.scale.set(0.38, 1.15, 0.65);
+          ear.rotation.z = side * -0.15;
+          head.add(ear);
         });
 
-        // بناء ضفيرة أنمي متحركة (يمين ويسار)
-        const buildTwintail = (side) => {
-          const tieGroup = new THREE.Group();
-          tieGroup.position.set(side * 0.17, 0.24, -0.05);
-          head.add(tieGroup);
+        // --- 4. شعر ماكيما النحاسي-الوردي + الغرة + الخصلات الجانبية + الضفيرة الطويلة ---
+        const hairGroup = new THREE.Group();
+        hairGroup.position.y = 0.155;
+        head.add(hairGroup);
 
-          // ربطة شعر ذهبية
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.011, 8, 16), goldMat);
-          ring.rotation.y = Math.PI / 2;
-          tieGroup.add(ring);
+        // تاج الشعر العلوي والخلفي المحيط بالرأس بنعومة
+        const hairCrownGeo = new THREE.SphereGeometry(0.184, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.66);
+        hairCrownGeo.scale(1.03, 1.06, 1.06);
+        const hairCrown = new THREE.Mesh(hairCrownGeo, hairMat);
+        hairCrown.position.set(0, 0.012, -0.015);
+        hairCrown.rotation.x = -0.28;
+        this.art.addOutline(hairCrown, 1.022);
+        hairGroup.add(hairCrown);
 
-          const upperPivot = new THREE.Group();
-          tieGroup.add(upperPivot);
+        // الغرة الأمامية المتدرجة (Layered Anime Bangs)
+        const bangConfigs = [
+          { ang: -0.46, len: 0.145, w: 0.032, tiltX: 0.16, dark: true },
+          { ang: -0.26, len: 0.132, w: 0.034, tiltX: 0.12, dark: false },
+          { ang: -0.08, len: 0.118, w: 0.028, tiltX: 0.10, dark: false },
+          { ang: 0.09,  len: 0.122, w: 0.030, tiltX: 0.10, dark: true },
+          { ang: 0.27,  len: 0.136, w: 0.034, tiltX: 0.13, dark: false },
+          { ang: 0.47,  len: 0.148, w: 0.032, tiltX: 0.16, dark: true }
+        ];
+        bangConfigs.forEach((b) => {
+          const strand = this.createOrganicLimb(
+            [
+              [0.002, -b.len],
+              [b.w * 0.72, -b.len * 0.45],
+              [b.w, 0.0]
+            ],
+            b.dark ? hairShadeMat : hairMat,
+            1.15,
+            0.42,
+            10
+          );
+          strand.position.set(Math.sin(b.ang) * 0.162, 0.125, Math.cos(b.ang) * 0.168);
+          strand.rotation.x = -b.tiltX;
+          strand.rotation.z = -b.ang * 0.35;
+          hairGroup.add(strand);
+        });
 
-          const upperHair = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.34, 14), hairMat);
-          upperHair.position.set(side * 0.04, -0.15, -0.04);
-          upperHair.rotation.z = side * 0.25;
-          upperHair.rotation.x = 0.15;
-          this.toon.addOutline(upperHair, 1.04);
-          upperPivot.add(upperHair);
+        // الخصلتان الجانبيتان اللتان تؤطران الوجه وتتدليان على الصدر (Face-Framing Side Locks)
+        const buildSideLock = (side) => {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.155, 0.06, 0.055);
+          hairGroup.add(pivot);
 
-          const lowerPivot = new THREE.Group();
-          lowerPivot.position.set(side * 0.07, -0.28, -0.06);
-          upperPivot.add(lowerPivot);
-
-          const lowerHair = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.36, 14), hairDarkMat);
-          lowerHair.position.set(side * 0.02, -0.16, -0.02);
-          lowerHair.rotation.z = side * 0.12;
-          this.toon.addOutline(lowerHair, 1.04);
-          lowerPivot.add(lowerHair);
-
-          return { upperPivot, lowerPivot };
+          const lockMesh = this.createOrganicLimb(
+            [
+              [0.003, -0.34],
+              [0.022, -0.22],
+              [0.032, -0.10],
+              [0.028, 0.0]
+            ],
+            hairMat,
+            0.95,
+            0.55,
+            12
+          );
+          lockMesh.rotation.z = side * 0.08;
+          lockMesh.rotation.x = -0.08;
+          pivot.add(lockMesh);
+          return pivot;
         };
+        this.joints.sideLockLeft = buildSideLock(-1);
+        this.joints.sideLockRight = buildSideLock(1);
 
-        this.joints.hairLeft = buildTwintail(-1);
-        this.joints.hairRight = buildTwintail(1);
+        // الضفيرة الخلفية الطويلة المجدولة لماكيما (Articulated Braided Ponytail - 8 Segments)
+        const braidRoot = new THREE.Group();
+        braidRoot.position.set(0, -0.04, -0.175);
+        hairGroup.add(braidRoot);
+        this.joints.braidRoot = braidRoot;
 
-        // --- الأذرع (Arms) ---
+        // ربطة الشعر السوداء أعلى الضفيرة
+        const hairBand = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.011, 8, 18), tieMat);
+        hairBand.rotation.x = Math.PI / 2;
+        braidRoot.add(hairBand);
+
+        let parentJoint = braidRoot;
+        this.braidSegments = [];
+        const segmentCount = 8;
+        for (let s = 0; s < segmentCount; s++) {
+          const segPivot = new THREE.Group();
+          segPivot.position.y = s === 0 ? -0.02 : -0.082;
+          parentJoint.add(segPivot);
+
+          const t = s / (segmentCount - 1);
+          const radius = THREE.MathUtils.lerp(0.042, 0.014, t);
+          const segGeo = new THREE.OctahedronGeometry(radius, 1);
+          segGeo.scale(1.15, 1.45, 0.85);
+          const segMesh = new THREE.Mesh(segGeo, s % 2 === 0 ? hairMat : hairShadeMat);
+          segMesh.position.y = -0.04;
+          segMesh.rotation.y = s * 0.55;
+          this.art.addOutline(segMesh, 1.03);
+          segPivot.add(segMesh);
+
+          this.braidSegments.push(segPivot);
+          parentJoint = segPivot;
+        }
+
+        // --- 5. الأذرع المنحوتة والقميص ذو الأكمام المطوية (Smooth Sculpted Arms) ---
         const buildArm = (side) => {
           const shoulder = new THREE.Group();
-          shoulder.position.set(side * 0.175, 0.31, 0);
+          shoulder.position.set(side * 0.168, 0.345, 0);
           spine.add(shoulder);
 
-          // كم القميص
-          const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.11, 14), whiteClothMat);
-          sleeve.position.y = -0.04;
-          shoulder.add(sleeve);
+          // مفصل الكتف الكروي الناعم
+          const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.046, 16, 14), shirtMat);
+          shoulder.add(shoulderCap);
 
-          // العضد
-          const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.21, 12), skinMat);
-          upperArm.position.y = -0.13;
-          this.toon.addOutline(upperArm, 1.05);
+          // العضد بكم القميص الأبيض
+          const upperArm = this.createOrganicLimb(
+            [
+              [0.036, -0.24],
+              [0.042, -0.12],
+              [0.046, 0.0]
+            ],
+            shirtMat,
+            1.0,
+            1.0,
+            16
+          );
           shoulder.add(upperArm);
 
           const elbow = new THREE.Group();
           elbow.position.y = -0.24;
           shoulder.add(elbow);
 
-          // الساعد
-          const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.21, 12), skinMat);
-          forearm.position.y = -0.10;
-          this.toon.addOutline(forearm, 1.05);
+          // مفصل المرفق الناعم
+          const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), shirtMat);
+          elbow.add(elbowJoint);
+
+          // الساعد بكم القميص المطوي إلى المعصم
+          const forearm = this.createOrganicLimb(
+            [
+              [0.026, -0.23],
+              [0.032, -0.11],
+              [0.036, 0.0]
+            ],
+            shirtMat,
+            1.0,
+            1.0,
+            16
+          );
           elbow.add(forearm);
 
-          // سوار معصم
-          const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.035, 12), navyClothMat);
-          cuff.position.y = -0.19;
+          // إسورة الكم الرسمية مع زر فضي
+          const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.030, 0.042, 16), shirtMat);
+          cuff.position.y = -0.21;
+          this.art.addOutline(cuff, 1.03);
           elbow.add(cuff);
 
-          // اليد
+          // اليد المنحوتة
           const hand = new THREE.Group();
-          hand.position.y = -0.22;
+          hand.position.y = -0.245;
           elbow.add(hand);
 
-          const fist = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 12), skinMat);
-          hand.add(fist);
+          const palm = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), skinMat);
+          palm.scale.set(0.85, 1.15, 0.72);
+          this.art.addOutline(palm, 1.03);
+          hand.add(palm);
 
           return { shoulder, elbow, hand };
         };
@@ -1009,87 +1285,100 @@
         this.joints.rightElbow = rightArm.elbow;
         this.joints.rightHand = rightArm.hand;
 
-        // --- سيف الكاتانا المضيء في اليد اليمنى (Anime Katana) ---
+        // --- 6. سيف الكاتانا القرمزي (Crimson Katana) ---
         const swordGroup = new THREE.Group();
         swordGroup.rotation.x = Math.PI / 2;
         rightArm.hand.add(swordGroup);
         this.joints.sword = swordGroup;
 
-        // مقبض السيف
-        const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.24, 10), navyClothMat);
+        const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.25, 12), tieMat);
         swordGroup.add(hilt);
 
-        // واقي اليد (Tsuba)
-        const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.014, 16), goldMat);
-        guard.position.y = 0.12;
+        const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.013, 18), silverMat);
+        guard.position.y = 0.125;
         swordGroup.add(guard);
 
-        // نصل السيف الطويل
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.96, 0.034), bladeMat);
-        blade.position.y = 0.60;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.011, 1.02, 0.032), bladeMat);
+        blade.position.y = 0.64;
         swordGroup.add(blade);
 
-        // طرف النصل الحاد
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.11, 4), bladeMat);
-        tip.position.y = 1.13;
-        tip.scale.set(0.35, 1, 1);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.021, 0.11, 4), bladeMat);
+        tip.position.y = 1.20;
+        tip.scale.set(0.34, 1, 1);
         swordGroup.add(tip);
 
-        // نقطة مرجعية لطرف السيف لحساب قوس القطع
         this.swordTipMarker = new THREE.Object3D();
-        this.swordTipMarker.position.set(0, 1.12, 0);
+        this.swordTipMarker.position.set(0, 1.19, 0);
         swordGroup.add(this.swordTipMarker);
 
         this.swordBaseMarker = new THREE.Object3D();
         this.swordBaseMarker.position.set(0, 0.16, 0);
         swordGroup.add(this.swordBaseMarker);
 
-        // --- الأرجل والجوارب والأحذية (Legs, Stockings & Boots) ---
+        // --- 7. الأرجل الطويلة المنحوتة والبنطال الرسمي والحذاء (Smooth Tailored Legs) ---
         const buildLeg = (side) => {
           const hip = new THREE.Group();
-          hip.position.set(side * 0.088, -0.02, 0);
+          hip.position.set(side * 0.088, -0.04, 0);
           hips.add(hip);
 
-          // الفخذ
-          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.36, 14), skinMat);
-          thigh.position.y = -0.18;
-          this.toon.addOutline(thigh, 1.04);
+          // وصلة أعلى الفخذ الكروية لمنع أي فراغ عند الركض والقفز
+          const hipSocket = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 14), slacksMat);
+          hip.add(hipSocket);
+
+          // الفخذ المنحوت بسلاسة داخل البنطال الرسمي
+          const thigh = this.createOrganicLimb(
+            [
+              [0.048, -0.44],
+              [0.058, -0.22],
+              [0.069, 0.0]
+            ],
+            slacksMat,
+            1.02,
+            1.04,
+            18
+          );
           hip.add(thigh);
 
-          // شريط أعلى الجورب
-          const garter = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.008, 8, 16), crimsonMat);
-          garter.rotation.x = Math.PI / 2;
-          garter.position.y = -0.26;
-          hip.add(garter);
-
-          // الجزء العلوي من الجورب الداكن
-          const upperStocking = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.045, 0.10, 14), navyClothMat);
-          upperStocking.position.y = -0.31;
-          hip.add(upperStocking);
-
           const knee = new THREE.Group();
-          knee.position.y = -0.36;
+          knee.position.y = -0.44;
           hip.add(knee);
 
-          // الساق بالجورب
-          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.38, 14), navyClothMat);
-          shin.position.y = -0.19;
-          this.toon.addOutline(shin, 1.04);
+          // مفصل الركبة الناعم
+          const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), slacksMat);
+          knee.add(kneeCap);
+
+          // الساق الطويلة المنحوتة حتى الكاحل
+          const shin = this.createOrganicLimb(
+            [
+              [0.034, -0.44],
+              [0.044, -0.22],
+              [0.048, 0.0]
+            ],
+            slacksMat,
+            0.98,
+            1.02,
+            18
+          );
           knee.add(shin);
 
-          // الحذاء الأنيق (Boot)
-          const bootAnkle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.044, 0.14, 14), whiteClothMat);
-          bootAnkle.position.y = -0.36;
-          knee.add(bootAnkle);
+          // الكاحل
+          const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.025, 0.05, 14), skinMat);
+          ankle.position.y = -0.46;
+          knee.add(ankle);
 
-          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.065, 0.19), whiteClothMat);
-          foot.position.set(0, -0.42, 0.04);
-          this.toon.addOutline(foot, 1.05);
-          knee.add(foot);
+          // الحذاء الرسمي الأنيق بكعب (Heeled Dress Shoe)
+          const shoeBody = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.048, 0.185), shoeMat);
+          shoeBody.position.set(0, -0.50, 0.042);
+          this.art.addOutline(shoeBody, 1.03);
+          knee.add(shoeBody);
 
-          const sole = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.022, 0.196), crimsonMat);
-          sole.position.set(0, -0.45, 0.04);
-          knee.add(sole);
+          const heel = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.042, 0.042), shoeMat);
+          heel.position.set(0, -0.535, -0.028);
+          knee.add(heel);
+
+          const redSole = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.012, 0.188), crimsonMat);
+          redSole.position.set(0, -0.524, 0.042);
+          knee.add(redSole);
 
           return { hip, knee };
         };
@@ -1104,7 +1393,12 @@
         this.proceduralRoot = hips;
       }
 
-      // استيراد مجسم GLB خارجي عند رغبة اللاعب
+      toggleCoat() {
+        if (!this.joints.coat) return false;
+        this.joints.coat.visible = !this.joints.coat.visible;
+        return this.joints.coat.visible;
+      }
+
       loadCustomGLB(file) {
         const url = URL.createObjectURL(file);
         const loader = new GLTFLoader();
@@ -1117,11 +1411,10 @@
             this.proceduralRoot.visible = false;
             this.customModel = gltf.scene;
 
-            // ضبط الحجم تلقائياً ليطابق طول الشخصية (~1.75 متر)
             const box = new THREE.Box3().setFromObject(this.customModel);
             const size = new THREE.Vector3();
             box.getSize(size);
-            const scale = size.y > 0 ? 1.75 / size.y : 1;
+            const scale = size.y > 0 ? 1.82 / size.y : 1;
             this.customModel.scale.setScalar(scale);
 
             this.root.add(this.customModel);
@@ -1146,7 +1439,7 @@
         );
       }
 
-      // تحديث حركات المفاصل بسلاسة حسب حالة اللاعب
+      // تحديث سلس ومتناغم لجميع المفاصل والضفيرة الطويلة وربطة العنق
       updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping) {
         if (this.isCustomGLB && this.customMixer) {
           this.customMixer.update(dt);
@@ -1154,27 +1447,22 @@
         }
 
         const j = this.joints;
-        const lerpRate = 1 - Math.exp(-16 * dt);
+        const lerpRate = 1 - Math.exp(-15 * dt);
 
-        // القيم المستهدفة للمفاصل
         const target = {
-          hipsY: 0.96,
+          hipsY: 1.04,
           hipsRotY: 0,
           hipsRotZ: 0,
-          spineX: 0,
+          spineX: -0.02,
           spineY: 0,
-          spineZ: 0,
-          headX: 0,
-          headY: 0,
-          lShoulderX: 0.12,
-          lShoulderZ: -0.18,
-          lElbowX: -0.25,
-          rShoulderX: 0.15,
-          rShoulderZ: 0.22,
-          rElbowX: -0.45,
-          rElbowY: 0,
+          headX: 0.02,
+          lShoulderX: 0.06,
+          lShoulderZ: -0.14,
+          lElbowX: -0.18,
+          rShoulderX: 0.12,
+          rShoulderZ: 0.18,
+          rElbowX: -0.38,
           swordRotX: Math.PI / 2,
-          swordRotZ: 0,
           lHipX: 0,
           lKneeX: 0,
           rHipX: 0,
@@ -1183,132 +1471,130 @@
         };
 
         if (state === 'IDLE') {
-          const breath = Math.sin(time * 2.6);
-          target.hipsY = 0.96 + breath * 0.012;
-          target.spineX = 0.03 + breath * 0.02;
-          target.lShoulderZ = -0.18 - breath * 0.03;
-          target.rShoulderZ = 0.22 + breath * 0.03;
-          target.rElbowX = -0.48 + breath * 0.04;
-          target.headX = -0.02 - breath * 0.02;
+          // وقفة واثقة وهادئة مع تنفس ناعم
+          const breath = Math.sin(time * 2.2);
+          target.hipsY = 1.04 + breath * 0.008;
+          target.hipsRotZ = Math.sin(time * 1.1) * 0.025;
+          target.spineX = -0.02 + breath * 0.015;
+          target.lShoulderZ = -0.14 - breath * 0.02;
+          target.rShoulderZ = 0.18 + breath * 0.02;
+          target.rElbowX = -0.38 + breath * 0.03;
+          target.headX = 0.02 - breath * 0.015;
         } else if (state === 'WALK') {
-          const cycle = time * 7.5;
+          // مشية أنيقة متزنة
+          const cycle = time * 6.8;
           const s = Math.sin(cycle);
           const c = Math.cos(cycle);
-          target.hipsY = 0.955 + Math.abs(c) * 0.025;
+          target.hipsY = 1.035 + Math.abs(c) * 0.02;
           target.hipsRotY = s * 0.08;
-          target.spineX = 0.06;
-          target.spineY = -s * 0.07;
-          target.lHipX = s * 0.52;
-          target.lKneeX = Math.max(0, -c) * 0.65;
-          target.rHipX = -s * 0.52;
-          target.rKneeX = Math.max(0, c) * 0.65;
-          target.lShoulderX = -s * 0.42;
-          target.lElbowX = -0.35;
-          target.rShoulderX = s * 0.28 + 0.1;
-          target.rElbowX = -0.52;
+          target.hipsRotZ = c * 0.035;
+          target.spineX = 0.04;
+          target.spineY = -s * 0.06;
+          target.lHipX = s * 0.48;
+          target.lKneeX = Math.max(0, -c) * 0.58;
+          target.rHipX = -s * 0.48;
+          target.rKneeX = Math.max(0, c) * 0.58;
+          target.lShoulderX = -s * 0.34;
+          target.lElbowX = -0.25;
+          target.rShoulderX = s * 0.22 + 0.08;
+          target.rElbowX = -0.44;
         } else if (state === 'RUN') {
-          const cycle = time * 13.5;
+          // ركض سريع رشيق
+          const cycle = time * 12.8;
           const s = Math.sin(cycle);
           const c = Math.cos(cycle);
-          target.hipsY = 0.94 + Math.abs(c) * 0.055;
-          target.hipsRotY = s * 0.14;
-          target.spineX = 0.24; // انحناء رياضي للأمام أثناء الركض
-          target.spineY = -s * 0.14;
-          target.headX = -0.16; // رفع الرأس للنظر للأمام
-          target.lHipX = s * 0.95;
-          target.lKneeX = Math.max(0, -c) * 1.25;
-          target.rHipX = -s * 0.95;
-          target.rKneeX = Math.max(0, c) * 1.25;
-          target.lShoulderX = -s * 0.85;
-          target.lElbowX = -1.15;
-          target.rShoulderX = 0.45 + s * 0.25; // سحب السيف للخلف بأسلوب الأنمي
-          target.rShoulderZ = 0.35;
-          target.rElbowX = -0.55;
+          target.hipsY = 1.02 + Math.abs(c) * 0.05;
+          target.hipsRotY = s * 0.13;
+          target.spineX = 0.22;
+          target.spineY = -s * 0.13;
+          target.headX = -0.15;
+          target.lHipX = s * 0.90;
+          target.lKneeX = Math.max(0, -c) * 1.18;
+          target.rHipX = -s * 0.90;
+          target.rKneeX = Math.max(0, c) * 1.18;
+          target.lShoulderX = -s * 0.78;
+          target.lElbowX = -1.05;
+          target.rShoulderX = 0.42 + s * 0.22;
+          target.rShoulderZ = 0.32;
+          target.rElbowX = -0.52;
         } else if (state === 'JUMP') {
           if (isDoubleJumping) {
-            // شقلبة هوائية 360 درجة في القفزة المزدوجة
             target.rootPitch = (time * 16) % (Math.PI * 2);
-            target.lHipX = -0.85;
-            target.lKneeX = 1.3;
-            target.rHipX = -0.85;
-            target.rKneeX = 1.3;
-            target.lShoulderX = -1.2;
-            target.rShoulderX = -1.2;
+            target.lHipX = -0.78;
+            target.lKneeX = 1.2;
+            target.rHipX = -0.78;
+            target.rKneeX = 1.2;
+            target.lShoulderX = -1.1;
+            target.rShoulderX = -1.1;
           } else if (verticalVel > 0) {
-            // صعود القفزة
-            target.spineX = -0.08;
-            target.lHipX = -0.65;
-            target.lKneeX = 1.05;
-            target.rHipX = 0.25;
-            target.rKneeX = 0.35;
-            target.lShoulderZ = -0.65;
-            target.rShoulderZ = 0.65;
-            target.rElbowX = -0.6;
+            target.spineX = -0.06;
+            target.lHipX = -0.58;
+            target.lKneeX = 0.95;
+            target.rHipX = 0.22;
+            target.rKneeX = 0.32;
+            target.lShoulderZ = -0.55;
+            target.rShoulderZ = 0.55;
           } else {
-            // هبوط في الهواء
-            target.spineX = 0.12;
-            target.lHipX = -0.25;
-            target.lKneeX = 0.45;
-            target.rHipX = -0.15;
-            target.rKneeX = 0.3;
-            target.lShoulderZ = -0.95;
-            target.rShoulderZ = 0.95;
+            target.spineX = 0.10;
+            target.lHipX = -0.22;
+            target.lKneeX = 0.40;
+            target.rHipX = -0.12;
+            target.rKneeX = 0.26;
+            target.lShoulderZ = -0.82;
+            target.rShoulderZ = 0.82;
           }
         } else if (state === 'DASH') {
-          target.spineX = 0.48;
-          target.headX = -0.35;
-          target.lHipX = -0.55;
-          target.lKneeX = 0.85;
-          target.rHipX = 0.65;
-          target.rKneeX = 0.35;
-          target.lShoulderX = 0.75;
-          target.lShoulderZ = -0.35;
-          target.rShoulderX = 0.85;
-          target.rShoulderZ = 0.42;
+          target.spineX = 0.44;
+          target.headX = -0.32;
+          target.lHipX = -0.50;
+          target.lKneeX = 0.78;
+          target.rHipX = 0.60;
+          target.rKneeX = 0.32;
+          target.lShoulderX = 0.70;
+          target.lShoulderZ = -0.30;
+          target.rShoulderX = 0.80;
+          target.rShoulderZ = 0.38;
         } else if (state === 'ATTACK') {
-          // منحنى تسارع الضربة (Ease-Out Cubic)
           const swing = 1 - Math.pow(1 - attackProgress, 3);
           if (comboStep === 1) {
-            // الضربة الأولى: قطع أفقي واسع من اليمين لليسار
             const sweep = THREE.MathUtils.lerp(-1.2, 1.35, swing);
             target.hipsRotY = sweep * 0.55;
             target.spineY = sweep * 0.65;
-            target.spineX = 0.18;
+            target.spineX = 0.16;
             target.rShoulderX = -1.1;
-            target.rShoulderZ = THREE.MathUtils.lerp(1.1, -0.8, swing);
-            target.rElbowX = -0.25;
+            target.rShoulderZ = THREE.MathUtils.lerp(1.05, -0.75, swing);
+            target.rElbowX = -0.22;
             target.swordRotX = Math.PI * 0.62;
-            target.lShoulderX = 0.55;
-            target.rHipX = -0.45;
-            target.lHipX = 0.42;
+            target.lShoulderX = 0.52;
+            target.rHipX = -0.42;
+            target.lHipX = 0.38;
           } else if (comboStep === 2) {
-            // الضربة الثانية: قطع قطري صاعد معكوس
             const sweep = THREE.MathUtils.lerp(1.2, -1.25, swing);
             target.hipsRotY = sweep * 0.5;
             target.spineY = sweep * 0.6;
-            target.spineX = -0.12;
-            target.rShoulderX = THREE.MathUtils.lerp(0.5, -1.85, swing);
-            target.rShoulderZ = THREE.MathUtils.lerp(-0.5, 0.75, swing);
-            target.rElbowX = -0.2;
+            target.spineX = -0.10;
+            target.rShoulderX = THREE.MathUtils.lerp(0.45, -1.82, swing);
+            target.rShoulderZ = THREE.MathUtils.lerp(-0.48, 0.72, swing);
+            target.rElbowX = -0.18;
             target.swordRotX = Math.PI * 0.45;
-            target.lHipX = -0.5;
-            target.rHipX = 0.45;
+            target.lHipX = -0.46;
+            target.rHipX = 0.42;
           } else {
-            // الضربة الثالثة القاضية: دوران كامل 360 درجة
             target.hipsRotY = swing * Math.PI * 2;
-            target.spineX = 0.25;
-            target.rShoulderX = -1.35;
-            target.rShoulderZ = 0.95;
-            target.rElbowX = -0.15;
+            target.spineX = 0.22;
+            target.rShoulderX = -1.32;
+            target.rShoulderZ = 0.90;
+            target.rElbowX = -0.14;
             target.swordRotX = Math.PI * 0.52;
-            target.lHipX = -0.45;
-            target.rHipX = 0.45;
+            target.lHipX = -0.42;
+            target.rHipX = 0.42;
           }
         }
 
-        // تطبيق التنعيم (Interpolation) على كل مفصل
+        // تنعيم انتقال المفاصل
         j.hips.position.y = THREE.MathUtils.lerp(j.hips.position.y, target.hipsY, lerpRate);
         j.hips.rotation.y = THREE.MathUtils.lerp(j.hips.rotation.y, target.hipsRotY, lerpRate);
+        j.hips.rotation.z = THREE.MathUtils.lerp(j.hips.rotation.z, target.hipsRotZ, lerpRate);
         j.hips.rotation.x = THREE.MathUtils.lerp(j.hips.rotation.x, target.rootPitch, lerpRate * 1.4);
 
         j.spine.rotation.x = THREE.MathUtils.lerp(j.spine.rotation.x, target.spineX, lerpRate);
@@ -1329,31 +1615,38 @@
         j.rightHip.rotation.x = THREE.MathUtils.lerp(j.rightHip.rotation.x, target.rHipX, lerpRate);
         j.rightKnee.rotation.x = THREE.MathUtils.lerp(j.rightKnee.rotation.x, target.rKneeX, lerpRate);
 
-        // حركة التنورة مع رفع الأرجل
-        const maxLegLift = Math.max(0, -Math.min(j.leftHip.rotation.x, j.rightHip.rotation.x));
-        j.skirt.rotation.x = -maxLegLift * 0.35;
+        // فيزياء ربطة العنق والخصلات الجانبية والضفيرة الطويلة المجدولة
+        const wind = Math.sin(time * 3.2) * 0.04;
+        const speedDrag = moveSpeedRatio * 0.42 + (state === 'DASH' ? 0.65 : 0);
+        const airDrag = THREE.MathUtils.clamp(-verticalVel * 0.045, -0.35, 0.42);
 
-        // فيزياء الشعر (Twintails) والوشاح (Scarf)
-        const wind = Math.sin(time * 3.8) * 0.08;
-        const speedDrag = moveSpeedRatio * 0.58 + (state === 'DASH' ? 0.85 : 0);
-        const airDrag = THREE.MathUtils.clamp(-verticalVel * 0.06, -0.45, 0.55);
-
-        const targetHairX = speedDrag + airDrag + wind;
-        const targetHairZ = Math.cos(time * 4.5) * 0.06 + moveSpeedRatio * 0.14;
-
-        j.hairLeft.upperPivot.rotation.x = THREE.MathUtils.lerp(j.hairLeft.upperPivot.rotation.x, targetHairX, lerpRate * 0.7);
-        j.hairLeft.upperPivot.rotation.z = THREE.MathUtils.lerp(j.hairLeft.upperPivot.rotation.z, -targetHairZ, lerpRate * 0.7);
-        j.hairLeft.lowerPivot.rotation.x = THREE.MathUtils.lerp(j.hairLeft.lowerPivot.rotation.x, targetHairX * 0.65 + Math.sin(time * 6) * 0.08, lerpRate * 0.6);
-
-        j.hairRight.upperPivot.rotation.x = THREE.MathUtils.lerp(j.hairRight.upperPivot.rotation.x, targetHairX, lerpRate * 0.7);
-        j.hairRight.upperPivot.rotation.z = THREE.MathUtils.lerp(j.hairRight.upperPivot.rotation.z, targetHairZ, lerpRate * 0.7);
-        j.hairRight.lowerPivot.rotation.x = THREE.MathUtils.lerp(j.hairRight.lowerPivot.rotation.x, targetHairX * 0.65 + Math.cos(time * 6) * 0.08, lerpRate * 0.6);
-
-        j.scarf.rotation.x = THREE.MathUtils.lerp(
-          j.scarf.rotation.x,
-          0.18 + speedDrag * 1.15 + airDrag * 0.8 + Math.sin(time * 7) * 0.12,
-          lerpRate * 0.75
+        // ربطة العنق تتحرك بلطف مع الجري والقفز
+        j.tie.rotation.x = THREE.MathUtils.lerp(
+          j.tie.rotation.x,
+          -0.05 - speedDrag * 0.45 - Math.max(0, airDrag) * 0.5 + Math.sin(time * 5) * 0.03,
+          lerpRate * 0.8
         );
+
+        // الخصلات الجانبية للشعر
+        j.sideLockLeft.rotation.x = THREE.MathUtils.lerp(j.sideLockLeft.rotation.x, speedDrag * 0.55 + wind, lerpRate * 0.7);
+        j.sideLockRight.rotation.x = THREE.MathUtils.lerp(j.sideLockRight.rotation.x, speedDrag * 0.55 - wind, lerpRate * 0.7);
+
+        // تموّج الضفيرة الخلفية الطويلة عبر المفاصل الـ 8
+        const baseBraidPitch = 0.08 + speedDrag * 0.85 + airDrag * 0.65;
+        j.braidRoot.rotation.x = THREE.MathUtils.lerp(j.braidRoot.rotation.x, baseBraidPitch, lerpRate * 0.65);
+        j.braidRoot.rotation.z = THREE.MathUtils.lerp(
+          j.braidRoot.rotation.z,
+          Math.sin(time * 4.2) * (0.04 + moveSpeedRatio * 0.14),
+          lerpRate * 0.65
+        );
+
+        for (let i = 0; i < this.braidSegments.length; i++) {
+          const seg = this.braidSegments[i];
+          const wave = Math.sin(time * 5.5 - i * 0.55) * (0.035 + moveSpeedRatio * 0.07);
+          const dragPerSeg = (speedDrag * 0.12) * (1 - i / this.braidSegments.length);
+          seg.rotation.x = THREE.MathUtils.lerp(seg.rotation.x, dragPerSeg + wave * 0.4, lerpRate * 0.6);
+          seg.rotation.z = THREE.MathUtils.lerp(seg.rotation.z, wave, lerpRate * 0.6);
+        }
       }
 
       getSwordWorldSegment() {
@@ -1366,7 +1659,7 @@
     }
 
     // =========================================================================
-    // 4. نظام أثر السيف الضوئي والجزيئات (Slash Ribbon + Sparks + Sakura Petals)
+    // 4. نظام أثر السيف الضوئي والجزيئات (Slash Ribbon + Sparks + Petals)
     // =========================================================================
     class EffectsSystem {
       constructor(scene) {
@@ -1374,7 +1667,6 @@
         this.sparks = [];
         this.rings = [];
 
-        // أثر السيف الديناميكي (Trail Ribbon)
         this.maxTrailSegments = 18;
         this.trailHistory = [];
         this.trailGeo = new THREE.BufferGeometry();
@@ -1392,7 +1684,7 @@
         this.trailGeo.setIndex(indices);
 
         this.trailMat = new THREE.MeshBasicMaterial({
-          color: 0x38bdf8,
+          color: 0xef4444,
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.0,
@@ -1403,14 +1695,13 @@
         this.trailMesh.frustumCulled = false;
         this.scene.add(this.trailMesh);
 
-        // بتلات الساكورا المتساقطة في الجو
-        this.petalCount = 90;
+        this.petalCount = 85;
         const petalGeo = new THREE.PlaneGeometry(0.11, 0.08);
         const petalMat = new THREE.MeshBasicMaterial({
-          color: 0xffb7d5,
+          color: 0xfda4af,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.85
+          opacity: 0.8
         });
         this.petals = new THREE.InstancedMesh(petalGeo, petalMat, this.petalCount);
         this.petalData = [];
@@ -1420,7 +1711,7 @@
             x: (Math.random() - 0.5) * 34,
             y: Math.random() * 10 + 1,
             z: (Math.random() - 0.5) * 34,
-            speedY: 0.6 + Math.random() * 0.8,
+            speedY: 0.55 + Math.random() * 0.75,
             phase: Math.random() * Math.PI * 2
           };
           this.petalData.push(p);
@@ -1437,9 +1728,9 @@
           if (this.trailHistory.length > this.maxTrailSegments) {
             this.trailHistory.pop();
           }
-          const colors = [0x38bdf8, 0xf472b6, 0xfacc15];
+          const colors = [0xef4444, 0xf97316, 0xfacc15];
           this.trailMat.color.setHex(colors[(comboStep - 1) % 3]);
-          this.trailMat.opacity = 0.82;
+          this.trailMat.opacity = 0.85;
         } else {
           this.trailMat.opacity = Math.max(0, this.trailMat.opacity - 0.09);
           if (this.trailMat.opacity <= 0.01) {
@@ -1483,7 +1774,7 @@
         }
       }
 
-      spawnShockwaveRing(pos, colorHex = 0x38bdf8, maxScale = 2.6) {
+      spawnShockwaveRing(pos, colorHex = 0xef4444, maxScale = 2.6) {
         const geo = new THREE.RingGeometry(0.35, 0.55, 28);
         const mat = new THREE.MeshBasicMaterial({
           color: colorHex,
@@ -1500,16 +1791,13 @@
       }
 
       update(dt, time) {
-        // تحديث البتلات المتساقطة
         const dummy = new THREE.Object3D();
         for (let i = 0; i < this.petalCount; i++) {
           const p = this.petalData[i];
           p.y -= p.speedY * dt;
           p.x += Math.sin(time * 1.4 + p.phase) * 0.5 * dt;
           p.z += Math.cos(time * 1.1 + p.phase) * 0.5 * dt;
-          if (p.y < 0.1) {
-            p.y = 10 + Math.random() * 3;
-          }
+          if (p.y < 0.1) p.y = 10 + Math.random() * 3;
           dummy.position.set(p.x, p.y, p.z);
           dummy.rotation.set(time * 2 + p.phase, time * 1.5, p.phase);
           dummy.updateMatrix();
@@ -1517,7 +1805,6 @@
         }
         this.petals.instanceMatrix.needsUpdate = true;
 
-        // تحديث الشرارات
         for (let i = this.sparks.length - 1; i >= 0; i--) {
           const s = this.sparks[i];
           s.life -= dt;
@@ -1532,7 +1819,6 @@
           }
         }
 
-        // تحديث الموجات الدائرية
         for (let i = this.rings.length - 1; i >= 0; i--) {
           const r = this.rings[i];
           r.life -= dt;
@@ -1551,12 +1837,12 @@
     }
 
     // =========================================================================
-    // 5. بناء ساحة الأنمي ودمى التدريب التفاعلية (Arena + Combat Dummies)
+    // 5. بناء الساحة ودمى التدريب (Arena + Combat Dummies)
     // =========================================================================
     class ArenaWorld {
-      constructor(scene, toonFactory) {
+      constructor(scene, artFactory) {
         this.scene = scene;
-        this.toon = toonFactory;
+        this.art = artFactory;
         this.platforms = [];
         this.dummies = [];
 
@@ -1565,14 +1851,13 @@
       }
 
       buildEnvironment() {
-        // سماء أنمي متدرجة وإضاءة مشرقة
-        this.scene.background = new THREE.Color(0x1e294b);
-        this.scene.fog = new THREE.FogExp2(0x1e294b, 0.016);
+        this.scene.background = new THREE.Color(0x1b2036);
+        this.scene.fog = new THREE.FogExp2(0x1b2036, 0.015);
 
-        const hemiLight = new THREE.HemisphereLight(0xfff1f2, 0x312e81, 1.25);
+        const hemiLight = new THREE.HemisphereLight(0xfff5f5, 0x262335, 1.35);
         this.scene.add(hemiLight);
 
-        const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
+        const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.85);
         dirLight.position.set(14, 24, 12);
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.set(1024, 1024);
@@ -1585,14 +1870,13 @@
         dirLight.shadow.camera.bottom = -d;
         this.scene.add(dirLight);
 
-        // أرضية الساحة الدائرية بنقش هندسي
         const floorCanvas = document.createElement('canvas');
         floorCanvas.width = 512;
         floorCanvas.height = 512;
         const fctx = floorCanvas.getContext('2d');
-        fctx.fillStyle = '#262b44';
+        fctx.fillStyle = '#25293e';
         fctx.fillRect(0, 0, 512, 512);
-        fctx.strokeStyle = '#384166';
+        fctx.strokeStyle = '#363c59';
         fctx.lineWidth = 4;
         for (let i = 0; i <= 512; i += 64) {
           fctx.beginPath(); fctx.moveTo(i, 0); fctx.lineTo(i, 512); fctx.stroke();
@@ -1604,24 +1888,23 @@
 
         const floorMesh = new THREE.Mesh(
           new THREE.CylinderGeometry(24, 25, 0.6, 48),
-          new THREE.MeshToonMaterial({ map: floorTex, gradientMap: this.toon.gradientMap })
+          new THREE.MeshToonMaterial({ map: floorTex, gradientMap: this.art.gradientMap })
         );
         floorMesh.position.y = -0.3;
         floorMesh.receiveShadow = true;
         this.scene.add(floorMesh);
 
-        // دائرة سحرية مضيئة في منتصف الساحة
         const centerRing = new THREE.Mesh(
           new THREE.RingGeometry(3.6, 3.85, 48),
-          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+          new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.42 })
         );
         centerRing.rotation.x = -Math.PI / 2;
         centerRing.position.y = 0.02;
         this.scene.add(centerRing);
 
-        // بوابة توري يابانية (Torii Gate)
-        const toriiMat = this.toon.createToon(0xe11d48);
-        const darkWoodMat = this.toon.createToon(0x1e1b2e);
+        // بوابة توري
+        const toriiMat = this.art.createToon(0xdc2626);
+        const darkWoodMat = this.art.createToon(0x18181b);
         const toriiGroup = new THREE.Group();
         toriiGroup.position.set(0, 0, -13);
         this.scene.add(toriiGroup);
@@ -1629,7 +1912,7 @@
         [-3.2, 3.2].forEach((px) => {
           const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 6.2, 16), toriiMat);
           pillar.position.set(px, 3.1, 0);
-          this.toon.addOutline(pillar, 1.02);
+          this.art.addOutline(pillar, 1.02);
           toriiGroup.add(pillar);
 
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.6, 16), darkWoodMat);
@@ -1639,7 +1922,7 @@
 
         const topBeam = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.45, 0.65), toriiMat);
         topBeam.position.set(0, 6.1, 0);
-        this.toon.addOutline(topBeam, 1.02);
+        this.art.addOutline(topBeam, 1.02);
         toriiGroup.add(topBeam);
 
         const roofCap = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.25, 0.78), darkWoodMat);
@@ -1650,9 +1933,9 @@
         subBeam.position.set(0, 4.9, 0);
         toriiGroup.add(subBeam);
 
-        // منصات للقفز واختبار الحركة العمودية
-        const platMat = this.toon.createToon(0x475569);
-        const platTrimMat = this.toon.createToon(0xf472b6);
+        // منصات للقفز
+        const platMat = this.art.createToon(0x3f475e);
+        const platTrimMat = this.art.createToon(0xef4444);
         const platConfigs = [
           { x: -7.5, y: 1.1, z: -5, w: 3.4, d: 3.4 },
           { x: -11.5, y: 2.3, z: -2, w: 3.2, d: 3.2 },
@@ -1662,7 +1945,7 @@
         platConfigs.forEach((cfg) => {
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, 0.4, cfg.d), platMat);
           mesh.position.set(cfg.x, cfg.y - 0.2, cfg.z);
-          this.toon.addOutline(mesh, 1.02);
+          this.art.addOutline(mesh, 1.02);
           this.scene.add(mesh);
 
           const trim = new THREE.Mesh(new THREE.BoxGeometry(cfg.w + 0.08, 0.08, cfg.d + 0.08), platTrimMat);
@@ -1678,9 +1961,9 @@
           });
         });
 
-        // أشجار ساكورا وردية محيطة بالساحة
-        const trunkMat = this.toon.createToon(0x4a3531);
-        const foliageMat = this.toon.createToon(0xff85c0);
+        // أشجار الساكورا المحيطة
+        const trunkMat = this.art.createToon(0x4a3531);
+        const foliageMat = this.art.createToon(0xf472b6);
         const treePositions = [
           [-12, -11], [12, -11], [-15, 6], [15, 7], [-8, 14], [9, 14]
         ];
@@ -1693,7 +1976,7 @@
 
           const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 1), foliageMat);
           crown1.position.set(0, 3.8, 0);
-          this.toon.addOutline(crown1, 1.02);
+          this.art.addOutline(crown1, 1.02);
           tree.add(crown1);
 
           const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 1), foliageMat);
@@ -1705,8 +1988,8 @@
       }
 
       spawnTrainingDummies() {
-        const dummyMat = this.toon.createToon(0x818cf8);
-        const coreMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+        const dummyMat = this.art.createToon(0x64748b);
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
         const positions = [
           new THREE.Vector3(0, 0, -5.5),
           new THREE.Vector3(-4.8, 0, -2.5),
@@ -1719,13 +2002,13 @@
           group.position.copy(pos);
           this.scene.add(group);
 
-          const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.25, 16), this.toon.createToon(0x334155));
+          const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.25, 16), this.art.createToon(0x1e293b));
           stand.position.y = 0.125;
           group.add(stand);
 
           const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.85, 8, 16), dummyMat);
           body.position.y = 0.95;
-          this.toon.addOutline(body, 1.03);
+          this.art.addOutline(body, 1.03);
           group.add(body);
 
           const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), coreMat);
@@ -1753,11 +2036,11 @@
     class ThirdPersonCamera {
       constructor(camera) {
         this.camera = camera;
-        this.yaw = 0; // زاوية الدوران الأفقية
-        this.pitch = 0.34; // زاوية الارتفاع العمودية
-        this.distance = 4.6;
+        this.yaw = 0;
+        this.pitch = 0.30;
+        this.distance = 4.5;
         this.currentPos = new THREE.Vector3(0, 3, 5);
-        this.currentLookAt = new THREE.Vector3(0, 1.3, 0);
+        this.currentLookAt = new THREE.Vector3(0, 1.4, 0);
       }
 
       rotate(deltaYaw, deltaPitch) {
@@ -1766,13 +2049,13 @@
       }
 
       zoom(delta) {
-        this.distance = THREE.MathUtils.clamp(this.distance + delta, 2.5, 8.5);
+        this.distance = THREE.MathUtils.clamp(this.distance + delta, 2.2, 8.5);
       }
 
       update(dt, targetPos, shakeAmount = 0) {
         const focusPoint = new THREE.Vector3(
           targetPos.x,
-          targetPos.y + 1.32,
+          targetPos.y + 1.42,
           targetPos.z
         );
 
@@ -1806,10 +2089,9 @@
         this.cam = cameraController;
         this.cb = callbacks;
 
-        this.moveVec = new THREE.Vector2(0, 0); // x: يمين/يسار, y: أمام/خلف
+        this.moveVec = new THREE.Vector2(0, 0);
         this.keys = {};
 
-        // تتبع اللمس المتعدد بشكل مستقل
         this.joyTouchId = null;
         this.joyOrigin = new THREE.Vector2();
         this.maxRadius = 46;
@@ -1828,7 +2110,6 @@
         const leftZone = document.getElementById('touch-left-zone');
         const rightZone = document.getElementById('touch-right-zone');
 
-        // عصا اللمس اليسرى
         leftZone.addEventListener('touchstart', (e) => {
           e.preventDefault();
           this.cb.onAnyInteraction();
@@ -1863,7 +2144,6 @@
         leftZone.addEventListener('touchend', endJoy);
         leftZone.addEventListener('touchcancel', endJoy);
 
-        // منطقة تدوير الكاميرا اليمنى باللمس
         rightZone.addEventListener('touchstart', (e) => {
           e.preventDefault();
           this.cb.onAnyInteraction();
@@ -1896,7 +2176,6 @@
         rightZone.addEventListener('touchend', endCam);
         rightZone.addEventListener('touchcancel', endCam);
 
-        // أزرار الأكشن باللمس والماوس
         const bindActionBtn = (id, fn) => {
           const el = document.getElementById(id);
           el.addEventListener('touchstart', (e) => {
@@ -1918,7 +2197,6 @@
         bindActionBtn('btn-jump', () => this.cb.onJump());
         bindActionBtn('btn-dash', () => this.cb.onDash());
 
-        // دعم الماوس والكيبورد للكمبيوتر
         window.addEventListener('keydown', (e) => {
           this.keys[e.code] = true;
           this.cb.onAnyInteraction();
@@ -1992,7 +2270,6 @@
 
         const v = new THREE.Vector2(x, y);
         if (v.length() > 1) v.normalize();
-        // بالضغط على Alt يمشي ببطء، وبدونها يركض
         if (this.keys['AltLeft'] && v.length() > 0) v.multiplyScalar(0.45);
         return v;
       }
@@ -2013,16 +2290,15 @@
         this.renderer.toneMappingExposure = 1.08;
 
         this.scene = new THREE.Scene();
-        this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 140);
+        this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 140);
 
         this.sound = new SoundEngine();
-        this.toonFactory = new ToonMaterialFactory();
-        this.arena = new ArenaWorld(this.scene, this.toonFactory);
-        this.character = new AnimeCharacter(this.scene, this.toonFactory);
+        this.artFactory = new AnimeArtFactory();
+        this.arena = new ArenaWorld(this.scene, this.artFactory);
+        this.character = new MakimaCharacter(this.scene, this.artFactory);
         this.effects = new EffectsSystem(this.scene);
         this.tpCam = new ThirdPersonCamera(this.camera);
 
-        // حالة اللاعب والفيزياء
         this.pos = new THREE.Vector3(0, 0, 2.5);
         this.vel = new THREE.Vector3(0, 0, 0);
         this.facingAngle = Math.PI;
@@ -2030,7 +2306,6 @@
         this.jumpCount = 0;
         this.maxJumps = 2;
 
-        // حالة القتال والكومبو والاندفاع
         this.stamina = 100;
         this.dashTimer = 0;
         this.dashDir = new THREE.Vector3();
@@ -2057,7 +2332,6 @@
         this.bindUIButtons();
         window.addEventListener('resize', () => this.onResize());
 
-        // إخفاء شاشة التحميل بعد تجهيز أول إطار
         setTimeout(() => {
           const loader = document.getElementById('loading-screen');
           loader.style.opacity = '0';
@@ -2069,6 +2343,12 @@
       }
 
       bindUIButtons() {
+        const coatBtn = document.getElementById('btn-coat');
+        coatBtn.addEventListener('click', () => {
+          const visible = this.character.toggleCoat();
+          coatBtn.textContent = visible ? '🧥 المعطف: ظاهر' : '🧥 المعطف: مخفي';
+        });
+
         document.getElementById('btn-reset-pos').addEventListener('click', () => {
           this.pos.set(0, 0, 2.5);
           this.vel.set(0, 0, 0);
@@ -2078,7 +2358,7 @@
         const soundBtn = document.getElementById('btn-sound');
         soundBtn.addEventListener('click', () => {
           const on = this.sound.toggle();
-          soundBtn.textContent = on ? '🔊 الصوت: مفعل' : '🔇 الصوت: صامت';
+          soundBtn.textContent = on ? '🔊 الصوت' : '🔇 صامت';
         });
 
         document.getElementById('glb-input').addEventListener('change', (e) => {
@@ -2097,7 +2377,7 @@
         this.sound.playJump(isDouble);
         this.effects.spawnShockwaveRing(
           this.pos,
-          isDouble ? 0xf472b6 : 0x38bdf8,
+          isDouble ? 0xfacc15 : 0xef4444,
           isDouble ? 2.4 : 1.7
         );
       }
@@ -2119,12 +2399,11 @@
           this.dashDir.set(Math.sin(this.facingAngle), 0, Math.cos(this.facingAngle));
         }
 
-        this.effects.spawnShockwaveRing(this.pos, 0xc084fc, 2.2);
-        this.effects.spawnSparks(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xc084fc, 10);
+        this.effects.spawnShockwaveRing(this.pos, 0xef4444, 2.2);
+        this.effects.spawnSparks(this.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xef4444, 10);
       }
 
       triggerAttack() {
-        // إذا كانت تضرب حالياً، نحفظ الضربة التالية في الطابور
         if (this.attackTimer > 0) {
           if (this.attackTimer < this.attackDuration * 0.72 && this.comboStep < 3) {
             this.queuedNextAttack = true;
@@ -2143,7 +2422,6 @@
         this.queuedNextAttack = false;
         this.hitTargetsThisSwing.clear();
 
-        // توجيه تلقائي ناعم نحو أقرب دمية تدريب قريبة لتسهيل القتال باللمس
         let nearestDummy = null;
         let minDist = 3.8;
         for (const d of this.arena.dummies) {
@@ -2159,7 +2437,6 @@
           this.facingAngle = Math.atan2(toTarget.x, toTarget.z);
         }
 
-        // اندفاعة صغيرة للأمام مع كل ضربة سيف
         const lungeSpeed = this.comboStep === 3 ? 6.5 : 3.8;
         this.vel.x = Math.sin(this.facingAngle) * lungeSpeed;
         this.vel.z = Math.cos(this.facingAngle) * lungeSpeed;
@@ -2173,7 +2450,6 @@
       checkSwordCollisions() {
         if (this.attackTimer <= 0) return;
         const progress = 1 - this.attackTimer / this.attackDuration;
-        // نافذة الضرر الفعالة أثناء أرجحة السيف
         if (progress < 0.15 || progress > 0.85) return;
 
         const { tip } = this.character.getSwordWorldSegment();
@@ -2200,7 +2476,6 @@
               dummy.group.visible = false;
             }
 
-            // تحديث الكومبو وتأثيرات الإصابة
             this.totalComboHits++;
             this.comboDisplayTimer = 2.6;
             this.updateComboHUD();
@@ -2209,7 +2484,7 @@
             this.cameraShake = isCrit ? 0.18 : 0.09;
             this.sound.playHit(isCrit);
 
-            this.effects.spawnSparks(dummyCenter, isCrit ? 0xfacc15 : 0xff5d9e, isCrit ? 24 : 14);
+            this.effects.spawnSparks(dummyCenter, isCrit ? 0xfacc15 : 0xef4444, isCrit ? 24 : 14);
             this.spawnDamagePopup(dummyCenter.clone().add(new THREE.Vector3(0, 0.7, 0)), dmg, isCrit);
           }
         }
@@ -2242,7 +2517,6 @@
       }
 
       update(dt, elapsed) {
-        // تأثير Hitstop لحظي عند الضربة القوية
         if (this.hitstopTimer > 0) {
           this.hitstopTimer -= dt;
           this.effects.update(dt * 0.25, elapsed);
@@ -2253,13 +2527,11 @@
 
         this.cameraShake = Math.max(0, this.cameraShake - dt * 1.4);
 
-        // تجديد طاقة الاندفاع (Stamina)
         if (this.dashTimer <= 0) {
           this.stamina = Math.min(100, this.stamina + 24 * dt);
         }
         document.getElementById('stamina-bar').style.width = `${this.stamina}%`;
 
-        // مؤقت نافذة الكومبو
         if (this.comboWindowTimer > 0) this.comboWindowTimer -= dt;
         if (this.comboDisplayTimer > 0) {
           this.comboDisplayTimer -= dt;
@@ -2269,7 +2541,6 @@
           }
         }
 
-        // حركة اللاعب بالنسبة لاتجاه الكاميرا
         const moveInput = this.input.getMovementInput();
         const inputStrength = moveInput.length();
         const isRunning = inputStrength > 0.58;
@@ -2303,7 +2574,6 @@
           this.vel.x = THREE.MathUtils.lerp(this.vel.x, wishDir.x * targetSpeed, accel);
           this.vel.z = THREE.MathUtils.lerp(this.vel.z, wishDir.z * targetSpeed, accel);
 
-          // تدوير الشخصية بسلاسة نحو اتجاه الحركة
           const desiredAngle = Math.atan2(wishDir.x, wishDir.z);
           let diff = desiredAngle - this.facingAngle;
           while (diff < -Math.PI) diff += Math.PI * 2;
@@ -2315,12 +2585,10 @@
           this.vel.z = THREE.MathUtils.lerp(this.vel.z, 0, decel);
         }
 
-        // الجاذبية والتصادم مع الأرض والمنصات
         this.vel.y -= 24 * dt;
         const prevY = this.pos.y;
         this.pos.addScaledVector(this.vel, dt);
 
-        // حدود الساحة الدائرية (نصف القطر 22.5)
         const distFromCenter = Math.hypot(this.pos.x, this.pos.z);
         if (distFromCenter > 22.5) {
           const ratio = 22.5 / distFromCenter;
@@ -2328,7 +2596,6 @@
           this.pos.z *= ratio;
         }
 
-        // فحص الوقوف على المنصات المرتفعة
         let landedOnPlatform = false;
         if (this.vel.y <= 0) {
           for (const p of this.arena.platforms) {
@@ -2357,11 +2624,9 @@
           this.isGrounded = false;
         }
 
-        // تحديث موقع واتجاه الشخصية
         this.character.root.position.copy(this.pos);
         this.character.root.rotation.y = this.facingAngle;
 
-        // تحديد حالة التحريك الحالية وعرضها في الواجهة
         const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
         let animState = 'IDLE';
         let arabicLabel = 'وقوف';
@@ -2397,19 +2662,17 @@
           this.jumpCount === 2 && this.vel.y > 0
         );
 
-        // تسجيل أثر السيف الضوئي وفحص إصابات الدمى
         const { base, tip } = this.character.getSwordWorldSegment();
         this.effects.recordSlashPoint(base, tip, this.attackTimer > 0, this.comboStep);
         this.checkSwordCollisions();
 
-        // تحديث دمى التدريب
         for (const d of this.arena.dummies) {
           if (d.hp <= 0) {
             d.respawnTimer -= dt;
             if (d.respawnTimer <= 0) {
               d.hp = d.maxHp;
               d.group.visible = true;
-              this.effects.spawnShockwaveRing(d.group.position, 0x818cf8, 2.0);
+              this.effects.spawnShockwaveRing(d.group.position, 0xef4444, 2.0);
             }
             continue;
           }
@@ -2422,7 +2685,7 @@
           }
           if (d.hitFlash > 0) {
             d.hitFlash -= dt;
-            d.body.material.emissive.setHex(0xff3366);
+            d.body.material.emissive.setHex(0xdc2626);
             d.body.material.emissiveIntensity = 0.75;
           } else {
             d.body.material.emissive.setHex(0x000000);
@@ -2449,7 +2712,6 @@
       }
     }
 
-    // تشغيل المحرك عند جاهزية الصفحة
     window.addEventListener('DOMContentLoaded', () => {
       new GameEngine();
     });
