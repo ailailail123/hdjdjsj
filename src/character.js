@@ -1,6 +1,6 @@
 // =========================================
 // src/character.js
-// تحميل مجسم الشخصية الخارجي (.glb) باستخدام GLTFLoader
+// كود كامل لتحميل مجسم الشخصية ./assets/character.glb
 // وربطه بالحركة، السيف، الدروع، والحقيبة
 // =========================================
 
@@ -8,12 +8,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { GAME_CONFIG } from "./config.js";
 
-// =========================================
-// إعدادات سهلة التعديل حسب شكل مجسمك بعد المعاينة
-// =========================================
+// إعدادات أساسية سهلة التعديل من الأعلى عند الحاجة
 const MODEL_PATH = "./assets/character.glb";
-const TARGET_HEIGHT = 1.75; // ارتفاع الشخصية التقريبي في المشهد
-const FRONT_Y_OFFSET = 0; // عدّلها (مثلاً Math.PI أو -Math.PI/2) إذا كان وجه الشخصية ينظر لجانب أو للخلف
+const TARGET_HEIGHT = 1.75;
+const FRONT_Y_OFFSET = 0; // عدّلها إلى Math.PI أو Math.PI / 2 أو -Math.PI / 2 إذا كان اتجاه الشخصية مقلوباً
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
@@ -26,9 +24,16 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // =========================================
+  // مؤشر مؤقت يظهر أثناء التحميل للتأكد أن الملف يعمل داخل المشهد
+  const loadingIndicator = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.2, 1.0, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.5 })
+  );
+  loadingIndicator.position.y = 0.9;
+  loadingIndicator.castShadow = true;
+  modelContainer.add(loadingIndicator);
+
   // السيف المرتبط بالشخصية
-  // =========================================
   const swordGroup = new THREE.Group();
 
   const gripMesh = new THREE.Mesh(
@@ -65,14 +70,13 @@ export function createAnimeCharacter(scene, state) {
   bladeMesh.castShadow = true;
   swordGroup.add(bladeMesh);
 
-  // نقطة افتراضية لتثبيت السيف إذا لم نجد عظمة يد يمنى داخل المجسم
   const fallbackSwordMount = new THREE.Group();
   fallbackSwordMount.position.set(-0.34, 1.05, 0.22);
   fallbackSwordMount.rotation.set(Math.PI * 0.35, 0, 0);
   bodyPivot.add(fallbackSwordMount);
   fallbackSwordMount.add(swordGroup);
 
-  // هالة/درع يظهر عند ارتداء درع أو تميمة من الحقيبة
+  // درع/هالة تظهر عند ارتداء درع أو تميمة من الحقيبة
   const armorAuraMat = new THREE.MeshStandardMaterial({
     color: 0x475569,
     metalness: 0.75,
@@ -89,9 +93,6 @@ export function createAnimeCharacter(scene, state) {
   armorAuraMesh.visible = false;
   bodyPivot.add(armorAuraMesh);
 
-  // =========================================
-  // حالة التحميل والأنيميشن والعظام
-  // =========================================
   let loadedModel = null;
   let mixer = null;
   let actions = {};
@@ -101,16 +102,15 @@ export function createAnimeCharacter(scene, state) {
   let attackAnimTimer = 0;
   const attackAnimDuration = 0.28;
   let walkCycle = 0;
-  let proportionOffset = { bust: 0, glute: 0 };
 
-  function updateLoadingUI(text, pct = null) {
+  function setStatus(message, pct = null) {
     const fill = document.getElementById("loading-bar-fill");
     const txt = document.getElementById("loading-text");
     if (pct !== null && fill) {
       fill.style.width = `${pct}%`;
     }
-    if (txt && text) {
-      txt.textContent = text;
+    if (txt && message) {
+      txt.textContent = message;
     }
   }
 
@@ -148,9 +148,7 @@ export function createAnimeCharacter(scene, state) {
       if (mat.emissiveMap) {
         mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
       }
-      if (mat.transparent || (mat.alphaMap && mat.alphaTest > 0)) {
-        mat.side = THREE.DoubleSide;
-      }
+      mat.side = THREE.DoubleSide;
       mat.needsUpdate = true;
     }
   }
@@ -172,14 +170,9 @@ export function createAnimeCharacter(scene, state) {
         if (!actions.idle) actions.idle = action;
       } else if (lower.includes("run") || lower.includes("sprint") || lower.includes("dash")) {
         if (!actions.run) actions.run = action;
-      } else if (lower.includes("walk") || lower.includes("move") || lower.includes("locomotion")) {
+      } else if (lower.includes("walk") || lower.includes("move")) {
         if (!actions.walk) actions.walk = action;
-      } else if (
-        lower.includes("attack") ||
-        lower.includes("slash") ||
-        lower.includes("swing") ||
-        lower.includes("hit")
-      ) {
+      } else if (lower.includes("attack") || lower.includes("slash") || lower.includes("swing")) {
         if (!actions.attack) {
           actions.attack = action;
           actions.attack.setLoop(THREE.LoopOnce, 1);
@@ -216,9 +209,7 @@ export function createAnimeCharacter(scene, state) {
 
     const box = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
     box.getSize(size);
-    box.getCenter(center);
 
     const scaleFactor = size.y > 0.0001 ? TARGET_HEIGHT / size.y : 1;
     model.scale.setScalar(scaleFactor);
@@ -233,20 +224,18 @@ export function createAnimeCharacter(scene, state) {
     model.position.y = -scaledBox.min.y;
   }
 
-  // =========================================
-  // تحميل ملف المجسم (.glb)
-  // =========================================
   const loader = new GLTFLoader();
   loader.load(
     MODEL_PATH,
     (gltf) => {
-      loadedModel = gltf.scene;
-      loadedModel.traverse(configureMaterials);
-      applyModelScaleAndGround(loadedModel);
+      const model = gltf.scene;
+      model.traverse(configureMaterials);
+      applyModelScaleAndGround(model);
 
+      modelContainer.remove(loadingIndicator);
+      loadedModel = model;
       modelContainer.add(loadedModel);
 
-      // ربط السيف بعظمة اليد اليمنى إذا وُجدت داخل المجسم
       rightHandBone = findRightHandBone(loadedModel);
       if (rightHandBone) {
         swordGroup.position.set(0, 0.06, 0.02);
@@ -259,36 +248,30 @@ export function createAnimeCharacter(scene, state) {
 
       setupAnimations(gltf);
       updateEquipmentVisuals(state);
-      updateLoadingUI("تم تحميل مجسم الشخصية بنجاح", 100);
+      setStatus("تم تحميل الشخصية بنجاح", 100);
     },
     (xhr) => {
       if (xhr && xhr.total > 0) {
         const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-        updateLoadingUI(`جاري تحميل مجسم الشخصية (.glb)... ${pct}%`, pct);
+        setStatus(`جاري تحميل مجسم الشخصية... ${pct}%`, pct);
       } else {
-        updateLoadingUI("جاري تحميل مجسم الشخصية (.glb)...");
+        setStatus("جاري تحميل مجسم الشخصية...");
       }
     },
-    (error) => {
-      console.error("تعذر تحميل ملف المجسم GLB من المسار:", MODEL_PATH, error);
-      updateLoadingUI("تعذر تحميل ملف الشخصية (.glb) — تحقق من مسار الملف");
+    (err) => {
+      console.error("فشل تحميل GLB:", err);
+      setStatus(`تعذر تحميل ${MODEL_PATH} — تحقق من وجود الملف و importmap`);
     }
   );
 
-  // =========================================
-  // واجهة التحكم والربط مع بقية أجزاء اللعبة
-  // =========================================
   function setBodyProportions(bustScale = 1.0, gluteScale = 1.0) {
-    proportionOffset.bust = bustScale - 1.0;
-    proportionOffset.glute = gluteScale - 1.0;
-
     if (!loadedModel) return;
     loadedModel.traverse((obj) => {
       if (!obj.isMesh) return;
       const n = (obj.name || "").toLowerCase();
-      if (n.includes("chest") || n.includes("bust") || n.includes("breast")) {
+      if (n.includes("chest") || n.includes("bust")) {
         obj.scale.setScalar(bustScale);
-      } else if (n.includes("hip") || n.includes("glute") || n.includes("pelvis")) {
+      } else if (n.includes("hip") || n.includes("glute")) {
         obj.scale.x = gluteScale;
         obj.scale.z = gluteScale;
       }
@@ -342,7 +325,6 @@ export function createAnimeCharacter(scene, state) {
     const attackProgress =
       attackAnimTimer > 0 ? 1 - attackAnimTimer / attackAnimDuration : 0;
 
-    // تبديل الحركات المدمجة إذا كانت متوفرة في ملف الـ GLB
     if (mixer && !actions.attack?.isRunning()) {
       if (isDashing && (actions.run || actions.walk)) {
         switchAction(actions.run || actions.walk, 0.08);
@@ -353,8 +335,7 @@ export function createAnimeCharacter(scene, state) {
       }
     }
 
-    // حركة احتياطية سلسة للجسم إذا لم تكن هناك حركات مدمجة داخل ملف الـ GLB
-    if (!mixer && loadedModel) {
+    if (!mixer) {
       if (isDashing) {
         bodyPivot.rotation.x = 0.24;
         modelContainer.position.y = 0;
@@ -369,7 +350,6 @@ export function createAnimeCharacter(scene, state) {
       }
     }
 
-    // حركة السيف الاحتياطية إذا لم يتم ربطه بعظمة يد
     if (!rightHandBone) {
       if (attackProgress > 0) {
         const arc = Math.sin(attackProgress * Math.PI);
