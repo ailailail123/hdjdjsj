@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ماكيما 3D — عالم طوكيو المفتوح (60+ FPS)</title>
 
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/": "https://cdn.jsdelivr.net/npm/three@0.164.1/"
+      }
+    }
+  </script>
+
   <script>
     window.__gameErrors = [];
     window.__logGameError = function(source, err) {
@@ -301,22 +310,7 @@
   </div>
 
   <script type="module">
-    async function loadThreeModule() {
-      const urls = [
-        'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js',
-        'https://esm.sh/three@0.164.1'
-      ];
-      for (const u of urls) {
-        try {
-          return await import(u);
-        } catch (err) {
-          window.__logGameError('ThreeCDN', `${u} -> ${err.message}`);
-        }
-      }
-      throw new Error('تعذر تحميل مكتبة Three.js من جميع المصادر.');
-    }
-
-    const THREE = await loadThreeModule();
+    import * as THREE from 'three';
 
     // إتاحة THREE عالمياً لأي ملف خارجي قد يقرأ window.THREE
     window.THREE = THREE;
@@ -337,7 +331,6 @@
       })
     ]);
 
-    // محرك صوت مدمج خفيف وسريع
     class SoundEngine {
       constructor() {
         this.ctx = null;
@@ -395,7 +388,6 @@
       }
     }
 
-    // أدوات البناء الهندسي للمجسم
     function mergeStaticEntries(entries) {
       const prepared = [];
       let totalVerts = 0;
@@ -1631,9 +1623,6 @@
       }
     }
 
-    // ========================================================================
-    // تهيئة المشهد والملفات المعزولة الثلاثة
-    // ========================================================================
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({
       canvas,
@@ -1727,7 +1716,6 @@
       }
     }
 
-    // القدرات المربوطة بالملفات الثلاثة
     function triggerAttack() {
       if (player.state === 'BANG' || player.state === 'CRUSH') return;
       player.comboStep = (player.comboStep % 3) + 1;
@@ -1838,7 +1826,6 @@
       soundEngine.playDash();
     }
 
-    // التحكم واللمس والكيبورد
     const joy = { x: 0, y: 0 };
     const joyZone = document.getElementById('joy-zone');
     const joyKnob = document.getElementById('joy-knob');
@@ -1973,7 +1960,6 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // الحلقة الرئيسية
     let lastTime = performance.now();
     let fpsCounter = 0, fpsTimer = lastTime;
     const fpsPill = document.getElementById('fps-pill');
@@ -2082,7 +2068,6 @@
         player.isDoubleJumping, player.isLevitating
       );
 
-      // أثر السيف وضربات السيف
       const seg = rig.getSwordWorldSegment();
       effects.recordSlashPoint(seg.base, seg.tip, player.state === 'ATTACK' && atkProg > 0.12 && atkProg < 0.88, player.comboStep);
 
@@ -2100,7 +2085,6 @@
         });
       }
 
-      // تحديث الملفات المعزولة الثلاثة
       cityWorld.update(dt, player.pos);
       effects.update(dt, player.pos, player.isLevitating, elapsed);
       npcManager.update(dt, elapsed, player.pos, camera.position, (dmg) => {
