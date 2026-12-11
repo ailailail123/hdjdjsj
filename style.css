@@ -1,12 +1,9 @@
 /* =========================================
-   Crimson Souls - Main Stylesheet
-   مصمم للآيباد والمتصفحات الحديثة بدقة عالية
+   style.css - تنسيق كامل متوافق مع index.html واللمس على الآيباد
    ========================================= */
 
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -14,16 +11,20 @@
 
 html,
 body {
+  margin: 0;
+  padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #0b0e14;
-  color: #f3f4f6;
+  background-color: #0b0f17;
+  color: #f8fafc;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   touch-action: none;
 }
 
-#game-canvas {
+/* حاوية المشهد ثلاثي الأبعاد */
+#canvas-container,
+canvas {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -32,586 +33,250 @@ body {
   z-index: 1;
 }
 
-.hidden {
-  display: none !important;
-}
-
-/* =========================================
-   1. شاشة التحميل والدخول الاحترافية
-   ========================================= */
-.overlay {
+/* شاشة التحميل */
+#loading-screen,
+.loading-screen {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 100;
+  background: #090d14;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at center, rgba(20, 24, 36, 0.55) 0%, rgba(7, 9, 14, 0.92) 100%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition: opacity 0.5s ease, visibility 0.5s ease;
+  padding: 20px;
+  transition: opacity 0.25s ease;
 }
 
-.overlay.fade-out {
+#loading-screen.hidden,
+.loading-screen.hidden,
+#loading-screen.fade-out {
   opacity: 0;
-  visibility: hidden;
-}
-
-.intro-vignette {
-  position: absolute;
-  inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.85);
+  display: none;
 }
 
-.intro-content {
-  position: relative;
-  z-index: 2;
+.loading-card {
+  width: min(420px, 92vw);
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 16px;
+  padding: 24px 20px;
   text-align: center;
-  padding: 28px 36px;
-  max-width: 520px;
-  width: 90%;
-  background: rgba(15, 19, 29, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-}
-
-.game-emblem {
-  font-size: 42px;
-  margin-bottom: 10px;
-  filter: drop-shadow(0 0 14px rgba(239, 68, 68, 0.55));
 }
 
 .game-title {
-  font-size: clamp(28px, 5vw, 44px);
-  font-weight: 800;
-  letter-spacing: 3px;
-  color: #ffffff;
-  text-shadow: 0 4px 20px rgba(220, 38, 38, 0.45);
+  margin: 0 0 10px;
+  font-size: 1.5rem;
 }
 
-.game-subtitle {
-  margin-top: 8px;
-  font-size: 14px;
+.loading-text {
+  margin: 0 0 14px;
+  font-size: 0.95rem;
   color: #cbd5e1;
 }
 
-.loading-box {
-  margin-top: 26px;
-}
-
-.loading-bar-bg {
+.loading-bar-track {
   width: 100%;
   height: 10px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .loading-bar-fill {
   width: 0%;
   height: 100%;
-  background: linear-gradient(90deg, #dc2626, #f59e0b);
-  border-radius: 999px;
-  transition: width 0.25s ease;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  transition: width 0.2s ease;
 }
 
-.loading-text {
-  display: block;
-  margin-top: 10px;
-  font-size: 13px;
-  color: #94a3b8;
-}
-
-.primary-btn {
-  margin-top: 24px;
-  padding: 14px 36px;
-  font-size: 17px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 14px;
-  cursor: pointer;
-  box-shadow: 0 10px 28px rgba(220, 38, 38, 0.4);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.primary-btn:active {
-  transform: scale(0.96);
-}
-
-/* =========================================
-   2. واجهة اللعب الرئيسية (HUD)
-   ========================================= */
-.hud-layer {
+/* واجهة المستخدم فوق المشهد */
+#game-ui,
+.game-ui {
   position: fixed;
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
-.status-panel {
-  pointer-events: auto;
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
-  width: min(310px, 44vw);
-  background: rgba(13, 17, 26, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 16px;
-  padding: 12px 14px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-}
-
-.character-header {
+/* الشريط العلوي */
+#hud-top,
+.hud-top {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
 }
 
-.avatar-badge {
-  background: linear-gradient(135deg, #f59e0b, #b45309);
-  color: #090c10;
-  font-weight: 800;
-  font-size: 13px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  white-space: nowrap;
-}
-
-.char-name {
-  font-size: 14px;
-  font-weight: 700;
-  color: #f8fafc;
-}
-
-.weapon-rank {
-  font-size: 12px;
-  color: #fbbf24;
-  margin-top: 2px;
+#player-stats,
+.player-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 180px;
+  pointer-events: auto;
 }
 
 .stat-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 7px;
 }
 
 .stat-label {
-  width: 26px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #cbd5e1;
-  text-align: center;
+  font-size: 0.8rem;
+  min-width: 42px;
 }
 
-.bar-track {
-  position: relative;
-  flex: 1;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
+.bar-wrap {
+  width: 150px;
+  height: 12px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .bar-fill {
   height: 100%;
-  transition: width 0.2s ease;
+  width: 100%;
+  transition: width 0.15s ease;
 }
 
 .hp-fill {
-  background: linear-gradient(90deg, #b91c1c, #ef4444);
+  background: #ef4444;
 }
 
-.mp-fill {
-  background: linear-gradient(90deg, #1d4ed8, #38bdf8);
+.stamina-fill {
+  background: #22c55e;
 }
 
-.xp-fill {
-  background: linear-gradient(90deg, #15803d, #4ade80);
-}
-
-.bar-value {
-  position: absolute;
-  inset: 0;
+#hud-actions,
+.hud-actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 700;
-  color: #ffffff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-/* أزرار أعلى اليسار */
-.top-actions {
+  gap: 8px;
   pointer-events: auto;
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  left: max(16px, env(safe-area-inset-left));
-  display: flex;
-  gap: 10px;
 }
 
-.icon-action-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 14px;
-  background: rgba(15, 20, 31, 0.82);
-  color: #f8fafc;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: transform 0.12s ease, background 0.15s ease;
-}
-
-.icon-action-btn:active {
-  transform: scale(0.95);
-  background: rgba(30, 41, 59, 0.92);
-}
-
-/* إشعارات منتصف الشاشة */
-.toast-banner {
-  position: absolute;
-  top: 22%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 10px 22px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(251, 191, 36, 0.5);
-  color: #fde68a;
-  font-size: 14px;
-  font-weight: 700;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-  white-space: nowrap;
-}
-
-/* =========================================
-   3. التحكم باللمس للآيباد
-   ========================================= */
-.touch-controls {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.joystick-zone {
-  pointer-events: auto;
-  position: absolute;
-  bottom: max(22px, env(safe-area-inset-bottom));
-  left: max(24px, env(safe-area-inset-left));
-  width: 144px;
-  height: 144px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.joystick-base {
-  position: relative;
-  width: 124px;
-  height: 124px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.joystick-stick {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
-  transform: translate(0px, 0px);
-}
-
-.combat-pad {
-  pointer-events: auto;
-  position: absolute;
-  bottom: max(22px, env(safe-area-inset-bottom));
-  right: max(24px, env(safe-area-inset-right));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.skills-arc {
-  display: flex;
-  gap: 10px;
-}
-
-.skill-btn {
-  position: relative;
-  width: 54px;
-  height: 54px;
-  border-radius: 14px;
+.hud-btn,
+.close-btn,
+.action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(15, 23, 42, 0.85);
-  border: 1.5px solid rgba(56, 189, 248, 0.5);
-  color: #ffffff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  color: #f8fafc;
+  border-radius: 12px;
+  font-weight: 600;
   cursor: pointer;
-  overflow: hidden;
+  touch-action: manipulation;
+  pointer-events: auto;
 }
 
-.skill-btn.locked {
-  border-color: rgba(148, 163, 184, 0.35);
-  background: rgba(15, 18, 25, 0.72);
-  opacity: 0.78;
+.hud-btn {
+  padding: 10px 16px;
+  font-size: 0.9rem;
 }
 
-.skill-icon {
-  font-size: 18px;
+.hud-btn:active,
+.close-btn:active,
+.action-btn:active {
+  transform: scale(0.95);
 }
 
-.lock-tag {
-  font-size: 9px;
-  font-weight: 700;
-  color: #fbbf24;
-  margin-top: 2px;
-}
-
-.skill-btn:not(.locked) .lock-tag {
-  color: #38bdf8;
-}
-
-.main-buttons {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.action-circle {
-  position: relative;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  overflow: hidden;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-}
-
-.action-circle:active {
-  transform: scale(0.93);
-}
-
-.dash-btn {
-  width: 66px;
-  height: 66px;
-  font-size: 12px;
-  background: linear-gradient(135deg, #0284c7, #1e3a8a);
-}
-
-.attack-btn {
-  width: 82px;
-  height: 82px;
-  font-size: 28px;
-  background: linear-gradient(135deg, #dc2626, #7f1d1d);
-}
-
-.cooldown-overlay {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 0%;
-  background: rgba(0, 0, 0, 0.65);
-  pointer-events: none;
-  transition: height 0.08s linear;
-}
-
-/* =========================================
-   4. نافذة الحقيبة والمعدات
-   ========================================= */
-.modal-backdrop {
+/* نافذة الحقيبة */
+#inventory-panel,
+.inventory-panel {
   position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: rgba(4, 6, 10, 0.75);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, 90vw);
+  max-height: 75vh;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 16px;
+  padding: 16px;
+  z-index: 50;
+  overflow-y: auto;
+  pointer-events: auto;
 }
 
-.inventory-window {
-  width: min(760px, 95vw);
-  max-height: 85vh;
-  background: #111622;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 20px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+#inventory-panel.hidden,
+.inventory-panel.hidden,
+.hidden {
+  display: none !important;
 }
 
-.modal-header {
+.inventory-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  background: rgba(255, 255, 255, 0.04);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.modal-header h2 {
-  font-size: 17px;
-}
-
-.close-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.inventory-body {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr;
-  gap: 16px;
-  padding: 18px;
-  overflow-y: auto;
-}
-
-.equipped-section,
-.bag-section {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 14px;
-}
-
-.equipped-section h3,
-.bag-section h3 {
-  font-size: 14px;
-  color: #cbd5e1;
   margin-bottom: 12px;
 }
 
-.equipped-slots {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.inventory-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
 }
 
-.equip-slot {
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.close-btn {
+  padding: 6px 12px;
+  font-size: 0.85rem;
 }
 
-.slot-title {
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.stats-summary {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fbbf24;
-}
-
-.inventory-grid {
+.inventory-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   gap: 10px;
 }
 
-.item-card {
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 10px;
+/* أدوات التحكم باللمس: الجويستيك يسار والأزرار يمين */
+#touch-controls,
+.touch-controls {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+#joystick-zone,
+.joystick-zone {
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#action-buttons,
+.action-buttons {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.15s ease;
+  gap: 12px;
+  pointer-events: auto;
 }
 
-.item-card:active {
-  transform: scale(0.96);
+.action-btn {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  font-size: 0.95rem;
 }
 
-.item-card.equipped {
-  border-color: #22c55e;
-  box-shadow: 0 0 12px rgba(34, 197, 94, 0.25);
+.attack-btn {
+  background: rgba(220, 38, 38, 0.85);
 }
 
-.item-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: #f8fafc;
-}
-
-.item-desc {
-  font-size: 11px;
-  color: #94a3b8;
-  line-height: 1.35;
-}
-
-.item-badge {
-  align-self: flex-start;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: rgba(56, 189, 248, 0.16);
-  color: #7dd3fc;
-}
-
-.item-card.equipped .item-badge {
-  background: rgba(34, 197, 94, 0.2);
-  color: #86efac;
-}
-
-@media (max-width: 640px) {
-  .inventory-body {
-    grid-template-columns: 1fr;
-  }
-
-  .status-panel {
-    width: min(260px, 52vw);
-  }
+.dash-btn {
+  background: rgba(2, 132, 199, 0.85);
 }
