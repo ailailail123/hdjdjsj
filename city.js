@@ -1,13 +1,26 @@
 // ============================================================================
-// city.js — عالم طوكيو الحديثة 3D (شوارع، أفرع، إشارات مرور، سيارات، وذكاء اصطناعي قتالي)
+// city.js — عالم طوكيو الحديثة 3D (الشوارع، الأفرع، المباني، إشارات المرور، والسيارات)
 // ============================================================================
 import * as THREE from 'three';
 
+// ============================================================================
+// 1. إحداثيات مناطق طوكيو (جاهزة للمهام، الانتقال السريع، أو ظهور الزعماء مستقبلاً)
+// ============================================================================
+export const CITY_LANDMARKS = {
+  SHIBUYA_CROSSING: { name: 'ساحة شيبويا المركزية', x: -9.5, z: 9.5 },
+  SHINJUKU_ALLEY:   { name: 'زقاق شينجوكو الجانبي', x: -30.0, z: -26.0 },
+  DOJO_DISTRICT:    { name: 'حي الدوجو الشمالي',   x: 26.0, z: -51.0 },
+  EAST_PLAZA:       { name: 'الساحة الشرقية',       x: 51.0, z: 26.0 }
+};
+
+// ============================================================================
+// 2. بناء وإدارة مدينة طوكيو (TokyoCityWorld)
+// ============================================================================
 export class TokyoCityWorld {
   constructor(scene) {
     this.scene = scene;
 
-    // [ANTI-GLITCH] طبقات الارتفاع لمنع تداخل الأسطح (Z-Fighting)
+    // [ANTI-GLITCH] طبقات ارتفاع ثابتة لمنع تداخل الأسطح والوميض (Z-Fighting)
     this.Y_ROAD = 0.0;
     this.Y_MARKING = 0.015;
     this.Y_SIDEWALK = 0.14;
@@ -19,14 +32,10 @@ export class TokyoCityWorld {
     this.mainRoads = [-120, -60, 0, 60, 120];
     this.sideAlleys = [-90, -30, 30, 90];
 
-    // مصفوفات الأنظمة التفاعلية
-    this.colliders = [];          // تصادم المباني والجدران
-    this.intersections = [];      // التقاطعات وإشارات المرور
-    this.cars = [];               // السيارات الذكية
-    this.npcs = [];               // شخصيات الذكاء الاصطناعي (مشاة + مقاتلين)
-    this.projectiles = [];        // مقذوفات السحر وموجات الطاقة
-    this.cityEffects = [];        // مؤثرات بصرية للقتال
-    this.walkNodes = [];          // شبكة نقاط المشي على الأرصفة
+    // مصفوفات البيئة والتفاعل
+    this.colliders = [];      // حدود تصادم المباني والجدران (تُستخدم للاعب وملف npcs.js)
+    this.intersections = [];  // التقاطعات وإشارات المرور
+    this.cars = [];           // السيارات الذكية
 
     // مؤقت دورة إشارات المرور
     this.trafficTimer = 0;
@@ -38,16 +47,13 @@ export class TokyoCityWorld {
     this.buildTokyoBuildings();
     this.buildStreetProps();
     this.buildTrafficLights();
-    this.buildWalkwayNetwork();
     this.spawnTrafficCars();
-    this.spawnCityNPCs();
   }
 
   // ==========================================================================
-  // 1. الخامات واللافتات اليابانية المولّدة برمجياً (Canvas Textures)
+  // 3. الخامات واللافتات اليابانية المولّدة برمجياً (Canvas Textures)
   // ==========================================================================
   initTexturesAndMaterials() {
-    // تدرج إضاءة أنمي ناعم
     const toonColors = new Uint8Array([
       110, 115, 135, 255,
       165, 170, 190, 255,
@@ -58,11 +64,6 @@ export class TokyoCityWorld {
     this.gradientMap.minFilter = THREE.LinearFilter;
     this.gradientMap.magFilter = THREE.LinearFilter;
     this.gradientMap.needsUpdate = true;
-
-    this.outlineMat = new THREE.MeshBasicMaterial({
-      color: 0x11131f,
-      side: THREE.BackSide
-    });
 
     // خامة الأسفلت
     const roadCanvas = document.createElement('canvas');
@@ -84,7 +85,7 @@ export class TokyoCityWorld {
       metalness: 0.08
     });
 
-    // خامة بلاط الأرصفة اليابانية
+    // خامة بلاط الأرصفة اليابانية مع الشريط الأصفر للمشاة
     const swCanvas = document.createElement('canvas');
     swCanvas.width = 128;
     swCanvas.height = 128;
@@ -97,9 +98,9 @@ export class TokyoCityWorld {
     sctx.strokeRect(66, 2, 60, 60);
     sctx.strokeRect(2, 66, 60, 60);
     sctx.strokeRect(66, 66, 60, 60);
-    // شريط أصفر للمشاة على حافة الرصيف (Tactile Paving)
     sctx.fillStyle = '#eab308';
     sctx.fillRect(0, 0, 128, 10);
+
     const swTex = new THREE.CanvasTexture(swCanvas);
     swTex.wrapS = swTex.wrapT = THREE.RepeatWrapping;
     swTex.repeat.set(4, 4);
@@ -108,7 +109,7 @@ export class TokyoCityWorld {
       roughness: 0.8
     });
 
-    // إنشاء 4 أنماط نوافذ ناطحات سحاب طوكيو (زجاج أزرق، مكاتب دافئة، شقق حديثة، برج داكن)
+    // 4 أنماط نوافذ ناطحات سحاب طوكيو
     this.buildingWallMats = [
       this.createBuildingFacadeMaterial('#1e293b', '#38bdf8', '#fef08a', 0.65),
       this.createBuildingFacadeMaterial('#27273a', '#fde047', '#f472b6', 0.58),
@@ -116,7 +117,7 @@ export class TokyoCityWorld {
       this.createBuildingFacadeMaterial('#2d2638', '#fb923c', '#a5f3fc', 0.52)
     ];
 
-    // لافتات نيون يابانية متنوعة
+    // لافتات نيون يابانية
     this.neonSignsData = [
       { text: '渋谷 TOKYO', bg: '#1e1b4b', fg: '#38bdf8', border: '#f472b6' },
       { text: '新宿アニメ', bg: '#3b0764', fg: '#f472b6', border: '#fde047' },
@@ -136,13 +137,11 @@ export class TokyoCityWorld {
     ctx.fillStyle = wallHex;
     ctx.fillRect(0, 0, 256, 512);
 
-    // أعمدة هيكلية عمودية للمبنى
     ctx.fillStyle = 'rgba(10, 12, 22, 0.45)';
     for (let x = 0; x < 256; x += 64) {
       ctx.fillRect(x, 0, 8, 512);
     }
 
-    // شبكة النوافذ المضيئة
     const cols = 4;
     const rows = 12;
     const padX = 14;
@@ -165,7 +164,6 @@ export class TokyoCityWorld {
         }
         ctx.fillRect(wx, wy, ww, wh);
 
-        // إطار النافذة
         ctx.strokeStyle = 'rgba(255,255,255,0.14)';
         ctx.lineWidth = 2;
         ctx.strokeRect(wx, wy, ww, wh);
@@ -219,29 +217,29 @@ export class TokyoCityWorld {
   }
 
   // ==========================================================================
-  // 2. سماء الغسق في طوكيو والإضاءة المتوازنة
+  // 4. سماء طوكيو والإضاءة المتوازنة (مع دعم التبديل بين الغسق والليل والنهار)
   // ==========================================================================
   buildSkyAndLighting() {
     this.scene.background = new THREE.Color(0x161b33);
     this.scene.fog = new THREE.FogExp2(0x161b33, 0.0062);
 
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e1b2e, 1.25);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e1b2e, 1.25);
+    this.scene.add(this.hemiLight);
 
-    const sun = new THREE.DirectionalLight(0xfff1f2, 1.65);
-    sun.position.set(45, 85, 35);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 220;
+    this.sunLight = new THREE.DirectionalLight(0xfff1f2, 1.65);
+    this.sunLight.position.set(45, 85, 35);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 220;
     const d = 85;
-    sun.shadow.camera.left = -d;
-    sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d;
-    sun.shadow.camera.bottom = -d;
-    this.scene.add(sun);
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.scene.add(this.sunLight);
 
-    // إضاءة نيون وردية/زرقاء خفيفة في ساحة شيبويا المركزية
+    // إضاءة نيون في ساحة شيبويا المركزية
     const shibuyaGlow1 = new THREE.PointLight(0x38bdf8, 2.2, 42);
     shibuyaGlow1.position.set(-14, 9, -14);
     this.scene.add(shibuyaGlow1);
@@ -251,11 +249,30 @@ export class TokyoCityWorld {
     this.scene.add(shibuyaGlow2);
   }
 
+  // [جاهز للمستقبل] تغيير إضاءة المدينة بين الغسق والليل والنهار
+  setAtmosphereMode(mode = 'DUSK') {
+    if (mode === 'NIGHT') {
+      this.scene.background.setHex(0x090b16);
+      this.scene.fog.color.setHex(0x090b16);
+      this.hemiLight.intensity = 0.75;
+      this.sunLight.intensity = 0.85;
+    } else if (mode === 'DAY') {
+      this.scene.background.setHex(0x7dd3fc);
+      this.scene.fog.color.setHex(0xbae6fd);
+      this.hemiLight.intensity = 1.65;
+      this.sunLight.intensity = 2.15;
+    } else {
+      this.scene.background.setHex(0x161b33);
+      this.scene.fog.color.setHex(0x161b33);
+      this.hemiLight.intensity = 1.25;
+      this.sunLight.intensity = 1.65;
+    }
+  }
+
   // ==========================================================================
-  // 3. بناء شبكة الشوارع الرئيسية والأفرع والأرصفة بدون أي تداخل
+  // 5. بناء شبكة الشوارع الرئيسية والأفرع والأرصفة بدون أي تداخل
   // ==========================================================================
   buildRoadsAndSidewalks() {
-    // أرضية الأسفلت الأساسية للمدينة بالكامل
     const groundGeo = new THREE.PlaneGeometry(290, 290);
     const ground = new THREE.Mesh(groundGeo, this.asphaltMat);
     ground.rotation.x = -Math.PI / 2;
@@ -263,26 +280,23 @@ export class TokyoCityWorld {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // خطوط المسارات البيضاء والصفراء على الشوارع الرئيسية
     const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // خطوط فاصلة بين الاتجاهين في الشوارع الرئيسية
+    // خطوط المسارات الصفراء في منتصف الشوارع الرئيسية
     this.mainRoads.forEach((coord) => {
-      // شارع عمودي (على طول Z)
       const vCenterLine = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 256), yellowLineMat);
       vCenterLine.rotation.x = -Math.PI / 2;
       vCenterLine.position.set(coord, this.Y_MARKING, 0);
       this.scene.add(vCenterLine);
 
-      // شارع أفقي (على طول X)
       const hCenterLine = new THREE.Mesh(new THREE.PlaneGeometry(256, 0.28), yellowLineMat);
       hCenterLine.rotation.x = -Math.PI / 2;
       hCenterLine.position.set(0, this.Y_MARKING, coord);
       this.scene.add(hCenterLine);
     });
 
-    // معابر المشاة (Zebra Crosswalks) عند كل تقاطع رئيسي
+    // معابر المشاة (Zebra Crosswalks) عند التقاطعات الرئيسية
     this.mainRoads.forEach((rx) => {
       this.mainRoads.forEach((rz) => {
         if (Math.abs(rx) > 100 || Math.abs(rz) > 100) return;
@@ -293,8 +307,7 @@ export class TokyoCityWorld {
       });
     });
 
-    // بناء المربعات السكنية والتجارية المرتفعة (الأرصفة) بين الشوارع والأفرع
-    // كل فاصل بين الشوارع الرئيسية هو 44 متر، وينقسم بفرع جانبي عرضه 6 متر إلى قطعتين (19 × 19 متر)
+    // المربعات السكنية والتجارية المرتفعة (الأرصفة) بين الشوارع والأفرع
     const blockIntervals = [
       [-112, -93], [-87, -68],
       [-52, -33],  [-27, -8],
@@ -314,7 +327,7 @@ export class TokyoCityWorld {
       });
     });
 
-    // [ANTI-GLITCH] جدران حدودية محيطة بالمدينة لمنع السقوط خارج الخريطة
+    // [ANTI-GLITCH] أسوار محيطة بالمدينة لمنع السقوط خارج حدود الخريطة
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
     const perim = this.CITY_LIMIT;
     const borderConfigs = [
@@ -352,7 +365,7 @@ export class TokyoCityWorld {
   }
 
   // ==========================================================================
-  // 4. بناء ناطحات السحاب والمتاجر اليابانية داخل كل بلوك
+  // 6. بناء ناطحات السحاب والمتاجر اليابانية داخل كل بلوك
   // ==========================================================================
   buildTokyoBuildings() {
     const blockIntervals = [
@@ -375,11 +388,9 @@ export class TokyoCityWorld {
       blockIntervals.forEach(([minZ, maxZ], iz) => {
         const cz = (minZ + maxZ) / 2;
 
-        // ترك مسافة 2.2 متر كرصيف مشاة حول كل مبنى لمنع أي تلامس مع الطريق
         const plotW = 14.6;
         const plotD = 14.6;
 
-        // جعل المباني القريبة من تقاطع شيبويا المركزي (0,0) أطول وأكثر إضاءة
         const distToCenter = Math.hypot(cx, cz);
         const baseHeight = distToCenter < 48
           ? 24 + pseudoRand() * 28
@@ -388,7 +399,6 @@ export class TokyoCityWorld {
         const matIndex = (ix + iz) % this.buildingWallMats.length;
         const wallMat = this.buildingWallMats[matIndex];
 
-        // الجسم الرئيسي للبرج
         const bGeo = new THREE.BoxGeometry(plotW, baseHeight, plotD);
         const building = new THREE.Mesh(bGeo, wallMat);
         building.position.set(cx, this.Y_SIDEWALK + baseHeight / 2, cz);
@@ -396,7 +406,6 @@ export class TokyoCityWorld {
         building.receiveShadow = true;
         this.scene.add(building);
 
-        // تسجيل حدود التصادم الدقيقة للمبنى
         this.registerCollider(
           cx - plotW / 2,
           cx + plotW / 2,
@@ -405,7 +414,6 @@ export class TokyoCityWorld {
           baseHeight + this.Y_SIDEWALK
         );
 
-        // واجهة الطابق الأرضي التجارية (Storefront Trim)
         const baseTrim = new THREE.Mesh(
           new THREE.BoxGeometry(plotW + 0.16, 3.4, plotD + 0.16),
           lobbyMat
@@ -413,7 +421,6 @@ export class TokyoCityWorld {
         baseTrim.position.set(cx, this.Y_SIDEWALK + 1.7, cz);
         this.scene.add(baseTrim);
 
-        // سطح المبنى + وحدات التكييف وهوائي طوكيو
         const roof = new THREE.Mesh(new THREE.BoxGeometry(plotW + 0.2, 0.5, plotD + 0.2), roofMat);
         roof.position.set(cx, this.Y_SIDEWALK + baseHeight + 0.25, cz);
         this.scene.add(roof);
@@ -427,7 +434,6 @@ export class TokyoCityWorld {
           this.scene.add(spire);
         }
 
-        // إضافة لافتات نيون يابانية على المباني المطلة على الشوارع الرئيسية
         if (Math.abs(cx) < 60 && Math.abs(cz) < 60 && pseudoRand() > 0.25) {
           const signCfg = this.neonSignsData[Math.floor(pseudoRand() * this.neonSignsData.length)];
           const isVertical = pseudoRand() > 0.45;
@@ -437,7 +443,6 @@ export class TokyoCityWorld {
           const signH = isVertical ? 6.2 : 1.5;
           const signMesh = new THREE.Mesh(new THREE.BoxGeometry(signW, signH, 0.25), signMat);
 
-          // تثبيت اللافتة على الواجهة الأقرب للشارع الرئيسي
           const faceZ = cz < 0 ? 1 : -1;
           signMesh.position.set(
             cx + (isVertical ? (cx < 0 ? 5.2 : -5.2) : 0),
@@ -451,7 +456,7 @@ export class TokyoCityWorld {
   }
 
   // ==========================================================================
-  // 5. تفاصيل الشارع الياباني (آلات البيع، أعمدة الإنارة، وأشجار الساكورا)
+  // 7. تفاصيل الشارع الياباني (آلات البيع، أعمدة الإنارة، وأشجار الساكورا)
   // ==========================================================================
   buildStreetProps() {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
@@ -463,14 +468,12 @@ export class TokyoCityWorld {
     const trunkMat = new THREE.MeshToonMaterial({ color: 0x4a3531, gradientMap: this.gradientMap });
     const blossomMat = new THREE.MeshToonMaterial({ color: 0xff85c0, gradientMap: this.gradientMap });
 
-    // وضع أعمدة إنارة وآلات بيع يابانية عند أركان البلوكات الداخلية
     const propCoords = [-51.2, -33.8, -26.2, -8.8, 8.8, 26.2, 33.8, 51.2];
 
     propCoords.forEach((px, idx) => {
       propCoords.forEach((pz, jdx) => {
         if ((idx + jdx) % 2 !== 0) return;
 
-        // عمود إنارة شارع أنيق
         const lampGroup = new THREE.Group();
         lampGroup.position.set(px, this.Y_SIDEWALK, pz);
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.6, 10), poleMat);
@@ -486,7 +489,6 @@ export class TokyoCityWorld {
         lampGroup.add(bulb);
         this.scene.add(lampGroup);
 
-        // آلات بيع مشروبات يابانية مضيئة في الأفرع الجانبية
         if (Math.abs(px) === 33.8 || Math.abs(px) === 26.2) {
           const vmGroup = new THREE.Group();
           const vx = px + (px < 0 ? 1.2 : -1.2);
@@ -508,7 +510,6 @@ export class TokyoCityWorld {
       });
     });
 
-    // أشجار ساكورا على طول الشارع المركزي
     const treeSpots = [
       [-9.2, -22], [9.2, -22], [-9.2, 22], [9.2, 22],
       [-22, -9.2], [22, -9.2], [-22, 9.2], [22, 9.2]
@@ -530,7 +531,7 @@ export class TokyoCityWorld {
   }
 
   // ==========================================================================
-  // 6. إشارات المرور التفاعلية عند التقاطعات الرئيسية
+  // 8. إشارات المرور المتزامنة عند التقاطعات الرئيسية
   // ==========================================================================
   buildTrafficLights() {
     const activeRoads = [-60, 0, 60];
@@ -541,7 +542,6 @@ export class TokyoCityWorld {
       activeRoads.forEach((iz) => {
         const lights = { ns: [], ew: [] };
 
-        // 4 أعمدة إشارة عند أركان التقاطع
         const corners = [
           { dx: -8.6, dz: -8.6, dir: 'NS' },
           { dx: 8.6,  dz: 8.6,  dir: 'NS' },
@@ -587,7 +587,6 @@ export class TokyoCityWorld {
 
   updateTrafficLights(dt) {
     this.trafficTimer += dt;
-    // دورة إشارات واقعية: 9 ثواني أخضر، 2.5 ثانية أصفر
     if (this.trafficPhase === 'NS_GREEN' && this.trafficTimer >= 9.0) {
       this.trafficPhase = 'NS_YELLOW';
       this.trafficTimer = 0;
@@ -620,7 +619,7 @@ export class TokyoCityWorld {
   }
 
   // ==========================================================================
-  // 7. نظام السيارات اليابانية المتحركة بسلاسة + التوقف عند الإشارات وخلف السيارات
+  // 9. نظام السيارات اليابانية المتحركة بسلاسة + التوقف عند الإشارات وخلف السيارات
   // ==========================================================================
   createCarMesh(bodyColorHex, isTaxi = false) {
     const carGroup = new THREE.Group();
@@ -639,18 +638,15 @@ export class TokyoCityWorld {
     const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
     const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    // هيكل السيارة السفلي
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.62, 4.1), bodyMat);
     chassis.position.y = 0.52;
     chassis.castShadow = true;
     carGroup.add(chassis);
 
-    // مقصورة الزجاج
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.56, 2.15), cabinMat);
     cabin.position.set(0, 1.06, -0.15);
     carGroup.add(cabin);
 
-    // علامة تاكسي طوكيو فوق السقف إذا كانت تاكسي
     if (isTaxi) {
       const sign = new THREE.Mesh(
         new THREE.BoxGeometry(0.55, 0.18, 0.24),
@@ -660,7 +656,6 @@ export class TokyoCityWorld {
       carGroup.add(sign);
     }
 
-    // العجلات الأربع
     const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14);
     wheelGeo.rotateZ(Math.PI / 2);
     const wheelOffsets = [
@@ -675,7 +670,6 @@ export class TokyoCityWorld {
       wheels.push(w);
     });
 
-    // المصابيح الأمامية والخلفية
     [-0.65, 0.65].forEach((lx) => {
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), headLightMat);
       hl.position.set(lx, 0.56, 2.06);
@@ -690,9 +684,7 @@ export class TokyoCityWorld {
   }
 
   spawnTrafficCars() {
-    // مسارات القيادة في طوكيو (القيادة على اليسار Left-Hand Traffic)
     const lanes = [
-      // شوارع عمودية (شمال/جنوب)
       { axis: 'Z', dir: -1, fixedCoord: -60 - 3.6, color: 0xfacc15, taxi: true },
       { axis: 'Z', dir: 1,  fixedCoord: -60 + 3.6, color: 0xf8fafc, taxi: false },
       { axis: 'Z', dir: -1, fixedCoord: 0 - 3.6,   color: 0x38bdf8, taxi: false },
@@ -700,7 +692,6 @@ export class TokyoCityWorld {
       { axis: 'Z', dir: -1, fixedCoord: 60 - 3.6,  color: 0xe2e8f0, taxi: false },
       { axis: 'Z', dir: 1,  fixedCoord: 60 + 3.6,  color: 0x22c55e, taxi: true },
 
-      // شوارع أفقية (شرق/غرب)
       { axis: 'X', dir: 1,  fixedCoord: -60 - 3.6, color: 0xf472b6, taxi: false },
       { axis: 'X', dir: -1, fixedCoord: -60 + 3.6, color: 0xf8fafc, taxi: false },
       { axis: 'X', dir: 1,  fixedCoord: 0 - 3.6,   color: 0xfacc15, taxi: true },
@@ -710,7 +701,6 @@ export class TokyoCityWorld {
     ];
 
     lanes.forEach((lane) => {
-      // سيارتان متباعدتان في كل مسار
       [-75, 25].forEach((startOffset, idx) => {
         const carObj = this.createCarMesh(
           idx === 1 ? 0xf8fafc : lane.color,
@@ -750,7 +740,7 @@ export class TokyoCityWorld {
     for (const car of this.cars) {
       let mustStop = false;
 
-      // 1. فحص إشارة المرور عند الاقتراب من خط التوقف لأي تقاطع
+      // 1. التوقف عند الإشارة الحمراء أو الصفراء قبل خط العبور
       const canGo = car.axis === 'Z' ? nsCanGo : ewCanGo;
       if (!canGo) {
         const coord = car.axis === 'Z' ? car.mesh.position.z : car.mesh.position.x;
@@ -764,7 +754,7 @@ export class TokyoCityWorld {
         }
       }
 
-      // 2. فحص المسافة مع السيارة التي أمامها في نفس المسار لمنع التداخل
+      // 2. الحفاظ على مسافة أمان مع السيارة الأمامية
       if (!mustStop) {
         for (const other of this.cars) {
           if (other === car || other.axis !== car.axis || other.dir !== car.dir) continue;
@@ -773,7 +763,7 @@ export class TokyoCityWorld {
           const myPos = car.axis === 'Z' ? car.mesh.position.z : car.mesh.position.x;
           const otherPos = other.axis === 'Z' ? other.mesh.position.z : other.mesh.position.x;
           let gap = (otherPos - myPos) * car.dir;
-          if (gap < -180) gap += 240; // التفاف عند نهاية الخريطة
+          if (gap < -180) gap += 240;
           if (gap > 0 && gap < 9.5) {
             mustStop = true;
             break;
@@ -781,7 +771,7 @@ export class TokyoCityWorld {
         }
       }
 
-      // 3. التوقف بلطف إذا كان اللاعب واقفاً أمام السيارة مباشرة
+      // 3. التوقف بلطف إذا وقف اللاعب أمام السيارة مباشرة
       if (!mustStop && playerPos) {
         const toPlayer = new THREE.Vector3().subVectors(playerPos, car.mesh.position);
         toPlayer.y = 0;
@@ -791,20 +781,15 @@ export class TokyoCityWorld {
         }
       }
 
-      // تسارع وتباطؤ سلس
       const targetSpeed = mustStop ? 0 : car.maxSpeed;
       car.speed = THREE.MathUtils.lerp(car.speed, targetSpeed, 1 - Math.exp(-6.5 * dt));
-
-      // إضاءة مصابيح الفرامل عند التوقف
       car.tailLightMat.color.setHex(car.speed < 2.5 ? 0xff1e42 : 0x7f1d1d);
 
-      // تحريك السيارة وتدوير العجلات
       car.mesh.position.addScaledVector(car.forwardVec, car.speed * dt);
       for (const w of car.wheels) {
         w.rotation.x += (car.speed * dt) / 0.34;
       }
 
-      // إعادة السيارة بسلاسة من الطرف المقابل عند وصولها لنهاية الشارع
       if (car.axis === 'Z') {
         if (car.mesh.position.z > 120) car.mesh.position.z = -120;
         if (car.mesh.position.z < -120) car.mesh.position.z = 120;
@@ -816,415 +801,9 @@ export class TokyoCityWorld {
   }
 
   // ==========================================================================
-  // 8. شخصيات الذكاء الاصطناعي (مشاة منظمون + 3 أنواع قتال: سحر / سيف / يدوي)
-  // ==========================================================================
-  buildWalkwayNetwork() {
-    // نقاط مسارات المشي على الأرصفة حول المربعات المركزية في طوكيو
-    const ringCoords = [-51, -34, -26, -9, 9, 26, 34, 51];
-    this.walkNodes = [];
-    for (const x of ringCoords) {
-      for (const z of ringCoords) {
-        this.walkNodes.push(new THREE.Vector3(x, this.Y_SIDEWALK, z));
-      }
-    }
-  }
-
-  findNextSidewalkTarget(currentPos, prevTarget) {
-    // اختيار أقرب نقطة مجاورة على الرصيف (شمال/جنوب/شرق/غرب) لحركة منظمة غير عشوائية
-    const candidates = this.walkNodes.filter((n) => {
-      if (prevTarget && n.distanceToSquared(prevTarget) < 1) return false;
-      const dx = Math.abs(n.x - currentPos.x);
-      const dz = Math.abs(n.z - currentPos.z);
-      const isAligned = (dx < 1.5 && dz > 4 && dz < 22) || (dz < 1.5 && dx > 4 && dx < 22);
-      return isAligned;
-    });
-
-    if (candidates.length === 0) {
-      return this.walkNodes[Math.floor(Math.random() * this.walkNodes.length)].clone();
-    }
-    return candidates[Math.floor(Math.random() * candidates.length)].clone();
-  }
-
-  createCitizenFighterMesh(type, outfitColorHex, hairColorHex) {
-    const group = new THREE.Group();
-
-    const skinMat = new THREE.MeshToonMaterial({ color: 0xffe4d6, gradientMap: this.gradientMap });
-    const hairMat = new THREE.MeshToonMaterial({ color: hairColorHex, gradientMap: this.gradientMap });
-    const clothMat = new THREE.MeshToonMaterial({ color: outfitColorHex, gradientMap: this.gradientMap });
-    const pantsMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: this.gradientMap });
-
-    const hips = new THREE.Group();
-    hips.position.y = 0.92;
-    group.add(hips);
-
-    // الجذع
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.125, 0.44, 14), clothMat);
-    torso.position.y = 0.22;
-    torso.scale.set(1.05, 1, 0.8);
-    hips.add(torso);
-
-    // الرأس والشعر
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), skinMat);
-    head.position.y = 0.58;
-    hips.add(head);
-
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.172, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
-      hairMat
-    );
-    hair.position.set(0, 0.60, -0.01);
-    hair.rotation.x = -0.22;
-    hips.add(hair);
-
-    // الأذرع
-    const buildArm = (side) => {
-      const shoulder = new THREE.Group();
-      shoulder.position.set(side * 0.18, 0.40, 0);
-      hips.add(shoulder);
-
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.42, 10), clothMat);
-      arm.position.y = -0.20;
-      shoulder.add(arm);
-      return shoulder;
-    };
-    const lArm = buildArm(-1);
-    const rArm = buildArm(1);
-
-    // سلاح أو هالة حسب تخصص المقاتل
-    let weaponMesh = null;
-    if (type === 'SWORD') {
-      // سيف كاتانا لمبارز السيف
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.014, 0.95, 0.035),
-        new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.5 })
-      );
-      blade.position.set(0, -0.42, 0.42);
-      blade.rotation.x = Math.PI / 2;
-      rArm.add(blade);
-      weaponMesh = blade;
-    } else if (type === 'MAGIC') {
-      // هالة سحرية عائمة حول اليد للساحر
-      const orb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.11, 1),
-        new THREE.MeshBasicMaterial({ color: 0xc084fc })
-      );
-      orb.position.set(0, -0.45, 0.12);
-      rArm.add(orb);
-      weaponMesh = orb;
-    } else {
-      // قفازات قتالية للمقاتل اليدوي
-      const gloveL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-      gloveL.position.y = -0.42;
-      lArm.add(gloveL);
-      const gloveR = gloveL.clone();
-      rArm.add(gloveR);
-      weaponMesh = gloveR;
-    }
-
-    // الأرجل
-    const buildLeg = (side) => {
-      const hip = new THREE.Group();
-      hip.position.set(side * 0.085, 0, 0);
-      hips.add(hip);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.038, 0.88, 12), pantsMat);
-      leg.position.y = -0.44;
-      hip.add(leg);
-      return hip;
-    };
-    const lLeg = buildLeg(-1);
-    const rLeg = buildLeg(1);
-
-    // شريط صحة فوق رأس الشخصية (يظهر عند دخول القتال فقط)
-    const hpBarGroup = new THREE.Group();
-    hpBarGroup.position.y = 1.88;
-    hpBarGroup.visible = false;
-    group.add(hpBarGroup);
-
-    const hpBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.95, 0.11),
-      new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
-    );
-    hpBarGroup.add(hpBg);
-
-    const hpFillMat = new THREE.MeshBasicMaterial({
-      color: type === 'MAGIC' ? 0xc084fc : (type === 'SWORD' ? 0x38bdf8 : 0xf97316),
-      side: THREE.DoubleSide
-    });
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.91, 0.075), hpFillMat);
-    hpFill.position.z = 0.005;
-    hpBarGroup.add(hpFill);
-
-    return {
-      group,
-      hips,
-      lArm,
-      rArm,
-      lLeg,
-      rLeg,
-      weaponMesh,
-      hpBarGroup,
-      hpFill
-    };
-  }
-
-  spawnCityNPCs() {
-    const archetypes = [
-      { type: 'SWORD',  name: 'مبارز كاتانا',  cloth: 0x1e3a8a, hair: 0x38bdf8, hp: 120 },
-      { type: 'MAGIC',  name: 'ساحر طوكيو',   cloth: 0x581c87, hair: 0xe879f9, hp: 100 },
-      { type: 'BRAWLER', name: 'مقاتل يدوي',  cloth: 0x9a3412, hair: 0xfacc15, hp: 140 }
-    ];
-
-    // توزيع 18 شخصية في أرجاء المدينة وعلى الأفرع
-    for (let i = 0; i < 18; i++) {
-      const arch = archetypes[i % archetypes.length];
-      const startNode = this.walkNodes[(i * 3) % this.walkNodes.length].clone();
-      const targetNode = this.findNextSidewalkTarget(startNode, null);
-
-      const rig = this.createCitizenFighterMesh(arch.type, arch.cloth, arch.hair);
-      rig.group.position.copy(startNode);
-      this.scene.add(rig.group);
-
-      this.npcs.push({
-        id: i,
-        ...rig,
-        type: arch.type,
-        name: arch.name,
-        hp: arch.hp,
-        maxHp: arch.hp,
-        state: 'PATROL', // PATROL (يمشي بهدوء) أو COMBAT (يتقاتل مع اللاعب)
-        prevNode: startNode.clone(),
-        targetNode,
-        facing: 0,
-        attackCooldown: 0,
-        attackAnimTimer: 0,
-        staggerTimer: 0,
-        hitFlash: 0,
-        respawnTimer: 0,
-        hasDealtDamageThisSwing: false
-      });
-    }
-  }
-
-  // استدعاء هذه الدالة من index.html عند ضربة سيف اللاعب لفحص إصابة شخصيات المدينة
-  checkPlayerAttack(swordTipPos, playerPos, attackRadius, damage, isCrit, onHitCallback) {
-    let hitAny = false;
-    for (const npc of this.npcs) {
-      if (npc.hp <= 0 || npc.staggerTimer > 0.18) continue;
-
-      const npcCenter = npc.group.position.clone().add(new THREE.Vector3(0, 1.0, 0));
-      const distTip = swordTipPos.distanceTo(npcCenter);
-      const distPlayer = playerPos.distanceTo(npc.group.position);
-
-      if (distTip <= attackRadius || distPlayer <= attackRadius * 0.95) {
-        hitAny = true;
-        npc.hp = Math.max(0, npc.hp - damage);
-        npc.state = 'COMBAT'; // يتحول فوراً لوضع القتال!
-        npc.hpBarGroup.visible = true;
-        npc.hitFlash = 0.2;
-        npc.staggerTimer = 0.28;
-
-        // تحديث شريط صحة العدو
-        const ratio = Math.max(0.01, npc.hp / npc.maxHp);
-        npc.hpFill.scale.x = ratio;
-        npc.hpFill.position.x = -(1 - ratio) * 0.455;
-
-        // دفع العدو للخلف قليلاً عند الضربة (Knockback)
-        const pushDir = npc.group.position.clone().sub(playerPos);
-        pushDir.y = 0;
-        if (pushDir.lengthSq() > 0.001) {
-          pushDir.normalize();
-          npc.group.position.addScaledVector(pushDir, 0.55);
-          this.resolveCircleCollision(npc.group.position, 0.42);
-        }
-
-        if (npc.hp <= 0) {
-          npc.group.visible = false;
-          npc.respawnTimer = 8.0;
-        }
-
-        if (onHitCallback) {
-          onHitCallback(npcCenter.clone().add(new THREE.Vector3(0, 0.7, 0)), damage, isCrit, npc.name);
-        }
-      }
-    }
-    return hitAny;
-  }
-
-  // إطلاق كرة سحرية من مقاتلي السحر
-  spawnMagicProjectile(originPos, targetPos) {
-    const dir = targetPos.clone().sub(originPos);
-    dir.y = 0;
-    if (dir.lengthSq() < 0.001) dir.set(0, 0, 1);
-    dir.normalize();
-
-    const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0xd946ef })
-    );
-    orb.position.copy(originPos).add(new THREE.Vector3(0, 1.05, 0));
-    this.scene.add(orb);
-
-    this.projectiles.push({
-      mesh: orb,
-      vel: dir.multiplyScalar(13.5),
-      life: 2.6,
-      damage: 14
-    });
-  }
-
-  updateNPCs(dt, elapsed, playerPos, cameraPos, onPlayerDamaged) {
-    for (const npc of this.npcs) {
-      // إعادة الإحياء بعد الهزيمة
-      if (npc.hp <= 0) {
-        npc.respawnTimer -= dt;
-        if (npc.respawnTimer <= 0) {
-          npc.hp = npc.maxHp;
-          npc.state = 'PATROL';
-          npc.hpBarGroup.visible = false;
-          npc.hpFill.scale.x = 1;
-          npc.hpFill.position.x = 0;
-          npc.group.visible = true;
-        }
-        continue;
-      }
-
-      // تدوير شريط الصحة ليواجه الكاميرا دائماً
-      if (npc.hpBarGroup.visible && cameraPos) {
-        npc.hpBarGroup.lookAt(cameraPos);
-      }
-
-      if (npc.staggerTimer > 0) npc.staggerTimer -= dt;
-      if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
-
-      const toPlayer = playerPos.clone().sub(npc.group.position);
-      toPlayer.y = 0;
-      const distToPlayer = toPlayer.length();
-
-      // إذا ابتعد اللاعب مسافة كبيرة (أكثر من 28 متر)، يعود لوضعه الطبيعي
-      if (npc.state === 'COMBAT' && distToPlayer > 28) {
-        npc.state = 'PATROL';
-        npc.hpBarGroup.visible = false;
-      }
-
-      let moveSpeed = 0;
-
-      if (npc.state === 'PATROL') {
-        // المشي المنظم على الرصيف من نقطة إلى نقطة
-        const toTarget = npc.targetNode.clone().sub(npc.group.position);
-        toTarget.y = 0;
-        const dist = toTarget.length();
-
-        if (dist < 0.6) {
-          const next = this.findNextSidewalkTarget(npc.targetNode, npc.prevNode);
-          npc.prevNode.copy(npc.targetNode);
-          npc.targetNode.copy(next);
-        } else {
-          toTarget.normalize();
-          moveSpeed = 1.9;
-          npc.group.position.addScaledVector(toTarget, moveSpeed * dt);
-          npc.facing = Math.atan2(toTarget.x, toTarget.z);
-        }
-      } else {
-        // وضع القتال الذكي حسب نوع الشخصية (سحر / سيف / يدوي)
-        const dirToPlayer = toPlayer.clone().normalize();
-        npc.facing = Math.atan2(dirToPlayer.x, dirToPlayer.z);
-
-        const preferredRange = npc.type === 'MAGIC' ? 8.5 : (npc.type === 'SWORD' ? 2.1 : 1.55);
-
-        if (npc.staggerTimer <= 0 && npc.attackAnimTimer <= 0) {
-          if (distToPlayer > preferredRange + 0.4) {
-            moveSpeed = npc.type === 'BRAWLER' ? 5.2 : 4.4;
-            npc.group.position.addScaledVector(dirToPlayer, moveSpeed * dt);
-          } else if (npc.type === 'MAGIC' && distToPlayer < 5.0) {
-            // الساحر يتراجع للخلف إذا اقترب اللاعب منه كثيراً
-            moveSpeed = 3.6;
-            npc.group.position.addScaledVector(dirToPlayer, -moveSpeed * dt);
-          } else if (npc.attackCooldown <= 0) {
-            // تنفيذ الهجوم الخاص بكل نوع
-            npc.attackAnimTimer = 0.45;
-            npc.hasDealtDamageThisSwing = false;
-            npc.attackCooldown = npc.type === 'MAGIC' ? 1.85 : (npc.type === 'SWORD' ? 1.35 : 1.05);
-
-            if (npc.type === 'MAGIC') {
-              this.spawnMagicProjectile(npc.group.position, playerPos);
-            }
-          }
-        }
-      }
-
-      // منع اختراق الجدران والحفاظ على الارتفاع الصحيح للأرضية
-      this.resolveCircleCollision(npc.group.position, 0.42);
-      npc.group.position.y = this.getGroundHeightAt(npc.group.position.x, npc.group.position.z);
-      npc.group.rotation.y = npc.facing;
-
-      // تحريك أطراف الشخصية والهجوم
-      if (npc.attackAnimTimer > 0) {
-        npc.attackAnimTimer -= dt;
-        const swing = Math.sin((1 - npc.attackAnimTimer / 0.45) * Math.PI);
-
-        if (npc.type === 'SWORD') {
-          npc.rArm.rotation.x = -1.6 * swing;
-          npc.hips.rotation.y = 0.6 * swing;
-        } else if (npc.type === 'BRAWLER') {
-          npc.rArm.rotation.x = -1.8 * swing;
-          npc.lArm.rotation.x = -1.4 * Math.cos(swing * Math.PI);
-        } else {
-          npc.rArm.rotation.x = -1.9 * swing;
-          npc.lArm.rotation.x = -1.9 * swing;
-        }
-
-        // احتساب الضرر للاعب في منتصف ضربة السيف أو القتال اليدوي
-        if (
-          !npc.hasDealtDamageThisSwing &&
-          npc.attackAnimTimer < 0.25 &&
-          (npc.type === 'SWORD' || npc.type === 'BRAWLER') &&
-          distToPlayer <= (npc.type === 'SWORD' ? 2.45 : 1.85)
-        ) {
-          npc.hasDealtDamageThisSwing = true;
-          if (onPlayerDamaged) {
-            onPlayerDamaged(npc.type === 'SWORD' ? 12 : 9, npc.name, npc.type);
-          }
-        }
-      } else {
-        npc.hips.rotation.y = 0;
-        const stride = moveSpeed > 0.2 ? Math.sin(elapsed * (moveSpeed * 2.4)) * (moveSpeed * 0.14) : 0;
-        npc.lLeg.rotation.x = stride;
-        npc.rLeg.rotation.x = -stride;
-        npc.lArm.rotation.x = -stride * 0.7;
-        npc.rArm.rotation.x = stride * 0.7;
-      }
-
-      if (npc.weaponMesh && npc.type === 'MAGIC') {
-        npc.weaponMesh.rotation.y += 4 * dt;
-      }
-    }
-
-    // تحديث المقذوفات السحرية
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.life -= dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-
-      const playerCenter = playerPos.clone().add(new THREE.Vector3(0, 1.0, 0));
-      if (p.mesh.position.distanceTo(playerCenter) < 0.85) {
-        if (onPlayerDamaged) onPlayerDamaged(p.damage, 'ساحر طوكيو', 'MAGIC');
-        this.scene.remove(p.mesh);
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-
-      if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        this.projectiles.splice(i, 1);
-      }
-    }
-  }
-
-  // ==========================================================================
-  // 9. دوال المساعدة للتكامل مع index.html (الارتفاع، التصادم، والتحديث)
+  // 10. دوال الهندسة والتصادم المشتركة للاعب وشخصيات المدينة
   // ==========================================================================
   getGroundHeightAt(x, z) {
-    // فحص ما إذا كانت النقطة فوق شارع رئيسي (عرض 16م) أو فرع جانبي (عرض 6م)
     for (const rx of this.mainRoads) {
       if (Math.abs(x - rx) <= 8.0) return this.Y_ROAD;
     }
@@ -1258,7 +837,6 @@ export class TokyoCityWorld {
           pos.x += (dx / dist) * overlap;
           pos.z += (dz / dist) * overlap;
         } else {
-          // في حال التمركز داخل الحافة تماماً، ادفع للخارج عبر أقرب وجه
           const penLeft = Math.abs(pos.x - box.minX);
           const penRight = Math.abs(box.maxX - pos.x);
           const penTop = Math.abs(pos.z - box.minZ);
@@ -1274,13 +852,17 @@ export class TokyoCityWorld {
   }
 
   getSpawnPoint() {
-    // نقطة البداية على رصيف ساحة شيبويا المركزية
-    return new THREE.Vector3(-9.5, this.Y_SIDEWALK, 9.5);
+    const sb = CITY_LANDMARKS.SHIBUYA_CROSSING;
+    return new THREE.Vector3(sb.x, this.Y_SIDEWALK, sb.z);
   }
 
-  update(dt, elapsed, playerPos, cameraPos, onPlayerDamaged) {
+  getLandmarkPosition(key) {
+    const lm = CITY_LANDMARKS[key] || CITY_LANDMARKS.SHIBUYA_CROSSING;
+    return new THREE.Vector3(lm.x, this.getGroundHeightAt(lm.x, lm.z), lm.z);
+  }
+
+  update(dt, playerPos) {
     this.updateTrafficLights(dt);
     this.updateCars(dt, playerPos);
-    this.updateNPCs(dt, elapsed, playerPos, cameraPos, onPlayerDamaged);
   }
 }
