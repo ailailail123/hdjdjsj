@@ -10,10 +10,260 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Anime Souls 3D</title>
 
-  <!-- ربط ملف التنسيقات -->
   <link rel="stylesheet" href="./style.css" />
 
-  <!-- تعريف Three.js وإضافاتها بنفس الإصدار 0.169.0 -->
+  <style>
+    /* تنسيق أساسي مضمون حتى لو كان style.css قديماً أو لم يُحدّث بعد */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090d14;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas, #canvas, #three-canvas, canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(9, 13, 20, 0.96);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    #loading-screen.hidden,
+    #loading-screen.fade-out {
+      display: none !important;
+    }
+
+    .loading-card {
+      width: min(420px, 92vw);
+      background: #111827;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 22px;
+      text-align: center;
+    }
+
+    .game-title {
+      margin: 0 0 10px;
+      font-size: 1.4rem;
+    }
+
+    .loading-text {
+      margin: 0 0 14px;
+      font-size: 0.95rem;
+      color: #cbd5e1;
+    }
+
+    .loading-bar-track {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .loading-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+    }
+
+    #game-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #hud-top {
+      position: fixed;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    #player-stats {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-label {
+      font-size: 0.85rem;
+      min-width: 48px;
+    }
+
+    .bar-wrap {
+      width: 140px;
+      height: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+    }
+
+    .hp-fill { background: #ef4444; }
+    .stamina-fill { background: #22c55e; }
+
+    #hud-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-btn, .close-btn, .action-btn {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .hud-btn {
+      padding: 10px 16px;
+      font-size: 0.9rem;
+    }
+
+    #inventory-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(440px, 90vw);
+      max-height: 75vh;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 16px;
+      padding: 16px;
+      z-index: 60;
+      overflow-y: auto;
+      pointer-events: auto;
+    }
+
+    #inventory-panel.hidden, .hidden {
+      display: none !important;
+    }
+
+    .inventory-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .inventory-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .close-btn {
+      padding: 6px 12px;
+    }
+
+    .inventory-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+    }
+
+    #touch-controls {
+      position: fixed;
+      left: 18px;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    #joystick-zone {
+      width: 125px;
+      height: 125px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      pointer-events: auto;
+    }
+
+    #action-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .action-btn {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      font-size: 0.9rem;
+    }
+
+    .attack-btn { background: rgba(220, 38, 38, 0.88); }
+    .dash-btn { background: rgba(2, 132, 199, 0.88); }
+
+    #error-banner {
+      position: fixed;
+      top: 70px;
+      left: 14px;
+      right: 14px;
+      z-index: 200;
+      background: rgba(127, 29, 29, 0.96);
+      border: 1px solid #fca5a5;
+      border-radius: 12px;
+      padding: 12px;
+      pointer-events: auto;
+    }
+
+    .error-banner-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .error-banner-text {
+      font-size: 0.85rem;
+      word-break: break-word;
+    }
+  </style>
+
   <script type="importmap">
     {
       "imports": {
@@ -23,7 +273,6 @@
     }
   </script>
 
-  <!-- إظهار أي خطأ برمجي أو خطأ تحميل ملفات مباشرة على الشاشة -->
   <script>
     (function () {
       function showErrorBox(title, detail) {
@@ -63,8 +312,7 @@
   </script>
 </head>
 <body>
-  <!-- شريط تنبيه الأخطاء المباشر -->
-  <div id="error-banner" class="error-banner hidden" role="alert">
+  <div id="error-banner" class="hidden" role="alert">
     <div class="error-banner-header">
       <strong>تنبيه بوجود خلل:</strong>
       <button id="btn-close-error" class="close-btn" type="button">إخفاء</button>
@@ -72,8 +320,7 @@
     <div id="error-banner-text" class="error-banner-text"></div>
   </div>
 
-  <!-- شاشة التحميل -->
-  <div id="loading-screen" class="loading-screen">
+  <div id="loading-screen">
     <div class="loading-card">
       <h1 class="game-title">Anime Souls 3D</h1>
       <p id="loading-text" class="loading-text">جاري تحميل اللعبة والشخصية...</p>
@@ -83,14 +330,12 @@
     </div>
   </div>
 
-  <!-- حاوية المشهد ثلاثي الأبعاد -->
-  <div id="canvas-container"></div>
+  <!-- عنصر الكانفاس الرئيسي لـ WebGLRenderer -->
+  <canvas id="game-canvas"></canvas>
 
-  <!-- واجهة المستخدم أثناء اللعب -->
-  <div id="game-ui" class="game-ui">
-    <!-- الشريط العلوي -->
-    <div id="hud-top" class="hud-top">
-      <div id="player-stats" class="player-stats">
+  <div id="game-ui">
+    <div id="hud-top">
+      <div id="player-stats">
         <div class="stat-row">
           <span class="stat-label">الصحة</span>
           <div id="hp-bar-wrap" class="bar-wrap">
@@ -105,13 +350,12 @@
         </div>
       </div>
 
-      <div id="hud-actions" class="hud-actions">
+      <div id="hud-actions">
         <button id="btn-inventory" class="hud-btn" type="button">الحقيبة</button>
       </div>
     </div>
 
-    <!-- نافذة الحقيبة -->
-    <div id="inventory-panel" class="inventory-panel hidden" aria-hidden="true">
+    <div id="inventory-panel" class="hidden" aria-hidden="true">
       <div class="inventory-header">
         <h2>الحقيبة والمعدات</h2>
         <button id="btn-close-inventory" class="close-btn" type="button">إغلاق</button>
@@ -119,17 +363,15 @@
       <div id="inventory-list" class="inventory-list"></div>
     </div>
 
-    <!-- أدوات التحكم باللمس للآيباد -->
-    <div id="touch-controls" class="touch-controls">
-      <div id="joystick-zone" class="joystick-zone"></div>
-      <div id="action-buttons" class="action-buttons">
+    <div id="touch-controls">
+      <div id="joystick-zone"></div>
+      <div id="action-buttons">
         <button id="btn-attack" class="action-btn attack-btn" type="button">هجوم</button>
         <button id="btn-dash" class="action-btn dash-btn" type="button">اندفاع</button>
       </div>
     </div>
   </div>
 
-  <!-- تشغيل نقطة الدخول الرئيسية -->
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
