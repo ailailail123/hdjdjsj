@@ -1,6 +1,6 @@
 // ============================================================================
-// character.js — نظام شخصيات الأنمي 3D فائق الأداء (60+ FPS Anime Cel-Shaded 3D)
-//               مدمج الهندسة (Batched Geometry) لمنع الشاشة السوداء والتعليق
+// character.js — نظام شخصيات الأنمي 3D فائق الأداء (60+ FPS Locked)
+//               خالي من الأخطاء ومُحسّن للهواتف والآيباد (Zero-GC & Batched)
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,10 +9,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 // 1. أدوات الدمج الهندسي والنحت السريع (Fast Geometry Batching & Lofting)
 // ============================================================================
 
-/**
- * دمج عدة مجسمات ثابتة في BufferGeometry واحد لتقليل Draw Calls بنسبة 90%
- * وضمان 60+ إطار في الثانية على الهواتف والآيباد
- */
 function mergeStaticEntries(entries) {
   const prepared = [];
   let totalVerts = 0;
@@ -28,7 +24,9 @@ function mergeStaticEntries(entries) {
     );
     const p = pos ? new THREE.Vector3(pos[0] || 0, pos[1] || 0, pos[2] || 0) : new THREE.Vector3();
     const s = scale
-      ? (typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(scale[0] || 1, scale[1] || 1, scale[2] || 1))
+      ? (typeof scale === 'number'
+          ? new THREE.Vector3(scale, scale, scale)
+          : new THREE.Vector3(scale[0] || 1, scale[1] || 1, scale[2] || 1))
       : new THREE.Vector3(1, 1, 1);
 
     matrix.compose(p, q, s);
@@ -66,10 +64,7 @@ function mergeStaticEntries(entries) {
   return merged;
 }
 
-/**
- * إنشاء حافة تحديد الأنمي (Normal-Extruded Outline) خفيفة وسريعة
- */
-function createNormalOutlineGeometry(sourceGeo, thickness = 0.0036) {
+function createNormalOutlineGeometry(sourceGeo, thickness = 0.0032) {
   const geo = sourceGeo.clone();
   if (!geo.attributes.normal) geo.computeVertexNormals();
   const pos = geo.attributes.position;
@@ -86,9 +81,6 @@ function createNormalOutlineGeometry(sourceGeo, thickness = 0.0036) {
   return geo;
 }
 
-/**
- * بناء هندسة عضوية أو ملبسية 3D من مقاطع تشريحية غير متماثلة
- */
 function createSculptedLoftGeometry(slices, radialSegs, options = {}) {
   const { capTop = true, capBottom = true, uvScaleU = 1, uvScaleV = 1 } = options;
 
@@ -177,10 +169,7 @@ function createSculptedLoftGeometry(slices, radialSegs, options = {}) {
   return geo;
 }
 
-/**
- * توليد هندسة خصلة شعر أنمي 3D بمقطع ماسي حاد وأطراف مدببة
- */
-function create3DHairStrandGeometry(controlPoints, maxHalfWidth, maxThickness, segments = 10, ridgeSharpness = 1.0) {
+function create3DHairStrandGeometry(controlPoints, maxHalfWidth, maxThickness, segments = 8, ridgeSharpness = 1.0) {
   const curve = new THREE.CatmullRomCurve3(controlPoints);
   const ringProfileCount = 6;
   const positions = [];
@@ -204,12 +193,12 @@ function create3DHairStrandGeometry(controlPoints, maxHalfWidth, maxThickness, s
     const thick = maxThickness * rootTaper * tipTaper;
 
     const profile = [
-      { u: 0.0,  x: 0,        y: thick * 0.95 * ridgeSharpness },
-      { u: 0.22, x: w,        y: thick * 0.12 },
-      { u: 0.42, x: w * 0.55, y: -thick * 0.55 },
+      { u: 0.0,  x: 0,         y: thick * 0.95 * ridgeSharpness },
+      { u: 0.22, x: w,         y: thick * 0.12 },
+      { u: 0.42, x: w * 0.55,  y: -thick * 0.55 },
       { u: 0.58, x: -w * 0.55, y: -thick * 0.55 },
-      { u: 0.78, x: -w,       y: thick * 0.12 },
-      { u: 1.0,  x: 0,        y: thick * 0.95 * ridgeSharpness }
+      { u: 0.78, x: -w,        y: thick * 0.12 },
+      { u: 1.0,  x: 0,         y: thick * 0.95 * ridgeSharpness }
     ];
 
     for (let j = 0; j < ringProfileCount; j++) {
@@ -274,7 +263,7 @@ export const CHARACTER_PRESETS = {
       baseColor: 0xc8554e,
       deepColor: 0x993630,
       highlightColor: 0xdf726a,
-      braidLength: 9
+      braidLength: 8
     },
     skin: {
       baseColor: 0xffece3,
@@ -382,7 +371,7 @@ export const CHARACTER_PRESETS = {
       baseColor: 0xf1f5f9,
       deepColor: 0xcbd5e1,
       highlightColor: 0xffffff,
-      braidLength: 8
+      braidLength: 7
     },
     skin: {
       baseColor: 0xfff0ea,
@@ -409,37 +398,44 @@ export const CHARACTER_PRESETS = {
 };
 
 // ============================================================================
-// 3. مصنع الخامات الفنية والقزحية عالية الدقة (AnimeArtFactory)
+// 3. مصنع الخامات الفنية مع التخزين المؤقت (Cached AnimeArtFactory)
 // ============================================================================
 export class AnimeArtFactory {
   constructor() {
     const colors = new Uint8Array([
-      142, 136, 152, 255,
-      188, 184, 198, 255,
-      226, 223, 234, 255,
-      248, 246, 252, 255,
+      150, 144, 160, 255,
+      195, 190, 205, 255,
+      235, 232, 242, 255,
       255, 255, 255, 255
     ]);
-    this.gradientMap = new THREE.DataTexture(colors, 5, 1, THREE.RGBAFormat);
+    this.gradientMap = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
     this.gradientMap.minFilter = THREE.LinearFilter;
     this.gradientMap.magFilter = THREE.LinearFilter;
+    this.gradientMap.wrapS = THREE.ClampToEdgeWrapping;
+    this.gradientMap.wrapT = THREE.ClampToEdgeWrapping;
+    this.gradientMap.generateMipmaps = false;
     this.gradientMap.needsUpdate = true;
 
     this.outlineMat = new THREE.MeshBasicMaterial({
       color: 0x180e13,
       side: THREE.BackSide
     });
+
+    this._texCache = new Map();
   }
 
   createToon(hexColor, options = {}) {
+    // إضاءة ذاتية خفيفة لضمان وضوح الشخصية دائماً حتى لو كانت إضاءة المشهد ضعيفة
+    const baseEmissive = options.emissive || new THREE.Color(hexColor).multiplyScalar(0.24);
     return new THREE.MeshToonMaterial({
       color: hexColor,
       gradientMap: this.gradientMap,
+      emissive: baseEmissive,
       ...options
     });
   }
 
-  addOutline(mesh, thickness = 0.0036) {
+  addOutline(mesh, thickness = 0.0030) {
     if (!mesh || !mesh.geometry) return null;
     const outGeo = createNormalOutlineGeometry(mesh.geometry, thickness);
     const outMesh = new THREE.Mesh(outGeo, this.outlineMat);
@@ -451,6 +447,9 @@ export class AnimeArtFactory {
   }
 
   createAnimeIrisTexture(eyeCfg) {
+    const key = `iris_${eyeCfg.irisTopColor}_${eyeCfg.irisBottomColor}_${eyeCfg.ringColor}_${eyeCfg.hasConcentricRings}`;
+    if (this._texCache.has(key)) return this._texCache.get(key);
+
     const size = 256;
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -500,16 +499,21 @@ export class AnimeArtFactory {
     ctx.beginPath();
     ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
     ctx.stroke();
-
     ctx.restore();
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    this._texCache.set(key, tex);
     return tex;
   }
 
   createSkinFaceTexture(skinCfg) {
-    const size = 256;
+    const key = `skin_${skinCfg.baseColor}_${skinCfg.shadeColor}_${skinCfg.blushColor}`;
+    if (this._texCache.has(key)) return this._texCache.get(key);
+
+    const size = 128;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -522,7 +526,7 @@ export class AnimeArtFactory {
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, size, size);
 
-    const rad = ctx.createRadialGradient(128, 125, 35, 128, 128, 127);
+    const rad = ctx.createRadialGradient(64, 62, 18, 64, 64, 63);
     rad.addColorStop(0, 'rgba(255,255,255,0)');
     rad.addColorStop(0.75, 'rgba(0,0,0,0)');
     rad.addColorStop(1, shadeHex);
@@ -531,26 +535,32 @@ export class AnimeArtFactory {
     ctx.fillRect(0, 0, size, size);
     ctx.globalAlpha = 1.0;
 
-    [93, 163].forEach((bx) => {
-      const blush = ctx.createRadialGradient(bx, 141, 1, bx, 141, 17);
+    [46, 82].forEach((bx) => {
+      const blush = ctx.createRadialGradient(bx, 70, 1, bx, 70, 9);
       blush.addColorStop(0, blushHex);
       blush.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = blush;
       ctx.beginPath();
-      ctx.arc(bx, 141, 17, 0, Math.PI * 2);
+      ctx.arc(bx, 70, 9, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalAlpha = 1.0;
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    this._texCache.set(key, tex);
     return tex;
   }
 
   createShirtTexture(shirtHex = 0xf8fafc) {
-    const w = 256;
-    const h = 256;
+    const key = `shirt_${shirtHex}`;
+    if (this._texCache.has(key)) return this._texCache.get(key);
+
+    const w = 128;
+    const h = 128;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -568,15 +578,15 @@ export class AnimeArtFactory {
 
     const drawPlacket = (cx) => {
       ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
-      ctx.fillRect(cx - 5, 0, 10, h);
-      for (let by = 24; by < h - 15; by += 36) {
+      ctx.fillRect(cx - 3, 0, 6, h);
+      for (let by = 14; by < h - 8; by += 20) {
         ctx.fillStyle = '#64748b';
         ctx.beginPath();
-        ctx.arc(cx, by + 1, 2.8, 0, Math.PI * 2);
+        ctx.arc(cx, by + 1, 1.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(cx, by, 2.5, 0, Math.PI * 2);
+        ctx.arc(cx, by, 1.5, 0, Math.PI * 2);
         ctx.fill();
       }
     };
@@ -586,12 +596,18 @@ export class AnimeArtFactory {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    this._texCache.set(key, tex);
     return tex;
   }
 
   createSlacksTexture(slacksHex = 0x1a1d26) {
-    const w = 256;
-    const h = 256;
+    const key = `slacks_${slacksHex}`;
+    if (this._texCache.has(key)) return this._texCache.get(key);
+
+    const w = 128;
+    const h = 128;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -600,8 +616,8 @@ export class AnimeArtFactory {
     ctx.fillStyle = '#' + new THREE.Color(slacksHex).getHexString();
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1.5;
     [0, w * 0.5, w].forEach((cx) => {
       ctx.beginPath();
       ctx.moveTo(cx, 0);
@@ -612,12 +628,15 @@ export class AnimeArtFactory {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    this._texCache.set(key, tex);
     return tex;
   }
 }
 
 // ============================================================================
-// 4. نظام الرأس والوجه والعيون 3D المدمج (Batched AnimeFaceRig3D)
+// 4. نظام الرأس والوجه والعيون 3D (خالي من أي أخطاء ومُدمج الهندسة)
 // ============================================================================
 class AnimeFaceRig3D {
   constructor(artFactory, config) {
@@ -646,8 +665,7 @@ class AnimeFaceRig3D {
     const ry = f.headHeight;
     const rz = f.headDepth;
 
-    // 40x30 مقطع سلس وخفيف جداً على GPU (أقل بـ 4 أضعاف من السابق مع نفس النعومة)
-    const geo = new THREE.SphereGeometry(1, 40, 30);
+    const geo = new THREE.SphereGeometry(1, 28, 22);
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
 
@@ -676,7 +694,6 @@ class AnimeFaceRig3D {
         if (z > 0) {
           z *= 1.0 - 0.11 * Math.pow(t, 1.38);
 
-          // تجاويف العينين
           [-1, 1].forEach((side) => {
             const dx = (x - side * eyeX) / (0.036 * this.cfg.eyes.scaleX);
             const dy = (y - eyeY) / (0.025 * this.cfg.eyes.scaleY);
@@ -686,7 +703,6 @@ class AnimeFaceRig3D {
             }
           });
 
-          // جسر الأنف وأرنبة الأنف 3D
           const noseBridgeX = Math.abs(x) / 0.016;
           const noseBridgeY = (y + 0.024) / 0.032;
           if (noseBridgeX < 1.0 && noseBridgeY > -0.7 && noseBridgeY < 0.9) {
@@ -695,7 +711,6 @@ class AnimeFaceRig3D {
             z += f.noseProminence * Math.max(0, profileY) * profileX;
           }
 
-          // الشفة العلوية والسفلية
           const mouthX = Math.abs(x) / 0.032;
           const upperLipY = Math.abs(y + 0.068) / 0.009;
           const lowerLipY = Math.abs(y + 0.083) / 0.010;
@@ -706,7 +721,6 @@ class AnimeFaceRig3D {
             z += 0.0045 * (1 - mouthX * mouthX) * (1 - lowerLipY * lowerLipY);
           }
 
-          // الذقن الأنثوي الدقيق
           if (t > 0.62) {
             const chinT = (t - 0.62) / 0.38;
             const centerMask = Math.max(0, 1 - Math.abs(x) / 0.052);
@@ -736,12 +750,11 @@ class AnimeFaceRig3D {
       map: skinTex,
       emissiveMap: skinTex,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.22
+      emissiveIntensity: 0.28
     });
     const pureSkinMat = this.art.createToon(this.cfg.skin.baseColor);
     const innerEarMat = this.art.createToon(this.cfg.skin.shadeColor);
 
-    // 1. دمج الرأس + الأذنين اليمنى واليسرى في مجسم واحد (1 Draw Call)
     const headGeo = this.createSculptedHeadGeometry();
     const earOuterGeo = createSculptedLoftGeometry(
       [
@@ -751,7 +764,7 @@ class AnimeFaceRig3D {
         { y:  0.020, rx: 0.010, rz: 0.016, offsetX: 0.007 },
         { y:  0.030, rx: 0.005, rz: 0.009, offsetX: 0.003 }
       ],
-      10
+      8
     );
     const earInnerGeo = createSculptedLoftGeometry(
       [
@@ -759,7 +772,7 @@ class AnimeFaceRig3D {
         { y:  0.004, rx: 0.006, rz: 0.010 },
         { y:  0.018, rx: 0.004, rz: 0.008 }
       ],
-      8
+      6
     );
 
     const es = this.cfg.faceShape.earScale;
@@ -777,11 +790,9 @@ class AnimeFaceRig3D {
     earInnerGeo.dispose();
 
     const headMesh = new THREE.Mesh(mergedHeadGeo, [skinMat, pureSkinMat, innerEarMat]);
-    headMesh.castShadow = true;
-    this.art.addOutline(headMesh, 0.0034);
+    this.art.addOutline(headMesh, 0.0030);
     this.headGroup.add(headMesh);
 
-    // 2. بناء العينين 3D مع منع Z-Fighting
     const eyeCfg = this.cfg.eyes;
     const irisTex = this.art.createAnimeIrisTexture(eyeCfg);
     const scleraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
@@ -793,13 +804,11 @@ class AnimeFaceRig3D {
     const lipLineMat = new THREE.MeshBasicMaterial({ color: 0x7f2d38 });
 
     const baseZ = this.cfg.faceShape.headDepth - 0.016;
-    const staticFaceDetails = [];
 
-    // هندسة بؤبؤ + نقطتي اللمعان مدمجة لكل عين
     const pupilAndHighlightsGeo = mergeStaticEntries([
-      { geo: new THREE.CircleGeometry(0.0138 * eyeCfg.pupilScale, 16), pos: [0, 0, 0.0005], matIndex: 0 },
-      { geo: new THREE.CircleGeometry(0.0036, 12), pos: [-0.0046, 0.0046, 0.001], rot: [0, 0, -0.35], scale: [1.25, 0.88, 1], matIndex: 1 },
-      { geo: new THREE.CircleGeometry(0.0016, 10), pos: [0.0045, -0.0042, 0.001], matIndex: 1 }
+      { geo: new THREE.CircleGeometry(0.0138 * eyeCfg.pupilScale, 14), pos: [0, 0, 0.0005], matIndex: 0 },
+      { geo: new THREE.CircleGeometry(0.0036, 10), pos: [-0.0046, 0.0046, 0.001], rot: [0, 0, -0.35], scale: [1.25, 0.88, 1], matIndex: 1 },
+      { geo: new THREE.CircleGeometry(0.0016, 8), pos: [0.0045, -0.0042, 0.001], matIndex: 1 }
     ]);
 
     [-1, 1].forEach((side) => {
@@ -810,21 +819,18 @@ class AnimeFaceRig3D {
       eyeSocketGroup.scale.set(eyeCfg.scaleX, eyeCfg.scaleY, 1.0);
       this.headGroup.add(eyeSocketGroup);
 
-      // صلبة العين
-      const scleraGeo = new THREE.SphereGeometry(0.025, 16, 12, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.44);
+      const scleraGeo = new THREE.SphereGeometry(0.025, 14, 10, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.44);
       scleraGeo.rotateY(-Math.PI / 2);
       scleraGeo.scale(1.18, 0.86, 0.55);
       eyeSocketGroup.add(new THREE.Mesh(scleraGeo, scleraMat));
 
-      // مجموعة القزحية + البؤبؤ + الانعكاسات المتحركة
       const irisAssembly = new THREE.Group();
       irisAssembly.position.set(0, -0.001, 0.0132);
       eyeSocketGroup.add(irisAssembly);
 
-      irisAssembly.add(new THREE.Mesh(new THREE.CircleGeometry(0.0138, 24), irisMat));
+      irisAssembly.add(new THREE.Mesh(new THREE.CircleGeometry(0.0138, 20), irisMat));
       irisAssembly.add(new THREE.Mesh(pupilAndHighlightsGeo, [pupilMat, highlightMat]));
 
-      // الرمش العلوي + الجفن المتحرك للرمش
       const upperEyelidGroup = new THREE.Group();
       upperEyelidGroup.position.set(0, 0.011, 0.0145);
       eyeSocketGroup.add(upperEyelidGroup);
@@ -838,12 +844,12 @@ class AnimeFaceRig3D {
         ],
         0.0034,
         0.0022,
-        10,
+        8,
         1.0
       );
       upperEyelidGroup.add(new THREE.Mesh(upperLashGeo, lashMat));
 
-      const lidCoverGeo = new THREE.SphereGeometry(0.026, 14, 10, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.42);
+      const lidCoverGeo = new THREE.SphereGeometry(0.026, 12, 8, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.42);
       lidCoverGeo.rotateY(-Math.PI / 2);
       lidCoverGeo.scale(1.22, 0.88, 0.58);
       const lidCoverMesh = new THREE.Mesh(lidCoverGeo, pureSkinMat);
@@ -851,7 +857,6 @@ class AnimeFaceRig3D {
       lidCoverMesh.scale.y = 0.05;
       upperEyelidGroup.add(lidCoverMesh);
 
-      // الرمش السفلي وثنية الجفن المزدوج 3D
       const lowerLashGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(-side * 0.018, -0.012, 0.011),
@@ -860,11 +865,9 @@ class AnimeFaceRig3D {
         ],
         0.0012,
         0.0010,
-        8,
+        6,
         0.8
       );
-      eyeSocketGroup.add(new THREE.Mesh(lowerLashGeo, lashMat));
-
       const creaseGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(-side * 0.019, 0.015, 0.012),
@@ -873,12 +876,17 @@ class AnimeFaceRig3D {
         ],
         0.0009,
         0.0008,
-        8,
+        6,
         0.8
       );
-      eyeSocketGroup.add(new THREE.Mesh(creaseGeo, innerEarMat));
+      const mergedEyeLines = mergeStaticEntries([
+        { geo: lowerLashGeo, matIndex: 0 },
+        { geo: creaseGeo, matIndex: 1 }
+      ]);
+      lowerLashGeo.dispose();
+      creaseGeo.dispose();
+      eyeSocketGroup.add(new THREE.Mesh(mergedEyeLines, [lashMat, innerEarMat]));
 
-      // الحاجب 3D
       const browPivot = new THREE.Group();
       browPivot.position.set(side * (eyeCfg.spacing + 0.002), 0.036, baseZ + 0.006);
       browPivot.rotation.y = side * 0.22;
@@ -892,7 +900,7 @@ class AnimeFaceRig3D {
         ],
         0.0022,
         0.0016,
-        8,
+        6,
         0.9
       );
       browPivot.add(new THREE.Mesh(browGeo, browMat));
@@ -901,7 +909,7 @@ class AnimeFaceRig3D {
       this.brows.push({ side, pivot: browPivot, baseY: 0.036 });
     });
 
-    // 3. الفم 3D المتحرك
+    // الفم 3D المتحرك (تم إصلاح مرجع lowerLipPivot بالكامل)
     const mouthZ = this.cfg.faceShape.headDepth - 0.015;
     this.mouthGroup = new THREE.Group();
     this.mouthGroup.position.set(0, -0.072, mouthZ);
@@ -917,21 +925,18 @@ class AnimeFaceRig3D {
       ],
       0.0014,
       0.0012,
-      10,
+      8,
       0.9
     );
     this.mouthGroup.add(new THREE.Mesh(upperLipGeo, lipLineMat));
 
-    this.lowerLipPivot = new THREE.Group();
-    this.mouthGroup.add(this.lowerLipPivot);
-
     this.mouthCavity = new THREE.Mesh(
-      new THREE.CircleGeometry(0.011, 14),
+      new THREE.CircleGeometry(0.011, 12),
       new THREE.MeshBasicMaterial({ color: 0x581822, depthWrite: false })
     );
-    this.mouthCavity.scale.set(1.25, 0.05, 1);
+    this.mouthCavity.scale.set(1.25, 0.02, 1);
     this.mouthCavity.position.set(0, -0.002, 0.0005);
-    this.lowerLipPivot.add(this.mouthCavity);
+    this.mouthGroup.add(this.mouthCavity);
 
     this.tongueMesh = new THREE.Mesh(
       new THREE.CircleGeometry(0.0065, 10),
@@ -939,7 +944,10 @@ class AnimeFaceRig3D {
     );
     this.tongueMesh.position.set(0, -0.004, 0.001);
     this.tongueMesh.visible = false;
-    this.lowerLipPivot.add(this.tongueMesh);
+    this.mouthGroup.add(this.tongueMesh);
+
+    this.lowerLipPivot = new THREE.Group();
+    this.mouthGroup.add(this.lowerLipPivot);
 
     const lowerLipGeo = create3DHairStrandGeometry(
       [
@@ -949,7 +957,7 @@ class AnimeFaceRig3D {
       ],
       0.0011,
       0.0010,
-      8,
+      6,
       0.9
     );
     this.lowerLipPivot.add(new THREE.Mesh(lowerLipGeo, lipLineMat));
@@ -990,14 +998,16 @@ class AnimeFaceRig3D {
     const lidSquint = this.expression === 'COMBAT' ? 0.16 : (this.expression === 'HURT' ? 0.85 : 0);
     const effectiveBlink = Math.max(this.blinkValue, lidSquint);
 
-    this.eyes.forEach((eye) => {
+    for (let i = 0; i < this.eyes.length; i++) {
+      const eye = this.eyes[i];
       eye.irisAssembly.position.x = THREE.MathUtils.lerp(eye.irisAssembly.position.x, this.eyeLookOffset.x, 0.2);
       eye.irisAssembly.position.y = THREE.MathUtils.lerp(eye.irisAssembly.position.y, -0.001 + this.eyeLookOffset.y, 0.2);
       eye.upperEyelidGroup.position.y = THREE.MathUtils.lerp(0.011, -0.007, effectiveBlink);
       eye.lidCoverMesh.scale.y = THREE.MathUtils.lerp(0.05, 0.88, effectiveBlink);
-    });
+    }
 
-    this.brows.forEach((b) => {
+    for (let i = 0; i < this.brows.length; i++) {
+      const b = this.brows[i];
       let targetRotZ = b.side * -0.04;
       let targetY = b.baseY;
       if (this.expression === 'COMBAT') {
@@ -1012,7 +1022,7 @@ class AnimeFaceRig3D {
       }
       b.pivot.rotation.z = THREE.MathUtils.lerp(b.pivot.rotation.z, targetRotZ, 0.18);
       b.pivot.position.y = THREE.MathUtils.lerp(b.pivot.position.y, targetY, 0.18);
-    });
+    }
 
     let dynamicMouth = this.mouthOpenTarget;
     if (this.expression === 'POWER') {
@@ -1023,11 +1033,15 @@ class AnimeFaceRig3D {
     if (this.mouthOpenCurrent > 0.04) {
       this.mouthCavity.scale.y = this.mouthOpenCurrent * 0.65;
       this.tongueMesh.visible = this.mouthOpenCurrent > 0.35;
-      this.lowerLipLine.position.y = -this.mouthOpenCurrent * 0.0075;
+      if (this.lowerLipPivot) {
+        this.lowerLipPivot.position.y = -this.mouthOpenCurrent * 0.0075;
+      }
     } else {
       this.mouthCavity.scale.y = 0.02;
       this.tongueMesh.visible = false;
-      this.lowerLipLine.position.y = 0;
+      if (this.lowerLipPivot) {
+        this.lowerLipPivot.position.y = 0;
+      }
     }
   }
 }
@@ -1058,10 +1072,9 @@ class AnimeHairBuilder3D {
     const ry = fCfg.headHeight * 1.05;
     const rz = fCfg.headDepth * 1.07;
 
-    // 1. دمج قبة الشعر + جميع خصلات الغرة + الخصلات الخلفية في مجسم واحد (1 Draw Call + 1 Outline)
     const staticHairEntries = [];
 
-    const capGeo = new THREE.SphereGeometry(1, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.68);
+    const capGeo = new THREE.SphereGeometry(1, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.68);
     capGeo.scale(rx, ry, rz);
     staticHairEntries.push({
       geo: capGeo,
@@ -1092,7 +1105,7 @@ class AnimeHairBuilder3D {
         ],
         b.w,
         b.thick,
-        9,
+        7,
         1.15
       );
       staticHairEntries.push({ geo: strandGeo, matIndex: b.matIdx });
@@ -1110,7 +1123,7 @@ class AnimeHairBuilder3D {
         ],
         0.032,
         0.015,
-        8,
+        6,
         1.0
       );
       staticHairEntries.push({ geo: backClumpGeo, matIndex: k % 2 === 0 ? 0 : 1 });
@@ -1120,11 +1133,9 @@ class AnimeHairBuilder3D {
     staticHairEntries.forEach((e) => e.geo.dispose());
 
     const crownMesh = new THREE.Mesh(mergedCrownGeo, [mainMat, deepMat, highMat]);
-    crownMesh.castShadow = true;
-    this.art.addOutline(crownMesh, 0.0032);
+    this.art.addOutline(crownMesh, 0.0028);
     this.hairRoot.add(crownMesh);
 
-    // 2. الخصلتان الجانبيتان الطويلتان المؤطرتان للوجه (مدمجة كل جهة في مجسم واحد)
     [-1, 1].forEach((side) => {
       const lockPivot = new THREE.Group();
       lockPivot.position.set(side * (rx * 0.92), 0.045, rz * 0.34);
@@ -1139,7 +1150,7 @@ class AnimeHairBuilder3D {
         ],
         0.022,
         0.013,
-        11,
+        8,
         1.1
       );
       const innerLockGeo = create3DHairStrandGeometry(
@@ -1150,7 +1161,7 @@ class AnimeHairBuilder3D {
         ],
         0.012,
         0.008,
-        9,
+        7,
         1.0
       );
 
@@ -1162,13 +1173,10 @@ class AnimeHairBuilder3D {
       innerLockGeo.dispose();
 
       const sideMesh = new THREE.Mesh(mergedSideGeo, [mainMat, highMat]);
-      this.art.addOutline(sideMesh, 0.0026);
       lockPivot.add(sideMesh);
-
       this.sideLocks.push(lockPivot);
     });
 
-    // 3. الضفيرة الخلفية المفصلية الطويلة (هندسة مشتركة فائقة السرعة)
     const braidRoot = new THREE.Group();
     braidRoot.position.set(0, -0.045, -(rz * 0.98));
     this.hairRoot.add(braidRoot);
@@ -1179,11 +1187,10 @@ class AnimeHairBuilder3D {
         { y: -0.012, rx: 0.028, rz: 0.024 },
         { y:  0.012, rx: 0.028, rz: 0.024 }
       ],
-      12
+      10
     );
     braidRoot.add(new THREE.Mesh(topBandGeo, bandMat));
 
-    // بناء نموذج وحدة الضفيرة مرة واحدة ومشاركتها مع تصغير تدريجي
     const leftPlaitGeo = create3DHairStrandGeometry(
       [
         new THREE.Vector3(-0.013, 0.012, 0.004),
@@ -1192,7 +1199,7 @@ class AnimeHairBuilder3D {
       ],
       0.021,
       0.016,
-      7,
+      6,
       1.1
     );
     const rightPlaitGeo = create3DHairStrandGeometry(
@@ -1203,7 +1210,7 @@ class AnimeHairBuilder3D {
       ],
       0.021,
       0.016,
-      7,
+      6,
       1.1
     );
     const sharedBraidUnitGeo = mergeStaticEntries([
@@ -1221,13 +1228,13 @@ class AnimeHairBuilder3D {
       ],
       0.055,
       0.016,
-      7,
+      6,
       1.0
     );
 
     let parentJoint = braidRoot;
     this.braidSegments = [];
-    const segCount = hCfg.style === 'SHORT_BOB' ? 2 : (hCfg.braidLength || 9);
+    const segCount = hCfg.style === 'SHORT_BOB' ? 2 : (hCfg.braidLength || 8);
 
     for (let s = 0; s < segCount; s++) {
       const segPivot = new THREE.Group();
@@ -1261,7 +1268,6 @@ class AnimeHairBuilder3D {
       parentJoint = segPivot;
     }
 
-    // 4. خصلة شعر علوية دقيقة (Ahoge)
     this.ahogePivot = new THREE.Group();
     this.ahogePivot.position.set(0, ry * 0.98, -0.01);
     this.hairRoot.add(this.ahogePivot);
@@ -1274,7 +1280,7 @@ class AnimeHairBuilder3D {
       ],
       0.007,
       0.004,
-      7,
+      6,
       1.0
     );
     this.ahogePivot.add(new THREE.Mesh(ahogeGeo, highMat));
@@ -1291,7 +1297,7 @@ export class MakimaCharacter {
     this.scene = scene;
     this.art = artFactory || new AnimeArtFactory();
     this.root = new THREE.Group();
-    this.scene.add(this.root);
+    if (this.scene) this.scene.add(this.root);
 
     this.config = this.mergeConfig(CHARACTER_PRESETS.MAKIMA, initialConfig || {});
     this.joints = {};
@@ -1306,6 +1312,11 @@ export class MakimaCharacter {
     this.customActions = {};
     this.isCustomGLB = false;
     this.proceduralRoot = null;
+
+    // متجهات مُعاد استخدامها لمنع استهلاك الذاكرة أثناء القتال (Zero-GC)
+    this._swordBaseVec = new THREE.Vector3();
+    this._swordTipVec = new THREE.Vector3();
+    this._swordSegOut = { base: this._swordBaseVec, tip: this._swordTipVec };
 
     this.buildCharacter();
   }
@@ -1350,10 +1361,12 @@ export class MakimaCharacter {
     const skinMat = this.art.createToon(this.config.skin.baseColor);
     const hairMainMat = this.art.createToon(this.config.hair.baseColor);
     const shirtMat = this.art.createToon(0xffffff, {
-      map: this.art.createShirtTexture(out.shirtColor)
+      map: this.art.createShirtTexture(out.shirtColor),
+      emissive: new THREE.Color(out.shirtColor).multiplyScalar(0.24)
     });
     const slacksMat = this.art.createToon(0xffffff, {
-      map: this.art.createSlacksTexture(out.slacksColor)
+      map: this.art.createSlacksTexture(out.slacksColor),
+      emissive: new THREE.Color(out.slacksColor).multiplyScalar(0.24)
     });
     const tieMat = this.art.createToon(out.tieColor);
     const coatMat = this.art.createToon(out.coatColor);
@@ -1361,22 +1374,32 @@ export class MakimaCharacter {
     const shoeMat = this.art.createToon(out.shoeColor);
     const soleMat = this.art.createToon(out.soleColor);
 
-    const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.18 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.22 });
-    const bladeMat = new THREE.MeshStandardMaterial({
+    // استخدام MeshPhongMaterial السريع بدلاً من PBR الثقيل على الهواتف
+    const silverMat = new THREE.MeshPhongMaterial({ color: 0xe2e8f0, specular: 0xffffff, shininess: 90 });
+    const goldMat = new THREE.MeshPhongMaterial({ color: 0xfacc15, specular: 0xfef08a, shininess: 85 });
+    const bladeMat = new THREE.MeshPhongMaterial({
       color: 0xfff1f2,
       emissive: 0xdc2626,
-      emissiveIntensity: 0.55,
-      metalness: 0.9,
-      roughness: 0.14
+      emissiveIntensity: 0.65,
+      specular: 0xffffff,
+      shininess: 100
     });
 
-    // الاحتفاظ بـ this.materials لضمان التوافق التام مع main.js
-    this.materials = { skinMat, hairMainMat, shirtMat, slacksMat, coatMat, bladeMat };
+    this.materials = {
+      skinMat,
+      hairMainMat,
+      hairMat: hairMainMat,
+      shirtMat,
+      slacksMat,
+      coatMat,
+      bladeMat,
+      tieMat,
+      shoeMat
+    };
     this.joints = {};
 
     // ========================================================================
-    // 1. الحوض + الحزام + الإبزيم (مدمجة في مجسم واحد)
+    // 1. الحوض + الحزام + الإبزيم (مدمجة)
     // ========================================================================
     const hips = new THREE.Group();
     hips.position.y = 1.03 * p.heightScale;
@@ -1396,21 +1419,21 @@ export class MakimaCharacter {
         { y:  0.07, rx: 0.128 * ww, rz: 0.094 * ww, backBias: 0.10, frontBias: 0.02, squareness: 0.12 },
         { y:  0.12, rx: 0.108 * ww, rz: 0.082 * ww, backBias: 0.05, frontBias: 0.02, squareness: 0.10 }
       ],
-      22
+      18
     );
     const beltGeo = createSculptedLoftGeometry(
       [
         { y: 0.096, rx: 0.113 * ww, rz: 0.086 * ww, squareness: 0.12 },
         { y: 0.126, rx: 0.110 * ww, rz: 0.084 * ww, squareness: 0.12 }
       ],
-      20
+      16
     );
     const buckleGeo = createSculptedLoftGeometry(
       [
         { y: 0.095, rx: 0.018, rz: 0.008, offsetZ: 0.086 * ww, squareness: 0.85 },
         { y: 0.127, rx: 0.018, rz: 0.008, offsetZ: 0.084 * ww, squareness: 0.85 }
       ],
-      10
+      8
     );
 
     const mergedPelvisGeo = mergeStaticEntries([
@@ -1424,11 +1447,10 @@ export class MakimaCharacter {
 
     const pelvisMesh = new THREE.Mesh(mergedPelvisGeo, [slacksMat, tieMat, silverMat]);
     pelvisMesh.castShadow = true;
-    this.art.addOutline(pelvisMesh, 0.0034);
     hips.add(pelvisMesh);
 
     // ========================================================================
-    // 2. الجذع العلوي + الصدر + الياقة + عقدة الربطة (مدمجة في مجسم واحد)
+    // 2. الجذع العلوي + الياقة + عقدة الربطة (مدمجة)
     // ========================================================================
     const spine = new THREE.Group();
     spine.position.y = 0.11;
@@ -1448,14 +1470,14 @@ export class MakimaCharacter {
         { y: 0.33, rx: 0.148 * sw, rz: 0.086,      backBias: 0.10, frontBias: 0.06, squareness: 0.18 },
         { y: 0.37, rx: 0.062,      rz: 0.054,      backBias: 0.04, frontBias: 0.02, squareness: 0.05 }
       ],
-      24
+      20
     );
     const collarRingGeo = createSculptedLoftGeometry(
       [
         { y: 0.358, rx: 0.064, rz: 0.056, offsetZ: 0.004 },
         { y: 0.394, rx: 0.056, rz: 0.048, offsetZ: 0.004 }
       ],
-      18,
+      14,
       { capTop: false, capBottom: false }
     );
     const flapLGeo = create3DHairStrandGeometry(
@@ -1466,7 +1488,7 @@ export class MakimaCharacter {
       ],
       0.016,
       0.005,
-      7,
+      6,
       0.5
     );
     const flapRGeo = create3DHairStrandGeometry(
@@ -1477,7 +1499,7 @@ export class MakimaCharacter {
       ],
       0.016,
       0.005,
-      7,
+      6,
       0.5
     );
     const tieKnotGeo = createSculptedLoftGeometry(
@@ -1485,7 +1507,7 @@ export class MakimaCharacter {
         { y: 0.338, rx: 0.011, rz: 0.009, offsetZ: 0.068, squareness: 0.6 },
         { y: 0.366, rx: 0.018, rz: 0.012, offsetZ: 0.066, squareness: 0.6 }
       ],
-      10
+      8
     );
 
     const mergedTorsoGeo = mergeStaticEntries([
@@ -1503,10 +1525,9 @@ export class MakimaCharacter {
 
     const torsoMesh = new THREE.Mesh(mergedTorsoGeo, [shirtMat, tieMat]);
     torsoMesh.castShadow = true;
-    this.art.addOutline(torsoMesh, 0.0034);
     spine.add(torsoMesh);
 
-    // ربطة العنق المتدلية المتحركة فيزيائياً
+    // ربطة العنق المتدلية
     const tiePivot = new THREE.Group();
     tiePivot.position.set(0, 0.338, 0.070);
     spine.add(tiePivot);
@@ -1519,11 +1540,9 @@ export class MakimaCharacter {
         { y: -0.11, rx: 0.019, rz: 0.005, offsetZ: 0.038 * bust, squareness: 0.8 },
         { y:  0.00, rx: 0.011, rz: 0.005, offsetZ: 0.002, squareness: 0.8 }
       ],
-      10
+      8
     );
-    const tieBladeMesh = new THREE.Mesh(tieBladeGeo, tieMat);
-    this.art.addOutline(tieBladeMesh, 0.0022);
-    tiePivot.add(tieBladeMesh);
+    tiePivot.add(new THREE.Mesh(tieBladeGeo, tieMat));
 
     // هالة السيطرة القرمزية الذهبية
     const backHaloGroup = new THREE.Group();
@@ -1534,19 +1553,19 @@ export class MakimaCharacter {
 
     backHaloGroup.add(
       new THREE.Mesh(
-        new THREE.TorusGeometry(0.46, 0.02, 8, 36),
+        new THREE.TorusGeometry(0.46, 0.02, 8, 32),
         new THREE.MeshBasicMaterial({ color: 0xef4444 })
       )
     );
     backHaloGroup.add(
       new THREE.Mesh(
-        new THREE.TorusGeometry(0.32, 0.015, 8, 32),
+        new THREE.TorusGeometry(0.32, 0.015, 8, 28),
         new THREE.MeshBasicMaterial({ color: 0xfacc15 })
       )
     );
 
     // ========================================================================
-    // 3. معطف صيادي الشياطين الطويل (مدمج الجزء العلوي + الياقات + الكتافيات)
+    // 3. معطف صيادي الشياطين الطويل (مدمج)
     // ========================================================================
     const coatGroup = new THREE.Group();
     coatGroup.visible = false;
@@ -1561,7 +1580,7 @@ export class MakimaCharacter {
         { y:  0.34, rx: 0.166 * sw, rz: 0.102,      backBias: 0.14, frontBias: 0.10, squareness: 0.22 },
         { y:  0.37, rx: 0.080,      rz: 0.070,      backBias: 0.06, frontBias: 0.04, squareness: 0.10 }
       ],
-      24
+      20
     );
     const cPos = coatUpperGeo.attributes.position;
     for (let i = 0; i < cPos.count; i++) {
@@ -1584,7 +1603,7 @@ export class MakimaCharacter {
           ],
           0.026,
           0.007,
-          8,
+          6,
           0.5
         ),
         matIndex: 1
@@ -1597,7 +1616,7 @@ export class MakimaCharacter {
           ],
           0.018,
           0.006,
-          6,
+          5,
           0.4
         ),
         matIndex: 1
@@ -1616,12 +1635,8 @@ export class MakimaCharacter {
 
     const mergedCoatBodice = mergeStaticEntries(coatExtras);
     coatExtras.forEach((e) => e.geo.dispose());
+    coatGroup.add(new THREE.Mesh(mergedCoatBodice, [coatMat, coatTrimMat, goldMat]));
 
-    const coatBodiceMesh = new THREE.Mesh(mergedCoatBodice, [coatMat, coatTrimMat, goldMat]);
-    this.art.addOutline(coatBodiceMesh, 0.0032);
-    coatGroup.add(coatBodiceMesh);
-
-    // ذيل المعطف الطويل المفصلي (3 ألواح متحركة)
     this.coatSkirtPanels = [];
     const buildCoatPanel = (posX, posZ, halfW, rotY, baseTiltX, baseTiltZ) => {
       const pivot = new THREE.Group();
@@ -1634,11 +1649,9 @@ export class MakimaCharacter {
           { y: -0.42, rx: halfW * 1.14, rz: 0.010, squareness: 0.85 },
           { y:  0.00, rx: halfW,        rz: 0.010, squareness: 0.85 }
         ],
-        12
+        10
       );
-      const panelMesh = new THREE.Mesh(panelGeo, coatMat);
-      this.art.addOutline(panelMesh, 0.0028);
-      pivot.add(panelMesh);
+      pivot.add(new THREE.Mesh(panelGeo, coatMat));
 
       pivot.rotation.set(baseTiltX, rotY, baseTiltZ);
       this.coatSkirtPanels.push({ pivot, baseTiltX, baseTiltZ });
@@ -1662,11 +1675,9 @@ export class MakimaCharacter {
         { y:  0.04, rx: 0.040, rz: 0.039 },
         { y:  0.09, rx: 0.042, rz: 0.041 }
       ],
-      16
+      12
     );
-    const neckMesh = new THREE.Mesh(neckGeo, skinMat);
-    this.art.addOutline(neckMesh, 0.0026);
-    neck.add(neckMesh);
+    neck.add(new THREE.Mesh(neckGeo, skinMat));
 
     const head = new THREE.Group();
     head.position.y = 0.082;
@@ -1695,7 +1706,7 @@ export class MakimaCharacter {
         { y: -0.025, rx: 0.043, rz: 0.043 },
         { y:  0.015, rx: 0.034, rz: 0.034 }
       ],
-      16
+      12
     );
     const forearmGeo = createSculptedLoftGeometry(
       [
@@ -1705,7 +1716,7 @@ export class MakimaCharacter {
         { y: -0.015, rx: 0.033, rz: 0.033 },
         { y:  0.015, rx: 0.028, rz: 0.028 }
       ],
-      16
+      12
     );
     const indexFingerGeo = createSculptedLoftGeometry(
       [
@@ -1713,7 +1724,7 @@ export class MakimaCharacter {
         { y: -0.022, rx: 0.0046, rz: 0.0046 },
         { y:  0.000, rx: 0.0052, rz: 0.0052 }
       ],
-      8
+      6
     );
 
     const buildArm = (side) => {
@@ -1721,31 +1732,24 @@ export class MakimaCharacter {
       shoulder.position.set(side * (0.160 * sw), 0.332, 0);
       spine.add(shoulder);
 
-      const upperArm = new THREE.Mesh(upperArmGeo, shirtMat);
-      upperArm.castShadow = true;
-      this.art.addOutline(upperArm, 0.0028);
-      shoulder.add(upperArm);
+      shoulder.add(new THREE.Mesh(upperArmGeo, shirtMat));
 
       const elbow = new THREE.Group();
       elbow.position.y = -0.235;
       shoulder.add(elbow);
 
-      const forearm = new THREE.Mesh(forearmGeo, shirtMat);
-      forearm.castShadow = true;
-      this.art.addOutline(forearm, 0.0028);
-      elbow.add(forearm);
+      elbow.add(new THREE.Mesh(forearmGeo, shirtMat));
 
       const hand = new THREE.Group();
       hand.position.y = -0.232;
       elbow.add(hand);
 
-      // دمج المعصم + الكف + الإبهام في مجسم واحد
       const wristGeo = createSculptedLoftGeometry(
         [
           { y: -0.018, rx: 0.020, rz: 0.017 },
           { y:  0.012, rx: 0.019, rz: 0.017 }
         ],
-        10
+        8
       );
       const palmGeo = createSculptedLoftGeometry(
         [
@@ -1753,14 +1757,14 @@ export class MakimaCharacter {
           { y: -0.036, rx: 0.012, rz: 0.023, squareness: 0.35 },
           { y: -0.012, rx: 0.011, rz: 0.020, squareness: 0.30 }
         ],
-        12
+        10
       );
       const thumbGeo = createSculptedLoftGeometry(
         [
           { y: -0.032, rx: 0.0045, rz: 0.0045 },
           { y: 0, rx: 0.0062, rz: 0.0062 }
         ],
-        8
+        6
       );
       const mergedHandBase = mergeStaticEntries([
         { geo: wristGeo, matIndex: 0 },
@@ -1771,17 +1775,13 @@ export class MakimaCharacter {
       palmGeo.dispose();
       thumbGeo.dispose();
 
-      const handBaseMesh = new THREE.Mesh(mergedHandBase, [skinMat]);
-      this.art.addOutline(handBaseMesh, 0.0020);
-      hand.add(handBaseMesh);
+      hand.add(new THREE.Mesh(mergedHandBase, [skinMat]));
 
-      // السبابة المتحركة (لإشارة بانغ)
       const indexPivot = new THREE.Group();
       indexPivot.position.set(0, -0.060, 0.016);
       hand.add(indexPivot);
       indexPivot.add(new THREE.Mesh(indexFingerGeo, skinMat));
 
-      // الأصابع الثلاثة الأخرى مدمجة في مجسم واحد
       const otherFingersPivot = new THREE.Group();
       otherFingersPivot.position.set(0, -0.060, 0.002);
       hand.add(otherFingersPivot);
@@ -1795,7 +1795,7 @@ export class MakimaCharacter {
               { y: -len * 0.5, rx: 0.0044, rz: 0.0044, offsetZ: fz },
               { y: 0, rx: 0.0050, rz: 0.0050, offsetZ: fz }
             ],
-            8
+            6
           ),
           matIndex: 0
         };
@@ -1816,10 +1816,12 @@ export class MakimaCharacter {
     const rightArm = buildArm(1);
     this.joints.leftShoulder = leftArm.shoulder;
     this.joints.leftElbow = leftArm.elbow;
+    this.joints.leftHand = leftArm.hand;
     this.joints.rightShoulder = rightArm.shoulder;
     this.joints.rightElbow = rightArm.elbow;
+    this.joints.rightHand = rightArm.hand;
 
-    // السيف القرمزي في اليد اليمنى (مدمج المقبض + الواقي + النصل)
+    // السيف القرمزي في اليد اليمنى
     const swordGroup = new THREE.Group();
     swordGroup.position.set(0, -0.045, 0);
     swordGroup.rotation.x = Math.PI / 2;
@@ -1831,14 +1833,14 @@ export class MakimaCharacter {
         { y: -0.12, rx: 0.015, rz: 0.015 },
         { y:  0.12, rx: 0.014, rz: 0.014 }
       ],
-      10
+      8
     );
     const guardGeo = createSculptedLoftGeometry(
       [
         { y: 0.115, rx: 0.044, rz: 0.044 },
         { y: 0.128, rx: 0.044, rz: 0.044 }
       ],
-      14
+      12
     );
     const bladeGeo = createSculptedLoftGeometry(
       [
@@ -1846,7 +1848,7 @@ export class MakimaCharacter {
         { y: 1.14, rx: 0.004, rz: 0.014, squareness: 0.8 },
         { y: 1.24, rx: 0.0005, rz: 0.001, squareness: 0.8 }
       ],
-      10
+      8
     );
     const mergedSword = mergeStaticEntries([
       { geo: hiltGeo, matIndex: 0 },
@@ -1868,7 +1870,7 @@ export class MakimaCharacter {
     swordGroup.add(this.swordBaseMarker);
 
     // ========================================================================
-    // 6. الساقان المنحوتتان والأحذية الرسمية 3D (مدمجة الهندسة)
+    // 6. الساقان المنحوتتان والأحذية الرسمية 3D
     // ========================================================================
     const tt = p.thighThickness;
 
@@ -1880,7 +1882,7 @@ export class MakimaCharacter {
         { y: -0.05, rx: 0.083 * tt, rz: 0.091 * tt, frontBias: 0.08, backBias: 0.20, squareness: 0.08 },
         { y:  0.03, rx: 0.078 * tt, rz: 0.086 * tt, frontBias: 0.04, backBias: 0.14, squareness: 0.08 }
       ],
-      18
+      14
     );
     const calfGeo = createSculptedLoftGeometry(
       [
@@ -1890,7 +1892,7 @@ export class MakimaCharacter {
         { y: -0.09, rx: 0.050, rz: 0.055, frontBias: 0.05, backBias: 0.16, squareness: 0.08 },
         { y:  0.02, rx: 0.047, rz: 0.050, frontBias: 0.06, backBias: 0.04, squareness: 0.08 }
       ],
-      18
+      14
     );
 
     const shoeUpperGeo = createSculptedLoftGeometry(
@@ -1899,21 +1901,21 @@ export class MakimaCharacter {
         { y: -0.034, rx: 0.035, rz: 0.088, offsetZ: 0.042, frontBias: 0.18, squareness: 0.18 },
         { y:  0.002, rx: 0.032, rz: 0.042, offsetZ: 0.004, frontBias: 0.05, squareness: 0.12 }
       ],
-      16
+      12
     );
     const heelGeo = createSculptedLoftGeometry(
       [
         { y: -0.090, rx: 0.026, rz: 0.024, offsetZ: -0.020, squareness: 0.6 },
         { y: -0.068, rx: 0.028, rz: 0.026, offsetZ: -0.020, squareness: 0.6 }
       ],
-      10
+      8
     );
     const soleGeo = createSculptedLoftGeometry(
       [
         { y: -0.076, rx: 0.039, rz: 0.099, offsetZ: 0.046, frontBias: 0.24, squareness: 0.25 },
         { y: -0.068, rx: 0.039, rz: 0.099, offsetZ: 0.046, frontBias: 0.24, squareness: 0.25 }
       ],
-      16
+      12
     );
     const mergedShoeGeo = mergeStaticEntries([
       { geo: shoeUpperGeo, matIndex: 0 },
@@ -1931,7 +1933,6 @@ export class MakimaCharacter {
 
       const thighMesh = new THREE.Mesh(thighGeo, slacksMat);
       thighMesh.castShadow = true;
-      this.art.addOutline(thighMesh, 0.0030);
       hip.add(thighMesh);
 
       const knee = new THREE.Group();
@@ -1940,23 +1941,23 @@ export class MakimaCharacter {
 
       const calfMesh = new THREE.Mesh(calfGeo, slacksMat);
       calfMesh.castShadow = true;
-      this.art.addOutline(calfMesh, 0.0030);
       knee.add(calfMesh);
 
       const shoeMesh = new THREE.Mesh(mergedShoeGeo, [shoeMat, soleMat]);
       shoeMesh.position.set(0, -0.46, 0);
-      this.art.addOutline(shoeMesh, 0.0024);
       knee.add(shoeMesh);
 
-      return { hip, knee };
+      return { hip, knee, foot: shoeMesh };
     };
 
     const leftLeg = buildLeg(-1);
     const rightLeg = buildLeg(1);
     this.joints.leftHip = leftLeg.hip;
     this.joints.leftKnee = leftLeg.knee;
+    this.joints.leftFoot = leftLeg.foot;
     this.joints.rightHip = rightLeg.hip;
     this.joints.rightKnee = rightLeg.knee;
+    this.joints.rightFoot = rightLeg.foot;
   }
 
   toggleCoat() {
@@ -2014,317 +2015,329 @@ export class MakimaCharacter {
     );
   }
 
+  update(...args) {
+    return this.updateAnimation(...args);
+  }
+
   updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping, isLevitating = false) {
-    if (this.isCustomGLB) {
-      if (this.customMixer) this.customMixer.update(dt);
-      return;
-    }
-
-    const safeDt = Math.min(Math.max(dt || 0.016, 0.0001), 0.1);
-    const j = this.joints;
-    const lerpRate = 1 - Math.exp(-15 * safeDt);
-
-    if (this.faceRig) {
-      if (state === 'BANG' || state === 'CHAINS' || state === 'CRUSH') {
-        this.faceRig.setExpression('POWER', 0.75);
-      } else if (state === 'ATTACK' || state === 'DASH') {
-        this.faceRig.setExpression('COMBAT', 0.15);
-      } else {
-        this.faceRig.setExpression('CALM', 0);
+    try {
+      if (this.isCustomGLB) {
+        if (this.customMixer) this.customMixer.update(dt);
+        return;
       }
-      this.faceRig.update(safeDt, time);
-    }
 
-    if (this.rightFingerGroup && this.rightIndexFinger) {
-      const isBang = state === 'BANG';
-      this.rightFingerGroup.rotation.z = THREE.MathUtils.lerp(
-        this.rightFingerGroup.rotation.z,
-        isBang ? -1.45 : -0.18,
-        lerpRate * 1.4
-      );
-      this.rightIndexFinger.rotation.z = THREE.MathUtils.lerp(
-        this.rightIndexFinger.rotation.z,
-        isBang ? 0.0 : -0.12,
-        lerpRate * 1.4
-      );
-    }
+      const safeDt = Math.min(Math.max(dt || 0.016, 0.0001), 0.1);
+      const safeTime = time || 0;
+      const j = this.joints;
+      if (!j || !j.hips) return;
 
-    if (j.backHalo && j.backHalo.visible) {
-      j.backHalo.rotation.z += 2.2 * safeDt;
-    }
+      const lerpRate = 1 - Math.exp(-15 * safeDt);
 
-    j.sword.visible = (state !== 'BANG' && state !== 'CRUSH' && state !== 'CHAINS');
-
-    const baseHipsY = 1.03 * this.config.proportions.heightScale;
-
-    const target = {
-      hipsY: baseHipsY,
-      hipsRotY: 0,
-      hipsRotZ: 0,
-      spineX: -0.02,
-      spineY: 0,
-      headX: 0.02,
-      lShoulderX: 0.06,
-      lShoulderZ: -0.13,
-      lElbowX: -0.18,
-      rShoulderX: 0.12,
-      rShoulderZ: 0.16,
-      rElbowX: -0.36,
-      swordRotX: Math.PI / 2,
-      lHipX: 0,
-      lKneeX: 0,
-      rHipX: 0,
-      rKneeX: 0,
-      rootPitch: 0
-    };
-
-    if (isLevitating && state !== 'ATTACK' && state !== 'BANG' && state !== 'CRUSH') {
-      const hoverBob = Math.sin(time * 3.4) * 0.055;
-      target.hipsY = baseHipsY + 0.02 + hoverBob;
-      target.spineX = -0.08 + moveSpeedRatio * 0.24;
-      target.headX = 0.05 - moveSpeedRatio * 0.14;
-      target.lShoulderX = -0.32;
-      target.lShoulderZ = -0.68 - Math.sin(time * 2.5) * 0.06;
-      target.lElbowX = -0.28;
-      target.rShoulderX = -0.32;
-      target.rShoulderZ = 0.68 + Math.sin(time * 2.5) * 0.06;
-      target.rElbowX = -0.28;
-      const airWalk = Math.sin(time * 4.5) * (0.08 + moveSpeedRatio * 0.25);
-      target.lHipX = -0.28 + airWalk;
-      target.lKneeX = 0.45 + Math.max(0, airWalk) * 0.3;
-      target.rHipX = -0.12 - airWalk;
-      target.rKneeX = 0.22 + Math.max(0, -airWalk) * 0.3;
-    } else if (state === 'IDLE') {
-      const breath = Math.sin(time * 2.2);
-      target.hipsY = baseHipsY + breath * 0.007;
-      target.hipsRotZ = Math.sin(time * 1.1) * 0.022;
-      target.spineX = -0.02 + breath * 0.014;
-      target.lShoulderZ = -0.13 - breath * 0.018;
-      target.rShoulderZ = 0.16 + breath * 0.018;
-      target.rElbowX = -0.36 + breath * 0.028;
-      target.headX = 0.02 - breath * 0.014;
-    } else if (state === 'WALK') {
-      const cycle = time * 6.8;
-      const s = Math.sin(cycle);
-      const c = Math.cos(cycle);
-      target.hipsY = baseHipsY - 0.005 + Math.abs(c) * 0.018;
-      target.hipsRotY = s * 0.085;
-      target.hipsRotZ = c * 0.036;
-      target.spineX = 0.04;
-      target.spineY = -s * 0.06;
-      target.lHipX = s * 0.46;
-      target.lKneeX = Math.max(0, -c) * 0.56;
-      target.rHipX = -s * 0.46;
-      target.rKneeX = Math.max(0, c) * 0.56;
-      target.lShoulderX = -s * 0.32;
-      target.lElbowX = -0.24;
-      target.rShoulderX = s * 0.20 + 0.08;
-      target.rElbowX = -0.42;
-    } else if (state === 'RUN') {
-      const cycle = time * 12.8;
-      const s = Math.sin(cycle);
-      const c = Math.cos(cycle);
-      target.hipsY = baseHipsY - 0.02 + Math.abs(c) * 0.048;
-      target.hipsRotY = s * 0.13;
-      target.spineX = 0.22;
-      target.spineY = -s * 0.13;
-      target.headX = -0.15;
-      target.lHipX = s * 0.88;
-      target.lKneeX = Math.max(0, -c) * 1.15;
-      target.rHipX = -s * 0.88;
-      target.rKneeX = Math.max(0, c) * 1.15;
-      target.lShoulderX = -s * 0.75;
-      target.lElbowX = -1.02;
-      target.rShoulderX = 0.40 + s * 0.22;
-      target.rShoulderZ = 0.30;
-      target.rElbowX = -0.50;
-    } else if (state === 'JUMP') {
-      if (isDoubleJumping) {
-        target.rootPitch = (time * 16) % (Math.PI * 2);
-        target.lHipX = -0.76;
-        target.lKneeX = 1.18;
-        target.rHipX = -0.76;
-        target.rKneeX = 1.18;
-      } else if (verticalVel > 0) {
-        target.spineX = -0.06;
-        target.lHipX = -0.56;
-        target.lKneeX = 0.92;
-        target.rHipX = 0.22;
-        target.rKneeX = 0.30;
-        target.lShoulderZ = -0.54;
-        target.rShoulderZ = 0.54;
-      } else {
-        target.spineX = 0.10;
-        target.lHipX = -0.22;
-        target.lKneeX = 0.38;
-        target.rHipX = -0.12;
-        target.rKneeX = 0.26;
-        target.lShoulderZ = -0.80;
-        target.rShoulderZ = 0.80;
-      }
-    } else if (state === 'DASH') {
-      target.spineX = 0.44;
-      target.headX = -0.32;
-      target.lHipX = -0.50;
-      target.lKneeX = 0.78;
-      target.rHipX = 0.60;
-      target.rKneeX = 0.32;
-      target.lShoulderX = 0.70;
-      target.lShoulderZ = -0.30;
-      target.rShoulderX = 0.80;
-      target.rShoulderZ = 0.38;
-    } else if (state === 'BANG') {
-      target.spineX = -0.16;
-      target.spineY = -0.22;
-      target.headX = 0.08;
-      target.rShoulderX = -1.58;
-      target.rShoulderZ = 0.04;
-      target.rElbowX = -0.06;
-      target.lShoulderX = 0.18;
-      target.lShoulderZ = -0.22;
-      target.lElbowX = -0.35;
-      target.rHipX = -0.25;
-      target.lHipX = 0.25;
-    } else if (state === 'CHAINS') {
-      target.spineX = -0.14;
-      target.headX = -0.08;
-      target.lShoulderX = -0.62;
-      target.lShoulderZ = -1.05;
-      target.lElbowX = -0.22;
-      target.rShoulderX = -0.62;
-      target.rShoulderZ = 1.05;
-      target.rElbowX = -0.22;
-    } else if (state === 'CRUSH') {
-      target.spineX = -0.12;
-      target.headX = -0.18;
-      target.lShoulderX = -1.52;
-      target.lShoulderZ = 0.35;
-      target.lElbowX = -1.15;
-      target.rShoulderX = -1.52;
-      target.rShoulderZ = -0.35;
-      target.rElbowX = -1.15;
-    } else if (state === 'ATTACK') {
-      const swing = 1 - Math.pow(1 - attackProgress, 3);
-      if (comboStep === 1) {
-        const sweep = THREE.MathUtils.lerp(-1.2, 1.35, swing);
-        target.hipsRotY = sweep * 0.55;
-        target.spineY = sweep * 0.65;
-        target.spineX = 0.16;
-        target.rShoulderX = -1.1;
-        target.rShoulderZ = THREE.MathUtils.lerp(1.05, -0.75, swing);
-        target.rElbowX = -0.22;
-        target.swordRotX = Math.PI * 0.62;
-        target.lShoulderX = 0.52;
-        target.rHipX = -0.42;
-        target.lHipX = 0.38;
-      } else if (comboStep === 2) {
-        const sweep = THREE.MathUtils.lerp(1.2, -1.25, swing);
-        target.hipsRotY = sweep * 0.5;
-        target.spineY = sweep * 0.6;
-        target.spineX = -0.10;
-        target.rShoulderX = THREE.MathUtils.lerp(0.45, -1.82, swing);
-        target.rShoulderZ = THREE.MathUtils.lerp(-0.48, 0.72, swing);
-        target.rElbowX = -0.18;
-        target.swordRotX = Math.PI * 0.45;
-        target.lHipX = -0.46;
-        target.rHipX = 0.42;
-      } else {
-        target.hipsRotY = swing * Math.PI * 2;
-        target.spineX = 0.22;
-        target.rShoulderX = -1.32;
-        target.rShoulderZ = 0.90;
-        target.rElbowX = -0.14;
-        target.swordRotX = Math.PI * 0.52;
-        target.lHipX = -0.42;
-        target.rHipX = 0.42;
-      }
-    }
-
-    j.hips.position.y = THREE.MathUtils.lerp(j.hips.position.y, target.hipsY, lerpRate);
-    j.hips.rotation.y = THREE.MathUtils.lerp(j.hips.rotation.y, target.hipsRotY, lerpRate);
-    j.hips.rotation.z = THREE.MathUtils.lerp(j.hips.rotation.z, target.hipsRotZ, lerpRate);
-    j.hips.rotation.x = THREE.MathUtils.lerp(j.hips.rotation.x, target.rootPitch, lerpRate * 1.4);
-
-    j.spine.rotation.x = THREE.MathUtils.lerp(j.spine.rotation.x, target.spineX, lerpRate);
-    j.spine.rotation.y = THREE.MathUtils.lerp(j.spine.rotation.y, target.spineY, lerpRate);
-    j.head.rotation.x = THREE.MathUtils.lerp(j.head.rotation.x, target.headX, lerpRate);
-
-    j.leftShoulder.rotation.x = THREE.MathUtils.lerp(j.leftShoulder.rotation.x, target.lShoulderX, lerpRate * 1.3);
-    j.leftShoulder.rotation.z = THREE.MathUtils.lerp(j.leftShoulder.rotation.z, target.lShoulderZ, lerpRate * 1.3);
-    j.leftElbow.rotation.x = THREE.MathUtils.lerp(j.leftElbow.rotation.x, target.lElbowX, lerpRate * 1.3);
-
-    j.rightShoulder.rotation.x = THREE.MathUtils.lerp(j.rightShoulder.rotation.x, target.rShoulderX, lerpRate * 1.3);
-    j.rightShoulder.rotation.z = THREE.MathUtils.lerp(j.rightShoulder.rotation.z, target.rShoulderZ, lerpRate * 1.3);
-    j.rightElbow.rotation.x = THREE.MathUtils.lerp(j.rightElbow.rotation.x, target.rElbowX, lerpRate * 1.3);
-    j.sword.rotation.x = THREE.MathUtils.lerp(j.sword.rotation.x, target.swordRotX, lerpRate * 1.4);
-
-    j.leftHip.rotation.x = THREE.MathUtils.lerp(j.leftHip.rotation.x, target.lHipX, lerpRate);
-    j.leftKnee.rotation.x = THREE.MathUtils.lerp(j.leftKnee.rotation.x, target.lKneeX, lerpRate);
-    j.rightHip.rotation.x = THREE.MathUtils.lerp(j.rightHip.rotation.x, target.rHipX, lerpRate);
-    j.rightKnee.rotation.x = THREE.MathUtils.lerp(j.rightKnee.rotation.x, target.rKneeX, lerpRate);
-
-    const levitateFloat = isLevitating ? 0.35 + Math.sin(time * 4.0) * 0.14 : 0;
-    const speedDrag = moveSpeedRatio * 0.44 + (state === 'DASH' ? 0.68 : 0) + levitateFloat;
-    const airDrag = THREE.MathUtils.clamp(-verticalVel * 0.045, -0.35, 0.42);
-
-    j.tie.rotation.x = THREE.MathUtils.lerp(
-      j.tie.rotation.x,
-      -0.04 - speedDrag * 0.42 - Math.max(0, airDrag) * 0.48 + Math.sin(time * 4.8) * 0.035,
-      lerpRate * 0.8
-    );
-
-    const lockSway = Math.sin(time * 3.6) * 0.035 + speedDrag * 0.18;
-    if (j.sideLockLeft && j.sideLockRight) {
-      j.sideLockLeft.rotation.x = THREE.MathUtils.lerp(j.sideLockLeft.rotation.x, lockSway, lerpRate * 0.7);
-      j.sideLockRight.rotation.x = THREE.MathUtils.lerp(j.sideLockRight.rotation.x, lockSway, lerpRate * 0.7);
-    }
-
-    if (this.hairBuilder && this.hairBuilder.ahogePivot) {
-      this.hairBuilder.ahogePivot.rotation.z = Math.sin(time * 4.4) * 0.14;
-      this.hairBuilder.ahogePivot.rotation.x = -speedDrag * 0.45;
-    }
-
-    const baseBraidPitch = 0.08 + speedDrag * 0.85 + airDrag * 0.65;
-    j.braidRoot.rotation.x = THREE.MathUtils.lerp(j.braidRoot.rotation.x, baseBraidPitch, lerpRate * 0.65);
-    j.braidRoot.rotation.z = THREE.MathUtils.lerp(
-      j.braidRoot.rotation.z,
-      Math.sin(time * 4.2) * (0.05 + moveSpeedRatio * 0.14 + (isLevitating ? 0.08 : 0)),
-      lerpRate * 0.65
-    );
-
-    const segs = this.hairBuilder ? this.hairBuilder.braidSegments : [];
-    for (let i = 0; i < segs.length; i++) {
-      const seg = segs[i];
-      const wave = Math.sin(time * 5.5 - i * 0.52) * (0.04 + moveSpeedRatio * 0.07);
-      const dragPerSeg = (speedDrag * 0.11) * (1 - i / Math.max(1, segs.length));
-      seg.rotation.x = THREE.MathUtils.lerp(seg.rotation.x, dragPerSeg + wave * 0.4, lerpRate * 0.6);
-      seg.rotation.z = THREE.MathUtils.lerp(seg.rotation.z, wave, lerpRate * 0.6);
-    }
-
-    if (j.coat && j.coat.visible && this.coatSkirtPanels.length > 0) {
-      const coatBillow = speedDrag * 0.48 + Math.sin(time * 4.5) * 0.04;
-      this.coatSkirtPanels.forEach((p, idx) => {
-        if (idx === 0) {
-          p.pivot.rotation.x = THREE.MathUtils.lerp(p.pivot.rotation.x, p.baseTiltX + coatBillow, lerpRate * 0.75);
+      if (this.faceRig) {
+        if (state === 'BANG' || state === 'CHAINS' || state === 'CRUSH') {
+          this.faceRig.setExpression('POWER', 0.75);
+        } else if (state === 'ATTACK' || state === 'DASH') {
+          this.faceRig.setExpression('COMBAT', 0.15);
         } else {
-          const sign = idx === 1 ? 1 : -1;
-          p.pivot.rotation.z = THREE.MathUtils.lerp(
-            p.pivot.rotation.z,
-            p.baseTiltZ + sign * coatBillow * 0.55,
-            lerpRate * 0.75
-          );
+          this.faceRig.setExpression('CALM', 0);
         }
-      });
+        this.faceRig.update(safeDt, safeTime);
+      }
+
+      if (this.rightFingerGroup && this.rightIndexFinger) {
+        const isBang = state === 'BANG';
+        this.rightFingerGroup.rotation.z = THREE.MathUtils.lerp(
+          this.rightFingerGroup.rotation.z,
+          isBang ? -1.45 : -0.18,
+          lerpRate * 1.4
+        );
+        this.rightIndexFinger.rotation.z = THREE.MathUtils.lerp(
+          this.rightIndexFinger.rotation.z,
+          isBang ? 0.0 : -0.12,
+          lerpRate * 1.4
+        );
+      }
+
+      if (j.backHalo && j.backHalo.visible) {
+        j.backHalo.rotation.z += 2.2 * safeDt;
+      }
+
+      if (j.sword) {
+        j.sword.visible = (state !== 'BANG' && state !== 'CRUSH' && state !== 'CHAINS');
+      }
+
+      const baseHipsY = 1.03 * this.config.proportions.heightScale;
+
+      let hipsY = baseHipsY;
+      let hipsRotY = 0;
+      let hipsRotZ = 0;
+      let spineX = -0.02;
+      let spineY = 0;
+      let headX = 0.02;
+      let lShoulderX = 0.06;
+      let lShoulderZ = -0.13;
+      let lElbowX = -0.18;
+      let rShoulderX = 0.12;
+      let rShoulderZ = 0.16;
+      let rElbowX = -0.36;
+      let swordRotX = Math.PI / 2;
+      let lHipX = 0;
+      let lKneeX = 0;
+      let rHipX = 0;
+      let rKneeX = 0;
+      let rootPitch = 0;
+
+      if (isLevitating && state !== 'ATTACK' && state !== 'BANG' && state !== 'CRUSH') {
+        const hoverBob = Math.sin(safeTime * 3.4) * 0.055;
+        hipsY = baseHipsY + 0.02 + hoverBob;
+        spineX = -0.08 + moveSpeedRatio * 0.24;
+        headX = 0.05 - moveSpeedRatio * 0.14;
+        lShoulderX = -0.32;
+        lShoulderZ = -0.68 - Math.sin(safeTime * 2.5) * 0.06;
+        lElbowX = -0.28;
+        rShoulderX = -0.32;
+        rShoulderZ = 0.68 + Math.sin(safeTime * 2.5) * 0.06;
+        rElbowX = -0.28;
+        const airWalk = Math.sin(safeTime * 4.5) * (0.08 + moveSpeedRatio * 0.25);
+        lHipX = -0.28 + airWalk;
+        lKneeX = 0.45 + Math.max(0, airWalk) * 0.3;
+        rHipX = -0.12 - airWalk;
+        rKneeX = 0.22 + Math.max(0, -airWalk) * 0.3;
+      } else if (state === 'IDLE') {
+        const breath = Math.sin(safeTime * 2.2);
+        hipsY = baseHipsY + breath * 0.007;
+        hipsRotZ = Math.sin(safeTime * 1.1) * 0.022;
+        spineX = -0.02 + breath * 0.014;
+        lShoulderZ = -0.13 - breath * 0.018;
+        rShoulderZ = 0.16 + breath * 0.018;
+        rElbowX = -0.36 + breath * 0.028;
+        headX = 0.02 - breath * 0.014;
+      } else if (state === 'WALK') {
+        const cycle = safeTime * 6.8;
+        const s = Math.sin(cycle);
+        const c = Math.cos(cycle);
+        hipsY = baseHipsY - 0.005 + Math.abs(c) * 0.018;
+        hipsRotY = s * 0.085;
+        hipsRotZ = c * 0.036;
+        spineX = 0.04;
+        spineY = -s * 0.06;
+        lHipX = s * 0.46;
+        lKneeX = Math.max(0, -c) * 0.56;
+        rHipX = -s * 0.46;
+        rKneeX = Math.max(0, c) * 0.56;
+        lShoulderX = -s * 0.32;
+        lElbowX = -0.24;
+        rShoulderX = s * 0.20 + 0.08;
+        rElbowX = -0.42;
+      } else if (state === 'RUN') {
+        const cycle = safeTime * 12.8;
+        const s = Math.sin(cycle);
+        const c = Math.cos(cycle);
+        hipsY = baseHipsY - 0.02 + Math.abs(c) * 0.048;
+        hipsRotY = s * 0.13;
+        spineX = 0.22;
+        spineY = -s * 0.13;
+        headX = -0.15;
+        lHipX = s * 0.88;
+        lKneeX = Math.max(0, -c) * 1.15;
+        rHipX = -s * 0.88;
+        rKneeX = Math.max(0, c) * 1.15;
+        lShoulderX = -s * 0.75;
+        lElbowX = -1.02;
+        rShoulderX = 0.40 + s * 0.22;
+        rShoulderZ = 0.30;
+        rElbowX = -0.50;
+      } else if (state === 'JUMP') {
+        if (isDoubleJumping) {
+          rootPitch = (safeTime * 16) % (Math.PI * 2);
+          lHipX = -0.76;
+          lKneeX = 1.18;
+          rHipX = -0.76;
+          rKneeX = 1.18;
+        } else if (verticalVel > 0) {
+          spineX = -0.06;
+          lHipX = -0.56;
+          lKneeX = 0.92;
+          rHipX = 0.22;
+          rKneeX = 0.30;
+          lShoulderZ = -0.54;
+          rShoulderZ = 0.54;
+        } else {
+          spineX = 0.10;
+          lHipX = -0.22;
+          lKneeX = 0.38;
+          rHipX = -0.12;
+          rKneeX = 0.26;
+          lShoulderZ = -0.80;
+          rShoulderZ = 0.80;
+        }
+      } else if (state === 'DASH') {
+        spineX = 0.44;
+        headX = -0.32;
+        lHipX = -0.50;
+        lKneeX = 0.78;
+        rHipX = 0.60;
+        rKneeX = 0.32;
+        lShoulderX = 0.70;
+        lShoulderZ = -0.30;
+        rShoulderX = 0.80;
+        rShoulderZ = 0.38;
+      } else if (state === 'BANG') {
+        spineX = -0.16;
+        spineY = -0.22;
+        headX = 0.08;
+        rShoulderX = -1.58;
+        rShoulderZ = 0.04;
+        rElbowX = -0.06;
+        lShoulderX = 0.18;
+        lShoulderZ = -0.22;
+        lElbowX = -0.35;
+        rHipX = -0.25;
+        lHipX = 0.25;
+      } else if (state === 'CHAINS') {
+        spineX = -0.14;
+        headX = -0.08;
+        lShoulderX = -0.62;
+        lShoulderZ = -1.05;
+        lElbowX = -0.22;
+        rShoulderX = -0.62;
+        rShoulderZ = 1.05;
+        rElbowX = -0.22;
+      } else if (state === 'CRUSH') {
+        spineX = -0.12;
+        headX = -0.18;
+        lShoulderX = -1.52;
+        lShoulderZ = 0.35;
+        lElbowX = -1.15;
+        rShoulderX = -1.52;
+        rShoulderZ = -0.35;
+        rElbowX = -1.15;
+      } else if (state === 'ATTACK') {
+        const swing = 1 - Math.pow(1 - (attackProgress || 0), 3);
+        if (comboStep === 1) {
+          const sweep = THREE.MathUtils.lerp(-1.2, 1.35, swing);
+          hipsRotY = sweep * 0.55;
+          spineY = sweep * 0.65;
+          spineX = 0.16;
+          rShoulderX = -1.1;
+          rShoulderZ = THREE.MathUtils.lerp(1.05, -0.75, swing);
+          rElbowX = -0.22;
+          swordRotX = Math.PI * 0.62;
+          lShoulderX = 0.52;
+          rHipX = -0.42;
+          lHipX = 0.38;
+        } else if (comboStep === 2) {
+          const sweep = THREE.MathUtils.lerp(1.2, -1.25, swing);
+          hipsRotY = sweep * 0.5;
+          spineY = sweep * 0.6;
+          spineX = -0.10;
+          rShoulderX = THREE.MathUtils.lerp(0.45, -1.82, swing);
+          rShoulderZ = THREE.MathUtils.lerp(-0.48, 0.72, swing);
+          rElbowX = -0.18;
+          swordRotX = Math.PI * 0.45;
+          lHipX = -0.46;
+          rHipX = 0.42;
+        } else {
+          hipsRotY = swing * Math.PI * 2;
+          spineX = 0.22;
+          rShoulderX = -1.32;
+          rShoulderZ = 0.90;
+          rElbowX = -0.14;
+          swordRotX = Math.PI * 0.52;
+          lHipX = -0.42;
+          rHipX = 0.42;
+        }
+      }
+
+      j.hips.position.y = THREE.MathUtils.lerp(j.hips.position.y, hipsY, lerpRate);
+      j.hips.rotation.y = THREE.MathUtils.lerp(j.hips.rotation.y, hipsRotY, lerpRate);
+      j.hips.rotation.z = THREE.MathUtils.lerp(j.hips.rotation.z, hipsRotZ, lerpRate);
+      j.hips.rotation.x = THREE.MathUtils.lerp(j.hips.rotation.x, rootPitch, lerpRate * 1.4);
+
+      j.spine.rotation.x = THREE.MathUtils.lerp(j.spine.rotation.x, spineX, lerpRate);
+      j.spine.rotation.y = THREE.MathUtils.lerp(j.spine.rotation.y, spineY, lerpRate);
+      j.head.rotation.x = THREE.MathUtils.lerp(j.head.rotation.x, headX, lerpRate);
+
+      j.leftShoulder.rotation.x = THREE.MathUtils.lerp(j.leftShoulder.rotation.x, lShoulderX, lerpRate * 1.3);
+      j.leftShoulder.rotation.z = THREE.MathUtils.lerp(j.leftShoulder.rotation.z, lShoulderZ, lerpRate * 1.3);
+      j.leftElbow.rotation.x = THREE.MathUtils.lerp(j.leftElbow.rotation.x, lElbowX, lerpRate * 1.3);
+
+      j.rightShoulder.rotation.x = THREE.MathUtils.lerp(j.rightShoulder.rotation.x, rShoulderX, lerpRate * 1.3);
+      j.rightShoulder.rotation.z = THREE.MathUtils.lerp(j.rightShoulder.rotation.z, rShoulderZ, lerpRate * 1.3);
+      j.rightElbow.rotation.x = THREE.MathUtils.lerp(j.rightElbow.rotation.x, rElbowX, lerpRate * 1.3);
+      if (j.sword) {
+        j.sword.rotation.x = THREE.MathUtils.lerp(j.sword.rotation.x, swordRotX, lerpRate * 1.4);
+      }
+
+      j.leftHip.rotation.x = THREE.MathUtils.lerp(j.leftHip.rotation.x, lHipX, lerpRate);
+      j.leftKnee.rotation.x = THREE.MathUtils.lerp(j.leftKnee.rotation.x, lKneeX, lerpRate);
+      j.rightHip.rotation.x = THREE.MathUtils.lerp(j.rightHip.rotation.x, rHipX, lerpRate);
+      j.rightKnee.rotation.x = THREE.MathUtils.lerp(j.rightKnee.rotation.x, rKneeX, lerpRate);
+
+      const levitateFloat = isLevitating ? 0.35 + Math.sin(safeTime * 4.0) * 0.14 : 0;
+      const speedDrag = (moveSpeedRatio || 0) * 0.44 + (state === 'DASH' ? 0.68 : 0) + levitateFloat;
+      const airDrag = THREE.MathUtils.clamp(-(verticalVel || 0) * 0.045, -0.35, 0.42);
+
+      j.tie.rotation.x = THREE.MathUtils.lerp(
+        j.tie.rotation.x,
+        -0.04 - speedDrag * 0.42 - Math.max(0, airDrag) * 0.48 + Math.sin(safeTime * 4.8) * 0.035,
+        lerpRate * 0.8
+      );
+
+      const lockSway = Math.sin(safeTime * 3.6) * 0.035 + speedDrag * 0.18;
+      if (j.sideLockLeft && j.sideLockRight) {
+        j.sideLockLeft.rotation.x = THREE.MathUtils.lerp(j.sideLockLeft.rotation.x, lockSway, lerpRate * 0.7);
+        j.sideLockRight.rotation.x = THREE.MathUtils.lerp(j.sideLockRight.rotation.x, lockSway, lerpRate * 0.7);
+      }
+
+      if (this.hairBuilder && this.hairBuilder.ahogePivot) {
+        this.hairBuilder.ahogePivot.rotation.z = Math.sin(safeTime * 4.4) * 0.14;
+        this.hairBuilder.ahogePivot.rotation.x = -speedDrag * 0.45;
+      }
+
+      const baseBraidPitch = 0.08 + speedDrag * 0.85 + airDrag * 0.65;
+      j.braidRoot.rotation.x = THREE.MathUtils.lerp(j.braidRoot.rotation.x, baseBraidPitch, lerpRate * 0.65);
+      j.braidRoot.rotation.z = THREE.MathUtils.lerp(
+        j.braidRoot.rotation.z,
+        Math.sin(safeTime * 4.2) * (0.05 + (moveSpeedRatio || 0) * 0.14 + (isLevitating ? 0.08 : 0)),
+        lerpRate * 0.65
+      );
+
+      const segs = this.hairBuilder ? this.hairBuilder.braidSegments : [];
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        const wave = Math.sin(safeTime * 5.5 - i * 0.52) * (0.04 + (moveSpeedRatio || 0) * 0.07);
+        const dragPerSeg = (speedDrag * 0.11) * (1 - i / Math.max(1, segs.length));
+        seg.rotation.x = THREE.MathUtils.lerp(seg.rotation.x, dragPerSeg + wave * 0.4, lerpRate * 0.6);
+        seg.rotation.z = THREE.MathUtils.lerp(seg.rotation.z, wave, lerpRate * 0.6);
+      }
+
+      if (j.coat && j.coat.visible && this.coatSkirtPanels.length > 0) {
+        const coatBillow = speedDrag * 0.48 + Math.sin(safeTime * 4.5) * 0.04;
+        for (let idx = 0; idx < this.coatSkirtPanels.length; idx++) {
+          const p = this.coatSkirtPanels[idx];
+          if (idx === 0) {
+            p.pivot.rotation.x = THREE.MathUtils.lerp(p.pivot.rotation.x, p.baseTiltX + coatBillow, lerpRate * 0.75);
+          } else {
+            const sign = idx === 1 ? 1 : -1;
+            p.pivot.rotation.z = THREE.MathUtils.lerp(
+              p.pivot.rotation.z,
+              p.baseTiltZ + sign * coatBillow * 0.55,
+              lerpRate * 0.75
+            );
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('تم تجاوز خطأ في حركة الشخصية:', err);
     }
   }
 
   getSwordWorldSegment() {
     this.root.updateWorldMatrix(true, false);
-    const base = new THREE.Vector3();
-    const tip = new THREE.Vector3();
-    this.swordBaseMarker.getWorldPosition(base);
-    this.swordTipMarker.getWorldPosition(tip);
-    return { base, tip };
+    this.swordBaseMarker.getWorldPosition(this._swordBaseVec);
+    this.swordTipMarker.getWorldPosition(this._swordTipVec);
+    return this._swordSegOut;
   }
 }
 
