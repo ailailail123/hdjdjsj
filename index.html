@@ -68,6 +68,16 @@
       touch-action: none;
     }
 
+    #bang-impact-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 22;
+      opacity: 0;
+      background: radial-gradient(circle at 52% 48%, rgba(244, 63, 94, 0.22), rgba(76, 5, 25, 0.42) 72%, rgba(10, 2, 5, 0.62));
+      transition: opacity 0.04s linear;
+    }
+
     #combo-tag {
       position: fixed;
       top: 132px;
@@ -110,6 +120,7 @@
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
+  <div id="bang-impact-flash"></div>
   <div id="dmg-layer"></div>
   <div id="combo-tag">1x COMBO!</div>
 
@@ -125,23 +136,23 @@
       { AuraTransformationSystem },
       { GameControlsUI }
     ] = await Promise.all([
-      import('./city.js').catch((e) => {
+      import('./city.js?v=5').catch((e) => {
         window.__logGameError('Import city.js', e);
         throw e;
       }),
-      import('./effects.js').catch((e) => {
+      import('./effects.js?v=5').catch((e) => {
         window.__logGameError('Import effects.js', e);
         throw e;
       }),
-      import('./npcs.js').catch((e) => {
+      import('./npcs.js?v=5').catch((e) => {
         window.__logGameError('Import npcs.js', e);
         throw e;
       }),
-      import('./aura-system.js').catch((e) => {
+      import('./aura-system.js?v=5').catch((e) => {
         window.__logGameError('Import aura-system.js', e);
         throw e;
       }),
-      import('./controls.js').catch((e) => {
+      import('./controls.js?v=5').catch((e) => {
         window.__logGameError('Import controls.js', e);
         throw e;
       })
@@ -1268,6 +1279,14 @@
         if (this.swordTipMarker) this.swordTipMarker.getWorldPosition(this._tip);
         return this._seg;
       }
+      getBangFingerWorldPosition(outVec) {
+        this.root.updateWorldMatrix(true, false);
+        if (this.rightIndexFinger) {
+          this.rightIndexFinger.getWorldPosition(outVec);
+          return outVec;
+        }
+        return null;
+      }
       updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping, isLevitating) {
         try {
           const safeDt = Math.min(Math.max(dt || 0.016, 0.0001), 0.1);
@@ -1460,11 +1479,16 @@
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
 
+    const isTouchOrTablet =
+      window.matchMedia('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) <= 1024;
+    const initialEffectsQuality = isTouchOrTablet ? 'MEDIUM' : 'HIGH';
+
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 280);
 
     const cityWorld = new TokyoCityWorld(scene);
-    const effects = new EffectsSystem(scene);
+    const effects = new EffectsSystem(scene, initialEffectsQuality);
     const npcManager = new CityNPCManager(scene, cityWorld);
     const soundEngine = new SoundEngine();
 
@@ -1490,6 +1514,7 @@
       queuedAttack: false,
       actionTimer: 0,
       actionDuration: 0,
+      hitStopTimer: 0,
       hitSet: new Set(),
       shake: 0
     };
@@ -1499,6 +1524,10 @@
     let playerEnergy = 100;
     let soundMuted = false;
     let highPerf = true;
+
+    const bangFlashEl = document.getElementById('bang-impact-flash');
+    let bangFlashTimer = 0;
+    const _bangFingerPos = new THREE.Vector3();
 
     function syncHaloState() {
       rig.setControlHalo(player.isLevitating || auraSystem.stage.showHalo);
@@ -1546,7 +1575,8 @@
       bumpCombo();
       if (res.killed) {
         kills++;
-        document.getElementById('kills-badge').textContent = kills;
+        const killsBadge = document.getElementById('kills-badge');
+        if (killsBadge) killsBadge.textContent = kills;
       }
     }
 
@@ -1577,21 +1607,61 @@
       executeAttackStep();
     }
 
+    function getBangAimDirection() {
+      const baseDir = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).normalize();
+      const activeNPCs = npcManager.getActiveNPCs();
+      let bestDir = baseDir;
+      let bestScore = -1;
+
+      for (let i = 0; i < activeNPCs.length; i++) {
+        const npc = activeNPCs[i];
+        if (!npc?.group) continue;
+        const dx = npc.group.position.x - player.pos.x;
+        const dz = npc.group.position.z - player.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 1.2 || dist > 36) continue;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const dot = baseDir.x * nx + baseDir.z * nz;
+        if (dot > 0.78) {
+          const score = dot - dist * 0.006;
+          if (score > bestScore) {
+            bestScore = score;
+            bestDir = new THREE.Vector3(nx, 0, nz).normalize();
+          }
+        }
+      }
+      return bestDir;
+    }
+
     function triggerBang() {
       if (playerEnergy < 20) return;
       playerEnergy -= 20;
       player.queuedAttack = false;
       player.state = 'BANG';
-      player.actionDuration = 0.45;
-      player.actionTimer = 0.45;
-      player.shake = 0.35;
+      player.actionDuration = 0.48;
+      player.actionTimer = 0.48;
+      player.hitStopTimer = 0.03;
+      player.shake = 0.36;
       soundEngine.playBang();
 
-      const dir = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).normalize();
-      const origin = player.pos.clone().add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(dir, 0.8);
+      const dir = getBangAimDirection();
+      player.yaw = Math.atan2(dir.x, dir.z);
+      rig.root.rotation.y = player.yaw;
+
+      const fingerWorld = rig.getBangFingerWorldPosition(_bangFingerPos);
+      const origin = fingerWorld
+        ? fingerWorld.clone().addScaledVector(dir, 0.22)
+        : player.pos.clone().add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(dir, 0.8);
+
       const beamLen = 36;
       effects.spawnBangBeam(origin, dir, beamLen);
-      effects.spawnShockwaveRing(origin, 0xef4444, 3.8);
+      effects.spawnShockwaveRing(new THREE.Vector3(origin.x, player.pos.y, origin.z), 0xef4444, 3.8);
+
+      if (bangFlashEl) {
+        bangFlashTimer = 0.055;
+        bangFlashEl.style.opacity = '0.85';
+      }
 
       npcManager.getActiveNPCs().forEach((npc) => {
         const toN = npc.group.position.clone().sub(origin);
@@ -1693,7 +1763,6 @@
       soundEngine.playDash();
     }
 
-    // ربط ملف الأزرار والجويستيك المعزول controls.js
     const controlsUI = new GameControlsUI(canvas, {
       onAttack: triggerAttack,
       onBang: triggerBang,
@@ -1717,7 +1786,8 @@
         rig.setPreset(next);
         auraSystem.attachToRig();
         syncHaloState();
-        document.getElementById('char-label').textContent = next.name;
+        const charLabel = document.getElementById('char-label');
+        if (charLabel) charLabel.textContent = next.name;
       },
       onToggleSound: () => {
         soundMuted = !soundMuted;
@@ -1726,6 +1796,9 @@
       onTogglePerf: () => {
         highPerf = !highPerf;
         renderer.setPixelRatio(highPerf ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 2));
+        if (typeof effects.setQualityPreset === 'function') {
+          effects.setQualityPreset(highPerf ? initialEffectsQuality : 'HIGH');
+        }
       }
     });
 
@@ -1753,16 +1826,32 @@
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(Math.max((now - lastTime) * 0.001, 0.001), 0.05);
+      const rawDt = Math.min(Math.max((now - lastTime) * 0.001, 0.001), 0.05);
       lastTime = now;
       const elapsed = now * 0.001;
 
       fpsCounter++;
       if (now - fpsTimer >= 400) {
-        fpsPill.textContent = `${Math.round((fpsCounter * 1000) / (now - fpsTimer))} FPS`;
+        if (fpsPill) fpsPill.textContent = `${Math.round((fpsCounter * 1000) / (now - fpsTimer))} FPS`;
         fpsCounter = 0;
         fpsTimer = now;
       }
+
+      if (bangFlashTimer > 0) {
+        bangFlashTimer = Math.max(0, bangFlashTimer - rawDt);
+        if (bangFlashTimer === 0 && bangFlashEl) {
+          bangFlashEl.style.opacity = '0';
+        }
+      }
+
+      if (player.hitStopTimer > 0) {
+        player.hitStopTimer = Math.max(0, player.hitStopTimer - rawDt);
+        effects.update(rawDt * 0.25, player.pos, player.isLevitating, elapsed);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const dt = rawDt;
 
       const auraMods = auraSystem.getModifiers();
       playerEnergy = Math.min(100, playerEnergy + 12 * auraMods.energyRegenMultiplier * dt);
@@ -1886,10 +1975,10 @@
       }
       camera.lookAt(player.pos.x, player.pos.y + 1.25, player.pos.z);
 
-      hpBar.style.width = `${playerHp}%`;
-      enBar.style.width = `${playerEnergy}%`;
-      stateBadge.textContent = player.state;
-      zoneBadge.textContent = getZoneName(player.pos.x, player.pos.z);
+      if (hpBar) hpBar.style.width = `${playerHp}%`;
+      if (enBar) enBar.style.width = `${playerEnergy}%`;
+      if (stateBadge) stateBadge.textContent = player.state;
+      if (zoneBadge) zoneBadge.textContent = getZoneName(player.pos.x, player.pos.z);
 
       controlsUI.updateButtonStates({
         energy: playerEnergy,
