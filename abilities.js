@@ -1,66 +1,56 @@
 // ============================================================================
-// abilities.js — قدرات ماكيما المدمرة، نظام السيف الثلاثي، والكومبو
+// abilities.js — قدرات ماكيما المدمرة: السلاسل الطويلة + السحب + التحليق + بانغ + السحق
 // ============================================================================
 import * as THREE from 'three';
 
-// ============================================================================
-// 1. جدول إعدادات القدرات (عدّل الأرقام هنا بحرية لتقوية القدرات أو إضافة جديد)
-// ============================================================================
 export const ABILITY_CONFIG = {
   SWORD: {
     durations: [0.34, 0.36, 0.48],
-    baseDamages: [26, 34, 56],
-    hitRadii: [2.0, 2.0, 2.8],
-    lungeSpeeds: [3.8, 3.8, 6.5],
-    critChance: 0.25,
-    critMultiplier: 1.45,
-    autoAimRange: 4.2
+    baseDamages: [30, 40, 68],
+    hitRadii: [2.2, 2.2, 3.1],
+    lungeSpeeds: [4.2, 4.2, 7.2],
+    critChance: 0.28,
+    critMultiplier: 1.5,
+    autoAimRange: 4.6
   },
   BANG: {
-    name: '👈 بانغ!',
+    name: '👈 بانغ! (سحق الفراغ)',
     cooldown: 3.5,
-    poseDuration: 0.48,
-    range: 26.0,
-    beamRadius: 2.3,
-    damage: 85,
-    knockback: 7.5,
-    stunDuration: 0.85,
-    recoilSpeed: 4.5,
-    autoAimRange: 24.0
+    poseDuration: 0.52,
+    range: 36.0,
+    beamRadius: 2.8,
+    damage: 145,
+    wallSlamBonus: 45,
+    knockback: 12.0,
+    stunDuration: 1.1,
+    recoilSpeed: 5.5,
+    autoAimRange: 32.0
   },
   CHAINS: {
-    name: '⛓️ سلاسل السيطرة',
-    cooldown: 6.5,
-    poseDuration: 0.55,
-    radius: 14.5,
-    damage: 48,
-    bindDuration: 3.0,
-    healPerTarget: 16
+    name: '⛓️ سلاسل السيطرة والتحليق',
+    cooldown: 7.0,
+    poseDuration: 0.58,
+    radius: 26.0,
+    maxTargets: 8,
+    initialDamage: 42,
+    drainDps: 24,
+    healPerSecPerTarget: 9,
+    pullSpeed: 4.8,
+    bindDuration: 3.4,
+    levitateDuration: 6.5
   },
   CRUSH: {
     name: '🩸 السحق السماوي',
     cooldown: 9.0,
-    poseDuration: 0.72,
-    radius: 15.5,
-    damage: 115,
-    knockback: 3.2,
-    stunDuration: 1.4
-  },
-  // [جاهز للمستقبل] إعدادات قدرة رابعة مستقبلية (مثل: تضحية العقد / العاصفة القرمزية)
-  FUTURE_ULTIMATE: {
-    name: '👁️ عقد السيطرة المطلق',
-    cooldown: 12.0,
-    poseDuration: 0.8,
-    radius: 20.0,
-    damage: 160,
-    knockback: 5.0,
-    stunDuration: 2.0
+    poseDuration: 0.78,
+    radius: 22.0,
+    damage: 210,
+    knockback: 4.5,
+    stunDuration: 2.2,
+    crushDuration: 0.75
   }
 };
 
-// ============================================================================
-// 2. نظام قدرات ماكيما والقتال (MakimaAbilitySystem)
-// ============================================================================
 export class MakimaAbilitySystem {
   constructor({ sound, effects, character, npcManager, callbacks = {} }) {
     this.sound = sound;
@@ -69,7 +59,6 @@ export class MakimaAbilitySystem {
     this.npcManager = npcManager;
     this.cb = callbacks;
 
-    // حالة الهجوم بالسيف والكومبو
     this.attackTimer = 0;
     this.attackDuration = 0;
     this.comboStep = 0;
@@ -77,22 +66,19 @@ export class MakimaAbilitySystem {
     this.queuedNextAttack = false;
     this.hitTargetsThisSwing = new Set();
 
-    // حالة القدرات الخاصة وأوقات التهدئة (Cooldowns)
-    this.skillPoseType = null; // 'BANG' | 'CHAINS' | 'CRUSH' | 'FUTURE'
+    this.skillPoseType = null;
     this.skillPoseTimer = 0;
-    this.cooldowns = {
-      bang: 0,
-      chains: 0,
-      crush: 0,
-      future: 0
-    };
+    this.cooldowns = { bang: 0, chains: 0, crush: 0 };
 
-    // عداد الكومبو الإجمالي
+    // حالة التحليق في الهواء والأعداء المقيّدين بالسلاسل
+    this.levitateTimer = 0;
+    this.tetheredEnemies = [];
+    this.drainTickTimer = 0;
+
     this.totalComboHits = 0;
     this.comboDisplayTimer = 0;
   }
 
-  // هل ماكيما منشغلة حالياً بتنفيذ قدرة أو ضربة؟
   isCastingSkill() {
     return this.skillPoseTimer > 0;
   }
@@ -101,14 +87,16 @@ export class MakimaAbilitySystem {
     return this.attackTimer > 0;
   }
 
-  // تزويد المحرك الرئيسي بحالة الأنيميشن القتالية الحالية
+  isLevitating() {
+    return this.levitateTimer > 0;
+  }
+
   getCombatAnimState() {
     if (this.skillPoseTimer > 0 && this.skillPoseType) {
       const labels = {
         BANG: '👈 بانغ!',
-        CHAINS: '⛓️ سيطرة',
-        CRUSH: '🩸 سحق',
-        FUTURE: '👁️ عقد'
+        CHAINS: '⛓️ سيطرة سماوية',
+        CRUSH: '🩸 سحق سماوي'
       };
       return {
         active: true,
@@ -139,20 +127,16 @@ export class MakimaAbilitySystem {
     };
   }
 
-  // تسجيل ضربة ناجحة في عداد الكومبو
   registerComboHit() {
     this.totalComboHits++;
-    this.comboDisplayTimer = 3.0;
-    if (this.cb.onComboUpdate) {
-      this.cb.onComboUpdate(this.totalComboHits);
-    }
+    this.comboDisplayTimer = 3.2;
+    if (this.cb.onComboUpdate) this.cb.onComboUpdate(this.totalComboHits);
   }
 
   // ==========================================================================
-  // 3. الضربة الأساسية بالسيف (3 ضربات متتالية)
+  // 1. الضربة الثلاثية بالسيف القرمزي
   // ==========================================================================
   triggerAttack(playerPos, facingAngle, onImpulse) {
-    // [ANTI-GLITCH] منع تداخل السيف أثناء تنفيذ قدرة خاصة
     if (this.skillPoseTimer > 0) return;
 
     if (this.attackTimer > 0) {
@@ -174,7 +158,6 @@ export class MakimaAbilitySystem {
     this.queuedNextAttack = false;
     this.hitTargetsThisSwing.clear();
 
-    // تصويب ناعم تلقائي نحو أقرب عدو في المدينة
     let newFacing = facingAngle;
     const activeNPCs = this.npcManager ? this.npcManager.getActiveNPCs() : [];
     let nearestNPC = null;
@@ -203,18 +186,17 @@ export class MakimaAbilitySystem {
     }
 
     if (this.comboStep === 3 && this.effects) {
-      this.effects.spawnShockwaveRing(playerPos, 0xfacc15, 3.2);
+      this.effects.spawnShockwaveRing(playerPos, 0xfacc15, 3.8);
+      this.effects.spawnSparks(playerPos.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xef4444, 18);
     }
-    if (this.sound) {
-      this.sound.playSlash(this.comboStep);
-    }
+    if (this.sound) this.sound.playSlash(this.comboStep);
   }
 
   checkSwordCollisions(playerPos) {
     if (this.attackTimer <= 0 || !this.character || !this.npcManager) return;
 
     const progress = 1 - this.attackTimer / this.attackDuration;
-    if (progress < 0.15 || progress > 0.85) return;
+    if (progress < 0.14 || progress > 0.86) return;
 
     const cfg = ABILITY_CONFIG.SWORD;
     const { tip } = this.character.getSwordWorldSegment();
@@ -224,7 +206,6 @@ export class MakimaAbilitySystem {
     let hitAny = false;
 
     for (const npc of activeNPCs) {
-      // [ANTI-GLITCH] منع إصابة نفس العدو أكثر من مرة في نفس التلويحة
       if (this.hitTargetsThisSwing.has(npc.id)) continue;
 
       const npcCenter = npc.group.position.clone().add(new THREE.Vector3(0, 1.0, 0));
@@ -239,16 +220,16 @@ export class MakimaAbilitySystem {
         const baseDmg = cfg.baseDamages[this.comboStep - 1];
         const finalDmg = isCrit ? Math.round(baseDmg * cfg.critMultiplier) : baseDmg;
 
-        this.npcManager.applyDamage(npc, finalDmg, playerPos, 0.55, 0.3);
+        this.npcManager.applyDamage(npc, finalDmg, playerPos, 0.75, 0.35);
         this.registerComboHit();
 
-        const popupPos = npcCenter.clone().add(new THREE.Vector3(0, 0.72, 0));
+        const popupPos = npcCenter.clone().add(new THREE.Vector3(0, 0.75, 0));
         if (this.effects) {
-          this.effects.spawnSparks(popupPos, isCrit ? 0xfacc15 : 0xef4444, isCrit ? 22 : 12);
+          this.effects.spawnSparks(popupPos, isCrit ? 0xfacc15 : 0xef4444, isCrit ? 26 : 14);
         }
         if (this.sound) this.sound.playHit(isCrit);
-        if (this.cb.onHitstop) this.cb.onHitstop(isCrit ? 0.05 : 0.028);
-        if (this.cb.onShake) this.cb.onShake(isCrit ? 0.16 : 0.08);
+        if (this.cb.onHitstop) this.cb.onHitstop(isCrit ? 0.055 : 0.03);
+        if (this.cb.onShake) this.cb.onShake(isCrit ? 0.18 : 0.09);
         if (this.cb.onDamagePopup) {
           this.cb.onDamagePopup(popupPos, isCrit ? `حرج! -${finalDmg}` : `-${finalDmg}`, isCrit ? 'crit' : 'normal');
         }
@@ -261,7 +242,7 @@ export class MakimaAbilitySystem {
   }
 
   // ==========================================================================
-  // 4. قدرة ماكيما (1): بانغ! (Bang!) — شعاع ضغط ساحق يخترق المسار
+  // 2. قدرة (بانغ!) المدمرة: شعاع 36 متر + قذف عنيف + ضرر ارتطام بالجدران
   // ==========================================================================
   triggerBang(playerPos, facingAngle, onImpulse) {
     if (this.cooldowns.bang > 0) return false;
@@ -274,11 +255,10 @@ export class MakimaAbilitySystem {
 
     if (this.sound) this.sound.playBang();
     if (this.cb.onBanner) this.cb.onBanner(cfg.name);
-    if (this.cb.onFlash) this.cb.onFlash('rgba(239, 68, 68, 0.26)');
-    if (this.cb.onShake) this.cb.onShake(0.28);
-    if (this.cb.onHitstop) this.cb.onHitstop(0.045);
+    if (this.cb.onFlash) this.cb.onFlash('rgba(239, 68, 68, 0.38)');
+    if (this.cb.onShake) this.cb.onShake(0.42);
+    if (this.cb.onHitstop) this.cb.onHitstop(0.065);
 
-    // تصويب ذكي نحو أقرب عدو في مجال الرؤية الأمامي
     let aimAngle = facingAngle;
     const forward = new THREE.Vector3(Math.sin(facingAngle), 0, Math.cos(facingAngle));
     const activeNPCs = this.npcManager ? this.npcManager.getActiveNPCs() : [];
@@ -289,7 +269,7 @@ export class MakimaAbilitySystem {
       const toNpc = npc.group.position.clone().sub(playerPos);
       toNpc.y = 0;
       const dist = toNpc.length();
-      if (dist > 0.1 && dist < bestDist && toNpc.normalize().dot(forward) > 0.45) {
+      if (dist > 0.1 && dist < bestDist && toNpc.normalize().dot(forward) > 0.35) {
         bestDist = dist;
         bestTarget = npc;
       }
@@ -300,9 +280,8 @@ export class MakimaAbilitySystem {
     }
 
     const dir = new THREE.Vector3(Math.sin(aimAngle), 0, Math.cos(aimAngle));
-    const muzzlePos = playerPos.clone().add(new THREE.Vector3(0, 1.28, 0)).addScaledVector(dir, 0.75);
+    const muzzlePos = playerPos.clone().add(new THREE.Vector3(0, 1.32, 0)).addScaledVector(dir, 0.85);
 
-    // ارتداد خفيف لماكيما للخلف وتحديث اتجاهها
     if (onImpulse) {
       onImpulse({
         facingAngle: aimAngle,
@@ -313,10 +292,10 @@ export class MakimaAbilitySystem {
 
     if (this.effects) {
       this.effects.spawnBangBeam(muzzlePos, dir, cfg.range);
-      this.effects.spawnShockwaveRing(playerPos, 0xef4444, 3.0);
+      this.effects.spawnShockwaveRing(playerPos, 0xef4444, 4.2);
+      this.effects.spawnShockwaveRing(playerPos, 0xfacc15, 2.8);
     }
 
-    // إصابة جميع الأعداء الواقعين في خط الشعاع
     for (const npc of activeNPCs) {
       const rel = npc.group.position.clone().sub(playerPos);
       rel.y = 0;
@@ -324,16 +303,29 @@ export class MakimaAbilitySystem {
       if (along > 0 && along <= cfg.range) {
         const perpDist = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
         if (perpDist <= cfg.beamRadius) {
-          this.npcManager.applyDamage(npc, cfg.damage, playerPos, cfg.knockback, cfg.stunDuration);
+          const res = this.npcManager.applyDamage(npc, cfg.damage, playerPos, cfg.knockback, cfg.stunDuration);
+          let totalDmg = cfg.damage;
+
+          // ضرر إضافي إذا قذفت قوة بانغ العدو ليصطدم بجدار مبنى!
+          if (res.hitWall && npc.hp > 0) {
+            this.npcManager.applyDamage(npc, cfg.wallSlamBonus, playerPos, 0, 0.5);
+            totalDmg += cfg.wallSlamBonus;
+          }
+
           this.registerComboHit();
 
-          const hitPos = npc.group.position.clone().add(new THREE.Vector3(0, 1.65, 0));
+          const hitPos = npc.group.position.clone().add(new THREE.Vector3(0, 1.75, 0));
           if (this.effects) {
-            this.effects.spawnSparks(hitPos, 0xfacc15, 24);
-            this.effects.spawnShockwaveRing(npc.group.position, 0xfacc15, 3.4);
+            this.effects.spawnSparks(hitPos, 0xfacc15, 30);
+            this.effects.spawnDebris(npc.group.position, 8);
+            this.effects.spawnShockwaveRing(npc.group.position, 0xfacc15, 4.4);
           }
           if (this.cb.onDamagePopup) {
-            this.cb.onDamagePopup(hitPos, `ساحق! -${cfg.damage}`, 'crit');
+            this.cb.onDamagePopup(
+              hitPos,
+              res.hitWall ? `تحطيم جدار! -${totalDmg}` : `بانغ! -${totalDmg}`,
+              'crit'
+            );
           }
         }
       }
@@ -343,7 +335,7 @@ export class MakimaAbilitySystem {
   }
 
   // ==========================================================================
-  // 5. قدرة ماكيما (2): سلاسل السيطرة — تقييد الأعداء المحيطين وسحب صحتهم
+  // 3. سلاسل السيطرة الحقيقية + السحب + تفعيل التحليق في الهواء
   // ==========================================================================
   triggerControlChains(playerPos) {
     if (this.cooldowns.chains > 0) return false;
@@ -354,45 +346,58 @@ export class MakimaAbilitySystem {
     this.skillPoseTimer = cfg.poseDuration;
     this.attackTimer = 0;
 
+    // تفعيل التحليق السماوي لماكيما + إظهار هالة السيطرة خلفها
+    this.levitateTimer = cfg.levitateDuration;
+    if (this.character) {
+      this.character.setControlHalo(true);
+    }
+
     if (this.sound) this.sound.playChains();
     if (this.cb.onBanner) this.cb.onBanner(cfg.name);
-    if (this.cb.onShake) this.cb.onShake(0.16);
+    if (this.cb.onFlash) this.cb.onFlash('rgba(185, 28, 28, 0.25)');
+    if (this.cb.onShake) this.cb.onShake(0.24);
     if (this.effects) {
-      this.effects.spawnShockwaveRing(playerPos, 0xdc2626, 4.2);
+      this.effects.spawnShockwaveRing(playerPos, 0xdc2626, 5.5);
+      this.effects.spawnShockwaveRing(playerPos, 0xfacc15, 3.6);
     }
 
+    // اختيار أقرب الأعداء في دائرة 26 متر وتقييدهم بسلاسل 3D حقيقية
     const activeNPCs = this.npcManager ? this.npcManager.getActiveNPCs() : [];
-    let boundCount = 0;
+    const sortedTargets = activeNPCs
+      .map((npc) => ({ npc, dist: playerPos.distanceTo(npc.group.position) }))
+      .filter((item) => item.dist <= cfg.radius)
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, cfg.maxTargets);
 
-    for (const npc of activeNPCs) {
-      const dist = playerPos.distanceTo(npc.group.position);
-      if (dist <= cfg.radius) {
-        boundCount++;
-        if (this.effects) {
-          this.effects.spawnControlChain(playerPos, npc, cfg.bindDuration);
-        }
-        this.npcManager.applyDamage(npc, cfg.damage, playerPos, 0, cfg.bindDuration);
-        this.registerComboHit();
+    this.tetheredEnemies = [];
+    this.drainTickTimer = 0.5;
 
-        const hitPos = npc.group.position.clone().add(new THREE.Vector3(0, 1.65, 0));
-        if (this.effects) {
-          this.effects.spawnSparks(hitPos, 0xef4444, 14);
-        }
-        if (this.cb.onDamagePopup) {
-          this.cb.onDamagePopup(hitPos, `-${cfg.damage}`, 'normal');
-        }
+    for (const { npc } of sortedTargets) {
+      if (this.effects) {
+        this.effects.spawnControlChain(playerPos, npc, cfg.bindDuration);
       }
-    }
+      this.npcManager.applyDamage(npc, cfg.initialDamage, playerPos, 0, cfg.bindDuration);
+      this.registerComboHit();
 
-    if (boundCount > 0 && this.cb.onHeal) {
-      this.cb.onHeal(boundCount * cfg.healPerTarget);
+      this.tetheredEnemies.push({
+        npc,
+        remainingBind: cfg.bindDuration
+      });
+
+      const hitPos = npc.group.position.clone().add(new THREE.Vector3(0, 1.7, 0));
+      if (this.effects) {
+        this.effects.spawnSparks(hitPos, 0xef4444, 18);
+      }
+      if (this.cb.onDamagePopup) {
+        this.cb.onDamagePopup(hitPos, `تقييد! -${cfg.initialDamage}`, 'normal');
+      }
     }
 
     return true;
   }
 
   // ==========================================================================
-  // 6. قدرة ماكيما (3): السحق السماوي — هالة قرمزية تسحق الساحة بالكامل
+  // 4. السحق السماوي: دائرة طقوس 22م + أعمدة ضوء + سحق الأعداء في الأرض
   // ==========================================================================
   triggerOrbitalCrush(playerPos) {
     if (this.cooldowns.crush > 0) return false;
@@ -405,29 +410,38 @@ export class MakimaAbilitySystem {
 
     if (this.sound) this.sound.playCrush();
     if (this.cb.onBanner) this.cb.onBanner(cfg.name);
-    if (this.cb.onFlash) this.cb.onFlash('rgba(153, 27, 27, 0.38)');
-    if (this.cb.onShake) this.cb.onShake(0.36);
-    if (this.cb.onHitstop) this.cb.onHitstop(0.06);
+    if (this.cb.onFlash) this.cb.onFlash('rgba(127, 29, 29, 0.48)');
+    if (this.cb.onShake) this.cb.onShake(0.52);
+    if (this.cb.onHitstop) this.cb.onHitstop(0.08);
 
     if (this.effects) {
       this.effects.spawnOrbitalCrushDomain(playerPos, cfg.radius);
-      this.effects.spawnShockwaveRing(playerPos, 0xfacc15, 5.2);
+      this.effects.spawnShockwaveRing(playerPos, 0xfacc15, 7.2);
+      this.effects.spawnShockwaveRing(playerPos, 0xef4444, 5.2);
     }
 
     const activeNPCs = this.npcManager ? this.npcManager.getActiveNPCs() : [];
     for (const npc of activeNPCs) {
       const dist = playerPos.distanceTo(npc.group.position);
       if (dist <= cfg.radius) {
-        this.npcManager.applyDamage(npc, cfg.damage, playerPos, cfg.knockback, cfg.stunDuration);
+        this.npcManager.applyDamage(
+          npc,
+          cfg.damage,
+          playerPos,
+          cfg.knockback,
+          cfg.stunDuration,
+          cfg.crushDuration
+        );
         this.registerComboHit();
 
-        const hitPos = npc.group.position.clone().add(new THREE.Vector3(0, 1.65, 0));
+        const hitPos = npc.group.position.clone().add(new THREE.Vector3(0, 1.75, 0));
         if (this.effects) {
-          this.effects.spawnSparks(hitPos, 0xfacc15, 22);
-          this.effects.spawnShockwaveRing(npc.group.position, 0xef4444, 2.8);
+          this.effects.spawnJudgmentPillar(npc.group.position);
+          this.effects.spawnSparks(hitPos, 0xfacc15, 28);
+          this.effects.spawnShockwaveRing(npc.group.position, 0xef4444, 3.6);
         }
         if (this.cb.onDamagePopup) {
-          this.cb.onDamagePopup(hitPos, `ساحق! -${cfg.damage}`, 'crit');
+          this.cb.onDamagePopup(hitPos, `سحق سماوي! -${cfg.damage}`, 'crit');
         }
       }
     }
@@ -435,34 +449,6 @@ export class MakimaAbilitySystem {
     return true;
   }
 
-  // ==========================================================================
-  // 7. [جاهز للمستقبل] قدرة رابعة جاهزة للتفعيل متى أردت إضافة زر جديد
-  // ==========================================================================
-  triggerFutureAbility(playerPos) {
-    if (this.cooldowns.future > 0) return false;
-
-    const cfg = ABILITY_CONFIG.FUTURE_ULTIMATE;
-    this.cooldowns.future = cfg.cooldown;
-    this.skillPoseType = 'FUTURE';
-    this.skillPoseTimer = cfg.poseDuration;
-    this.attackTimer = 0;
-
-    if (this.sound) this.sound.playCrush();
-    if (this.cb.onBanner) this.cb.onBanner(cfg.name);
-    if (this.effects) this.effects.spawnAuraBurst(playerPos, 0xdc2626, 32);
-
-    const activeNPCs = this.npcManager ? this.npcManager.getActiveNPCs() : [];
-    for (const npc of activeNPCs) {
-      if (playerPos.distanceTo(npc.group.position) <= cfg.radius) {
-        this.npcManager.applyDamage(npc, cfg.damage, playerPos, cfg.knockback, cfg.stunDuration);
-        this.registerComboHit();
-      }
-    }
-
-    return true;
-  }
-
-  // إلغاء حالة القدرة أو الهجوم عند الاندفاع السريع (Dash Cancel)
   cancelActionsOnDash() {
     this.skillPoseTimer = 0;
     this.skillPoseType = null;
@@ -471,10 +457,9 @@ export class MakimaAbilitySystem {
   }
 
   // ==========================================================================
-  // 8. حلقة التحديث في كل إطار (Frame)
+  // 5. حلقة التحديث: سحب الأعداء بالسلاسل + امتصاص صحتهم + تحديث التحليق
   // ==========================================================================
   update(dt, playerPos, facingAngle, onImpulse) {
-    // تحديث أوقات الانتظار (Cooldowns)
     for (const key of Object.keys(this.cooldowns)) {
       if (this.cooldowns[key] > 0) {
         this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
@@ -484,7 +469,58 @@ export class MakimaAbilitySystem {
       this.cb.onCooldownUpdate(this.cooldowns);
     }
 
-    // تحديث مؤقت الكومبو
+    // تحديث مدة التحليق في الهواء
+    if (this.levitateTimer > 0) {
+      this.levitateTimer = Math.max(0, this.levitateTimer - dt);
+      if (this.levitateTimer === 0 && this.character) {
+        this.character.setControlHalo(false);
+      }
+    }
+
+    // تحديث سحب الأعداء المقيدين بالسلاسل وامتصاص طاقتهم
+    if (this.tetheredEnemies.length > 0) {
+      const cfg = ABILITY_CONFIG.CHAINS;
+      this.drainTickTimer -= dt;
+      const shouldDrainTick = this.drainTickTimer <= 0;
+      if (shouldDrainTick) this.drainTickTimer = 0.5;
+
+      let totalHealThisTick = 0;
+
+      for (let i = this.tetheredEnemies.length - 1; i >= 0; i--) {
+        const entry = this.tetheredEnemies[i];
+        entry.remainingBind -= dt;
+
+        if (entry.remainingBind <= 0 || !entry.npc || entry.npc.hp <= 0) {
+          if (entry.npc && entry.npc.hp > 0 && this.effects) {
+            this.effects.spawnShockwaveRing(entry.npc.group.position, 0xef4444, 2.2);
+          }
+          this.tetheredEnemies.splice(i, 1);
+          continue;
+        }
+
+        // سحب العدو باستمرار نحو ماكيما أثناء التحليق!
+        if (this.npcManager) {
+          this.npcManager.pullNPCToward(entry.npc, playerPos, cfg.pullSpeed, dt);
+        }
+
+        // ضرر امتصاص مستمر كل نصف ثانية مع شفاء ماكيما
+        if (shouldDrainTick && this.npcManager) {
+          const tickDmg = Math.round(cfg.drainDps * 0.5);
+          this.npcManager.applyDamage(entry.npc, tickDmg, playerPos, 0, 0.6);
+          totalHealThisTick += cfg.healPerSecPerTarget * 0.5;
+
+          const hitPos = entry.npc.group.position.clone().add(new THREE.Vector3(0, 1.6, 0));
+          if (this.cb.onDamagePopup) {
+            this.cb.onDamagePopup(hitPos, `-${tickDmg}`, 'normal');
+          }
+        }
+      }
+
+      if (totalHealThisTick > 0 && this.cb.onHeal) {
+        this.cb.onHeal(totalHealThisTick);
+      }
+    }
+
     if (this.comboWindowTimer > 0) this.comboWindowTimer -= dt;
     if (this.comboDisplayTimer > 0) {
       this.comboDisplayTimer -= dt;
@@ -494,15 +530,11 @@ export class MakimaAbilitySystem {
       }
     }
 
-    // تحديث وقفة القدرات الخاصة
     if (this.skillPoseTimer > 0) {
       this.skillPoseTimer -= dt;
-      if (this.skillPoseTimer <= 0) {
-        this.skillPoseType = null;
-      }
+      if (this.skillPoseTimer <= 0) this.skillPoseType = null;
     }
 
-    // تحديث ضربة السيف المتتالية
     if (this.attackTimer > 0) {
       this.attackTimer -= dt;
       if (this.attackTimer <= 0) {
@@ -513,7 +545,6 @@ export class MakimaAbilitySystem {
       }
     }
 
-    // تحديث أثر السيف وفحص إصابات السيف
     if (this.character && this.effects) {
       const { base, tip } = this.character.getSwordWorldSegment();
       this.effects.recordSlashPoint(base, tip, this.attackTimer > 0, this.comboStep);
