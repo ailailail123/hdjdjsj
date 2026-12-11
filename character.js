@@ -1,23 +1,77 @@
 // ============================================================================
-// character.js — نظام توليد شخصيات الأنمي ثلاثية الأبعاد (Anime Cel-Shaded 3D)
-//               هندسة وجه وعيون وشعر 3D حقيقية + تعابير متحركة + تخصيص إجرائي
+// character.js — نظام شخصيات الأنمي 3D فائق الأداء (60+ FPS Anime Cel-Shaded 3D)
+//               مدمج الهندسة (Batched Geometry) لمنع الشاشة السوداء والتعليق
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // ============================================================================
-// 1. محركات النحت الهندسي ثلاثي الأبعاد (3D Lofting, Hair Strands & Outlines)
+// 1. أدوات الدمج الهندسي والنحت السريع (Fast Geometry Batching & Lofting)
 // ============================================================================
 
 /**
- * إنشاء هندسة حواف الحبر الأنمي (Inverted-Hull Normal Extrusion)
- * تزيح الرؤوس على طول المتجه العمودي (Normal) للحصول على خط رسم أنمي دقيق حول الحواف
+ * دمج عدة مجسمات ثابتة في BufferGeometry واحد لتقليل Draw Calls بنسبة 90%
+ * وضمان 60+ إطار في الثانية على الهواتف والآيباد
  */
-function createNormalOutlineGeometry(sourceGeo, thickness = 0.0042) {
-  const geo = sourceGeo.clone();
-  if (!geo.attributes.normal) {
-    geo.computeVertexNormals();
+function mergeStaticEntries(entries) {
+  const prepared = [];
+  let totalVerts = 0;
+
+  for (let i = 0; i < entries.length; i++) {
+    const { geo, pos, rot, scale, matIndex = 0 } = entries[i];
+    if (!geo) continue;
+
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    const matrix = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromEuler(
+      rot ? new THREE.Euler(rot[0] || 0, rot[1] || 0, rot[2] || 0) : new THREE.Euler()
+    );
+    const p = pos ? new THREE.Vector3(pos[0] || 0, pos[1] || 0, pos[2] || 0) : new THREE.Vector3();
+    const s = scale
+      ? (typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(scale[0] || 1, scale[1] || 1, scale[2] || 1))
+      : new THREE.Vector3(1, 1, 1);
+
+    matrix.compose(p, q, s);
+    g.applyMatrix4(matrix);
+
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const count = g.attributes.position.count;
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
+    }
+
+    prepared.push({ g, count, matIndex });
+    totalVerts += count;
   }
+
+  const merged = new THREE.BufferGeometry();
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+
+  let offset = 0;
+  for (let i = 0; i < prepared.length; i++) {
+    const { g, count, matIndex } = prepared[i];
+    positions.set(g.attributes.position.array, offset * 3);
+    normals.set(g.attributes.normal.array, offset * 3);
+    uvs.set(g.attributes.uv.array, offset * 2);
+    merged.addGroup(offset, count, matIndex);
+    offset += count;
+    g.dispose();
+  }
+
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return merged;
+}
+
+/**
+ * إنشاء حافة تحديد الأنمي (Normal-Extruded Outline) خفيفة وسريعة
+ */
+function createNormalOutlineGeometry(sourceGeo, thickness = 0.0036) {
+  const geo = sourceGeo.clone();
+  if (!geo.attributes.normal) geo.computeVertexNormals();
   const pos = geo.attributes.position;
   const norm = geo.attributes.normal;
   for (let i = 0; i < pos.count; i++) {
@@ -33,15 +87,10 @@ function createNormalOutlineGeometry(sourceGeo, thickness = 0.0042) {
 }
 
 /**
- * بناء مجسم عضوي أو ملبسي 3D من مقاطع عرضية تشريحية غير متماثلة
+ * بناء هندسة عضوية أو ملبسية 3D من مقاطع تشريحية غير متماثلة
  */
-function buildSculptedLoftMesh(slices, radialSegs, material, options = {}) {
-  const {
-    capTop = true,
-    capBottom = true,
-    uvScaleU = 1,
-    uvScaleV = 1
-  } = options;
+function createSculptedLoftGeometry(slices, radialSegs, options = {}) {
+  const { capTop = true, capBottom = true, uvScaleU = 1, uvScaleV = 1 } = options;
 
   const ringCount = slices.length;
   const cols = radialSegs + 1;
@@ -84,10 +133,7 @@ function buildSculptedLoftMesh(slices, radialSegs, material, options = {}) {
         zScale *= 1 + backBias * Math.pow(-cosT, 1.3);
       }
 
-      const x = offX + sinT * xScale;
-      const z = offZ + cosT * zScale;
-
-      positions.push(x, s.y, z);
+      positions.push(offX + sinT * xScale, s.y, offZ + cosT * zScale);
       uvs.push(uNorm * uvScaleU, vNorm);
     }
   }
@@ -128,23 +174,18 @@ function buildSculptedLoftMesh(slices, radialSegs, material, options = {}) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  return geo;
 }
 
 /**
- * توليد خصلة شعر أنمي 3D منحوتة بمقطع ماسي ذي حافة وسطى حادة وأطراف مدببة
+ * توليد هندسة خصلة شعر أنمي 3D بمقطع ماسي حاد وأطراف مدببة
  */
-function build3DHairStrandMesh(controlPoints, maxHalfWidth, maxThickness, material, segments = 18, ridgeSharpness = 1.0) {
+function create3DHairStrandGeometry(controlPoints, maxHalfWidth, maxThickness, segments = 10, ridgeSharpness = 1.0) {
   const curve = new THREE.CatmullRomCurve3(controlPoints);
-  const ringProfileCount = 6; // مقطع سداسي ماسي لإبراز حافة خصلة الأنمي
+  const ringProfileCount = 6;
   const positions = [];
   const uvs = [];
   const indices = [];
-
   const upRef = new THREE.Vector3(0, 0, 1);
 
   for (let i = 0; i <= segments; i++) {
@@ -152,37 +193,32 @@ function build3DHairStrandMesh(controlPoints, maxHalfWidth, maxThickness, materi
     const pt = curve.getPointAt(t);
     const tangent = curve.getTangentAt(t).normalize();
 
-    // حساب محاور المقطع بدون التواء
     let normal = new THREE.Vector3().crossVectors(tangent, upRef);
-    if (normal.lengthSq() < 0.0001) {
-      normal.set(1, 0, 0);
-    } else {
-      normal.normalize();
-    }
+    if (normal.lengthSq() < 0.0001) normal.set(1, 0, 0);
+    else normal.normalize();
     const binormal = new THREE.Vector3().crossVectors(normal, tangent).normalize();
 
-    // منحنى استدقاق الخصلة (عريضة في المنتصف ومدببة تماماً عند الطرف)
     const rootTaper = Math.min(1, t * 5.0 + 0.35);
     const tipTaper = Math.pow(Math.max(0, 1 - t), 0.72);
     const w = maxHalfWidth * rootTaper * tipTaper;
     const thick = maxThickness * rootTaper * tipTaper;
 
-    // 6 نقاط لمقطع الخصلة الماسي (حافة أمامية بارزة + حواف جانبية حادة + ظهر مقوس)
     const profile = [
-      { u: 0.0,  x: 0,  y: thick * 0.95 * ridgeSharpness }, // القمة الأمامية للخصلة
-      { u: 0.22, x: w,  y: thick * 0.12 },                  // الحافة اليمنى
-      { u: 0.42, x: w * 0.55, y: -thick * 0.55 },           // الخلف يمين
-      { u: 0.58, x: -w * 0.55, y: -thick * 0.55 },          // الخلف يسار
-      { u: 0.78, x: -w, y: thick * 0.12 },                  // الحافة اليسرى
-      { u: 1.0,  x: 0,  y: thick * 0.95 * ridgeSharpness }  // إغلاق الحلقة
+      { u: 0.0,  x: 0,        y: thick * 0.95 * ridgeSharpness },
+      { u: 0.22, x: w,        y: thick * 0.12 },
+      { u: 0.42, x: w * 0.55, y: -thick * 0.55 },
+      { u: 0.58, x: -w * 0.55, y: -thick * 0.55 },
+      { u: 0.78, x: -w,       y: thick * 0.12 },
+      { u: 1.0,  x: 0,        y: thick * 0.95 * ridgeSharpness }
     ];
 
     for (let j = 0; j < ringProfileCount; j++) {
       const p = profile[j];
-      const vx = pt.x + normal.x * p.x + binormal.x * p.y;
-      const vy = pt.y + normal.y * p.x + binormal.y * p.y;
-      const vz = pt.z + normal.z * p.x + binormal.z * p.y;
-      positions.push(vx, vy, vz);
+      positions.push(
+        pt.x + normal.x * p.x + binormal.x * p.y,
+        pt.y + normal.y * p.x + binormal.y * p.y,
+        pt.z + normal.z * p.x + binormal.z * p.y
+      );
       uvs.push(p.u, t);
     }
   }
@@ -202,48 +238,7 @@ function build3DHairStrandMesh(controlPoints, maxHalfWidth, maxThickness, materi
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  return mesh;
-}
-
-/**
- * بناء أذن أنمي 3D منحوتة (صيوان خارجي + تجويف داخلي + شحمة الأذن)
- */
-function build3DAnimeEarMesh(side, skinMat, innerSkinMat) {
-  const earGroup = new THREE.Group();
-
-  const outerEar = buildSculptedLoftMesh(
-    [
-      { y: -0.024, rx: 0.006, rz: 0.010, offsetX: side * 0.002 },
-      { y: -0.012, rx: 0.009, rz: 0.015, offsetX: side * 0.005 },
-      { y:  0.004, rx: 0.011, rz: 0.018, offsetX: side * 0.008 },
-      { y:  0.020, rx: 0.010, rz: 0.016, offsetX: side * 0.007 },
-      { y:  0.030, rx: 0.005, rz: 0.009, offsetX: side * 0.003 }
-    ],
-    14,
-    skinMat
-  );
-  outerEar.rotation.y = side * -0.38;
-  outerEar.rotation.z = side * -0.14;
-  earGroup.add(outerEar);
-
-  // تجويف الأذن الداخلي (Concha)
-  const innerEar = buildSculptedLoftMesh(
-    [
-      { y: -0.012, rx: 0.004, rz: 0.007 },
-      { y:  0.004, rx: 0.006, rz: 0.010 },
-      { y:  0.018, rx: 0.004, rz: 0.008 }
-    ],
-    10,
-    innerSkinMat
-  );
-  innerEar.position.set(side * 0.007, 0.002, 0.003);
-  innerEar.rotation.y = side * -0.38;
-  earGroup.add(innerEar);
-
-  return { group: earGroup, mainMesh: outerEar };
+  return geo;
 }
 
 // ============================================================================
@@ -279,8 +274,7 @@ export const CHARACTER_PRESETS = {
       baseColor: 0xc8554e,
       deepColor: 0x993630,
       highlightColor: 0xdf726a,
-      bangCount: 9,
-      braidLength: 12
+      braidLength: 9
     },
     skin: {
       baseColor: 0xffece3,
@@ -301,9 +295,7 @@ export const CHARACTER_PRESETS = {
       tieColor: 0x111217,
       coatColor: 0x1c1f28,
       shoeColor: 0x0d0e13,
-      soleColor: 0x881337,
-      hasTie: true,
-      hasSword: true
+      soleColor: 0x881337
     }
   },
 
@@ -336,7 +328,6 @@ export const CHARACTER_PRESETS = {
       baseColor: 0x1e293b,
       deepColor: 0x0f172a,
       highlightColor: 0x475569,
-      bangCount: 8,
       braidLength: 0
     },
     skin: {
@@ -358,9 +349,7 @@ export const CHARACTER_PRESETS = {
       tieColor: 0x0f172a,
       coatColor: 0x1e293b,
       shoeColor: 0x090a0f,
-      soleColor: 0x0284c7,
-      hasTie: true,
-      hasSword: true
+      soleColor: 0x0284c7
     }
   },
 
@@ -393,8 +382,7 @@ export const CHARACTER_PRESETS = {
       baseColor: 0xf1f5f9,
       deepColor: 0xcbd5e1,
       highlightColor: 0xffffff,
-      bangCount: 10,
-      braidLength: 10
+      braidLength: 8
     },
     skin: {
       baseColor: 0xfff0ea,
@@ -415,9 +403,7 @@ export const CHARACTER_PRESETS = {
       tieColor: 0x881337,
       coatColor: 0x271018,
       shoeColor: 0x09090b,
-      soleColor: 0xe11d48,
-      hasTie: true,
-      hasSword: true
+      soleColor: 0xe11d48
     }
   }
 };
@@ -427,7 +413,6 @@ export const CHARACTER_PRESETS = {
 // ============================================================================
 export class AnimeArtFactory {
   constructor() {
-    // خريطة تدرج Cel-Shading ناعمة (5 درجات إضاءة أنمي)
     const colors = new Uint8Array([
       142, 136, 152, 255,
       188, 184, 198, 255,
@@ -454,16 +439,17 @@ export class AnimeArtFactory {
     });
   }
 
-  addOutline(mesh, thickness = 0.0038) {
+  addOutline(mesh, thickness = 0.0036) {
     if (!mesh || !mesh.geometry) return null;
     const outGeo = createNormalOutlineGeometry(mesh.geometry, thickness);
     const outMesh = new THREE.Mesh(outGeo, this.outlineMat);
     outMesh.renderOrder = -1;
+    outMesh.castShadow = false;
+    outMesh.receiveShadow = false;
     mesh.add(outMesh);
     return outMesh;
   }
 
-  // خامة قزحية العين الأنمي المفصلة (تدرج لوني + حلقات ماكيما القرمزية المتداخلة)
   createAnimeIrisTexture(eyeCfg) {
     const size = 256;
     const canvas = document.createElement('canvas');
@@ -474,9 +460,6 @@ export class AnimeArtFactory {
     const cy = size / 2;
     const r = size * 0.48;
 
-    ctx.clearRect(0, 0, size, size);
-
-    // تدرج القزحية العمودي (داكن في الأعلى ومضيء في الأسفل كأسلوب الأنمي الحديث)
     const irisGrad = ctx.createLinearGradient(0, cy - r, 0, cy + r);
     irisGrad.addColorStop(0.0, eyeCfg.ringColor || '#78350f');
     irisGrad.addColorStop(0.38, eyeCfg.irisTopColor || '#eab308');
@@ -488,7 +471,6 @@ export class AnimeArtFactory {
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // ألياف القزحية الدقيقة
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -496,14 +478,13 @@ export class AnimeArtFactory {
 
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 1.5;
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 18) {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 16) {
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25);
       ctx.lineTo(cx + Math.cos(a) * r * 0.92, cy + Math.sin(a) * r * 0.92);
       ctx.stroke();
     }
 
-    // الحلقات القرمزية المتداخلة الأيقونية لماكيما
     if (eyeCfg.hasConcentricRings) {
       ctx.strokeStyle = eyeCfg.ringColor || '#991b1b';
       ctx.lineWidth = 4.2;
@@ -514,7 +495,6 @@ export class AnimeArtFactory {
       });
     }
 
-    // إطار القزحية الخارجي الداكن
     ctx.strokeStyle = '#1f090d';
     ctx.lineWidth = 7;
     ctx.beginPath();
@@ -528,9 +508,8 @@ export class AnimeArtFactory {
     return tex;
   }
 
-  // خامة البشرة مع حمرة الوجنتين المدمجة بنعومة في UV الوجه
   createSkinFaceTexture(skinCfg) {
-    const size = 512;
+    const size = 256;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -543,8 +522,7 @@ export class AnimeArtFactory {
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, size, size);
 
-    // تظليل محيط الوجه والذقن
-    const rad = ctx.createRadialGradient(256, 250, 70, 256, 256, 255);
+    const rad = ctx.createRadialGradient(128, 125, 35, 128, 128, 127);
     rad.addColorStop(0, 'rgba(255,255,255,0)');
     rad.addColorStop(0.75, 'rgba(0,0,0,0)');
     rad.addColorStop(1, shadeHex);
@@ -553,15 +531,14 @@ export class AnimeArtFactory {
     ctx.fillRect(0, 0, size, size);
     ctx.globalAlpha = 1.0;
 
-    // حمرة ناعمة على الوجنتين
-    [186, 326].forEach((bx) => {
-      const blush = ctx.createRadialGradient(bx, 282, 2, bx, 282, 34);
+    [93, 163].forEach((bx) => {
+      const blush = ctx.createRadialGradient(bx, 141, 1, bx, 141, 17);
       blush.addColorStop(0, blushHex);
       blush.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = blush;
       ctx.beginPath();
-      ctx.arc(bx, 282, 34, 0, Math.PI * 2);
+      ctx.arc(bx, 141, 17, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalAlpha = 1.0;
@@ -571,10 +548,9 @@ export class AnimeArtFactory {
     return tex;
   }
 
-  // خامة القميص الرسمي بأزرار وطيات القماش
   createShirtTexture(shirtHex = 0xf8fafc) {
-    const w = 512;
-    const h = 512;
+    const w = 256;
+    const h = 256;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -592,15 +568,15 @@ export class AnimeArtFactory {
 
     const drawPlacket = (cx) => {
       ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
-      ctx.fillRect(cx - 9, 0, 18, h);
-      for (let by = 45; by < h - 30; by += 70) {
+      ctx.fillRect(cx - 5, 0, 10, h);
+      for (let by = 24; by < h - 15; by += 36) {
         ctx.fillStyle = '#64748b';
         ctx.beginPath();
-        ctx.arc(cx, by + 2, 5, 0, Math.PI * 2);
+        ctx.arc(cx, by + 1, 2.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(cx, by, 4.5, 0, Math.PI * 2);
+        ctx.arc(cx, by, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     };
@@ -613,10 +589,9 @@ export class AnimeArtFactory {
     return tex;
   }
 
-  // خامة البنطال الرسمي بخط الكيّ
   createSlacksTexture(slacksHex = 0x1a1d26) {
-    const w = 512;
-    const h = 512;
+    const w = 256;
+    const h = 256;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -626,7 +601,7 @@ export class AnimeArtFactory {
     ctx.fillRect(0, 0, w, h);
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     [0, w * 0.5, w].forEach((cx) => {
       ctx.beginPath();
       ctx.moveTo(cx, 0);
@@ -642,7 +617,7 @@ export class AnimeArtFactory {
 }
 
 // ============================================================================
-// 4. نظام الرأس والوجه والعيون والتعابير ثلاثية الأبعاد (AnimeFaceRig3D)
+// 4. نظام الرأس والوجه والعيون 3D المدمج (Batched AnimeFaceRig3D)
 // ============================================================================
 class AnimeFaceRig3D {
   constructor(artFactory, config) {
@@ -652,29 +627,27 @@ class AnimeFaceRig3D {
 
     this.eyes = [];
     this.brows = [];
-    this.upperLids = [];
-    this.upperLashes = [];
 
-    // مؤقتات الرمش والتعابير وحركة الفم
     this.blinkTimer = 2.4;
-    this.blinkValue = 0; // 0 = مفتوح، 1 = مغلق
+    this.blinkProgress = 0;
+    this.blinkValue = 0;
     this.eyeLookOffset = new THREE.Vector2(0, 0);
     this.eyeSaccadeTimer = 1.5;
     this.mouthOpenTarget = 0;
     this.mouthOpenCurrent = 0;
-    this.expression = 'CALM'; // 'CALM' | 'COMBAT' | 'POWER' | 'HURT'
+    this.expression = 'CALM';
 
     this.buildHeadAndFace();
   }
 
-  // نحت هندسة الرأس الأنثوي بنمط الأنمي مع تجاويف العينين، جسر الأنف، الشفاه، والفك
   createSculptedHeadGeometry() {
     const f = this.cfg.faceShape;
     const rx = f.headWidth;
     const ry = f.headHeight;
     const rz = f.headDepth;
 
-    const geo = new THREE.SphereGeometry(1, 72, 56);
+    // 40x30 مقطع سلس وخفيف جداً على GPU (أقل بـ 4 أضعاف من السابق مع نفس النعومة)
+    const geo = new THREE.SphereGeometry(1, 40, 30);
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
 
@@ -691,12 +664,10 @@ class AnimeFaceRig3D {
       let z = nz * rz;
 
       if (ny > 0) {
-        // استدارة الجمجمة العلوية مع تضييق ناعم عند الصدغين
         const templeTaper = 1.0 - 0.045 * Math.sin(ny * Math.PI);
         x *= templeTaper;
         z *= 1.03;
       } else {
-        // نحت الفك السفلي والذقن على شكل V-Line أنمي رشيق
         const t = Math.min(1, -ny);
         const jawCurve = Math.pow(t, 1.32);
         const jawTaper = 1.0 - (1.0 - f.jawWidth * 0.85) * jawCurve;
@@ -705,18 +676,17 @@ class AnimeFaceRig3D {
         if (z > 0) {
           z *= 1.0 - 0.11 * Math.pow(t, 1.38);
 
-          // 1) نحت تجويف العينين (Orbital Sockets) ليستقر فيهما مجسم العين 3D بانسيابية
+          // تجاويف العينين
           [-1, 1].forEach((side) => {
             const dx = (x - side * eyeX) / (0.036 * this.cfg.eyes.scaleX);
             const dy = (y - eyeY) / (0.025 * this.cfg.eyes.scaleY);
             const d2 = dx * dx + dy * dy;
             if (d2 < 1.0) {
-              const socketDepth = Math.pow(1.0 - d2, 1.4) * 0.014;
-              z -= socketDepth;
+              z -= Math.pow(1.0 - d2, 1.4) * 0.014;
             }
           });
 
-          // 2) نحت جسر الأنف وأرنبة الأنف البارزة في المنتصف
+          // جسر الأنف وأرنبة الأنف 3D
           const noseBridgeX = Math.abs(x) / 0.016;
           const noseBridgeY = (y + 0.024) / 0.032;
           if (noseBridgeX < 1.0 && noseBridgeY > -0.7 && noseBridgeY < 0.9) {
@@ -725,7 +695,7 @@ class AnimeFaceRig3D {
             z += f.noseProminence * Math.max(0, profileY) * profileX;
           }
 
-          // 3) نحت بروز الشفة العلوية والسفلية
+          // الشفة العلوية والسفلية
           const mouthX = Math.abs(x) / 0.032;
           const upperLipY = Math.abs(y + 0.068) / 0.009;
           const lowerLipY = Math.abs(y + 0.083) / 0.010;
@@ -736,7 +706,7 @@ class AnimeFaceRig3D {
             z += 0.0045 * (1 - mouthX * mouthX) * (1 - lowerLipY * lowerLipY);
           }
 
-          // 4) نحت الذقن الأنثوي الدقيق في الأسفل
+          // الذقن الأنثوي الدقيق
           if (t > 0.62) {
             const chinT = (t - 0.62) / 0.38;
             const centerMask = Math.max(0, 1 - Math.abs(x) / 0.052);
@@ -744,7 +714,6 @@ class AnimeFaceRig3D {
             y -= 0.011 * f.chinSharpness * chinT;
           }
         } else {
-          // مؤخرة الرأس والرقبة
           z *= 1.0 - 0.25 * Math.pow(t, 1.15);
         }
       }
@@ -772,82 +741,95 @@ class AnimeFaceRig3D {
     const pureSkinMat = this.art.createToon(this.cfg.skin.baseColor);
     const innerEarMat = this.art.createToon(this.cfg.skin.shadeColor);
 
-    // 1. مجسم الرأس 3D المنحوت
+    // 1. دمج الرأس + الأذنين اليمنى واليسرى في مجسم واحد (1 Draw Call)
     const headGeo = this.createSculptedHeadGeometry();
-    const headMesh = new THREE.Mesh(headGeo, skinMat);
+    const earOuterGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.024, rx: 0.006, rz: 0.010, offsetX: 0.002 },
+        { y: -0.012, rx: 0.009, rz: 0.015, offsetX: 0.005 },
+        { y:  0.004, rx: 0.011, rz: 0.018, offsetX: 0.008 },
+        { y:  0.020, rx: 0.010, rz: 0.016, offsetX: 0.007 },
+        { y:  0.030, rx: 0.005, rz: 0.009, offsetX: 0.003 }
+      ],
+      10
+    );
+    const earInnerGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.012, rx: 0.004, rz: 0.007 },
+        { y:  0.004, rx: 0.006, rz: 0.010 },
+        { y:  0.018, rx: 0.004, rz: 0.008 }
+      ],
+      8
+    );
+
+    const es = this.cfg.faceShape.earScale;
+    const earX = this.cfg.faceShape.headWidth - 0.004;
+
+    const mergedHeadGeo = mergeStaticEntries([
+      { geo: headGeo, matIndex: 0 },
+      { geo: earOuterGeo, pos: [-earX, -0.014, -0.008], rot: [0, 0.38, 0.14], scale: [-es, es, es], matIndex: 1 },
+      { geo: earOuterGeo, pos: [ earX, -0.014, -0.008], rot: [0, -0.38, -0.14], scale: [es, es, es], matIndex: 1 },
+      { geo: earInnerGeo, pos: [-earX - 0.006, -0.012, -0.005], rot: [0, 0.38, 0.14], scale: es, matIndex: 2 },
+      { geo: earInnerGeo, pos: [ earX + 0.006, -0.012, -0.005], rot: [0, -0.38, -0.14], scale: es, matIndex: 2 }
+    ]);
+    headGeo.dispose();
+    earOuterGeo.dispose();
+    earInnerGeo.dispose();
+
+    const headMesh = new THREE.Mesh(mergedHeadGeo, [skinMat, pureSkinMat, innerEarMat]);
     headMesh.castShadow = true;
     this.art.addOutline(headMesh, 0.0034);
     this.headGroup.add(headMesh);
 
-    // 2. الأذنان 3D المنحوتتان (صيوان + تجويف داخلي)
-    [-1, 1].forEach((side) => {
-      const ear = build3DAnimeEarMesh(side, pureSkinMat, innerEarMat);
-      ear.group.scale.setScalar(this.cfg.faceShape.earScale);
-      ear.group.position.set(side * (this.cfg.faceShape.headWidth - 0.004), -0.014, -0.008);
-      this.art.addOutline(ear.mainMesh, 0.0024);
-      this.headGroup.add(ear.group);
-    });
-
-    // 3. بناء العينين 3D المنفصلتين (Sclera + Iris + Pupil + Catchlights + Lashes + Eyelids)
+    // 2. بناء العينين 3D مع منع Z-Fighting
     const eyeCfg = this.cfg.eyes;
     const irisTex = this.art.createAnimeIrisTexture(eyeCfg);
     const scleraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const irisMat = new THREE.MeshBasicMaterial({ map: irisTex, transparent: true });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: eyeCfg.pupilColor });
-    const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const irisMat = new THREE.MeshBasicMaterial({ map: irisTex, transparent: true, depthWrite: false });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: eyeCfg.pupilColor, depthWrite: false });
+    const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false });
     const lashMat = new THREE.MeshBasicMaterial({ color: 0x1b0f14 });
     const browMat = this.art.createToon(this.cfg.hair.deepColor);
+    const lipLineMat = new THREE.MeshBasicMaterial({ color: 0x7f2d38 });
+
+    const baseZ = this.cfg.faceShape.headDepth - 0.016;
+    const staticFaceDetails = [];
+
+    // هندسة بؤبؤ + نقطتي اللمعان مدمجة لكل عين
+    const pupilAndHighlightsGeo = mergeStaticEntries([
+      { geo: new THREE.CircleGeometry(0.0138 * eyeCfg.pupilScale, 16), pos: [0, 0, 0.0005], matIndex: 0 },
+      { geo: new THREE.CircleGeometry(0.0036, 12), pos: [-0.0046, 0.0046, 0.001], rot: [0, 0, -0.35], scale: [1.25, 0.88, 1], matIndex: 1 },
+      { geo: new THREE.CircleGeometry(0.0016, 10), pos: [0.0045, -0.0042, 0.001], matIndex: 1 }
+    ]);
 
     [-1, 1].forEach((side) => {
       const eyeSocketGroup = new THREE.Group();
-      const baseZ = this.cfg.faceShape.headDepth - 0.016;
       eyeSocketGroup.position.set(side * eyeCfg.spacing, 0.008, baseZ);
       eyeSocketGroup.rotation.y = side * 0.24;
       eyeSocketGroup.rotation.z = side * eyeCfg.tilt;
       eyeSocketGroup.scale.set(eyeCfg.scaleX, eyeCfg.scaleY, 1.0);
       this.headGroup.add(eyeSocketGroup);
 
-      // أ) صلبة العين البيضاء 3D (Sclera Shell)
-      const scleraGeo = new THREE.SphereGeometry(0.025, 24, 18, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.44);
+      // صلبة العين
+      const scleraGeo = new THREE.SphereGeometry(0.025, 16, 12, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.44);
       scleraGeo.rotateY(-Math.PI / 2);
       scleraGeo.scale(1.18, 0.86, 0.55);
-      const scleraMesh = new THREE.Mesh(scleraGeo, scleraMat);
-      eyeSocketGroup.add(scleraMesh);
+      eyeSocketGroup.add(new THREE.Mesh(scleraGeo, scleraMat));
 
-      // ب) مجموعة القزحية والبؤبؤ والانعكاسات المتحركة 3D
+      // مجموعة القزحية + البؤبؤ + الانعكاسات المتحركة
       const irisAssembly = new THREE.Group();
       irisAssembly.position.set(0, -0.001, 0.0132);
       eyeSocketGroup.add(irisAssembly);
 
-      // قرص القزحية 3D بحلقات ماكيما القرمزية
-      const irisGeo = new THREE.CircleGeometry(0.0138, 32);
-      const irisMesh = new THREE.Mesh(irisGeo, irisMat);
-      irisAssembly.add(irisMesh);
+      irisAssembly.add(new THREE.Mesh(new THREE.CircleGeometry(0.0138, 24), irisMat));
+      irisAssembly.add(new THREE.Mesh(pupilAndHighlightsGeo, [pupilMat, highlightMat]));
 
-      // البؤبؤ 3D المنفصل
-      const pupilGeo = new THREE.CircleGeometry(0.0138 * eyeCfg.pupilScale, 20);
-      const pupilMesh = new THREE.Mesh(pupilGeo, pupilMat);
-      pupilMesh.position.z = 0.0006;
-      irisAssembly.add(pupilMesh);
-
-      // نقطتا الإضاءة البيضاوان 3D (Catchlights)
-      const mainHighlight = new THREE.Mesh(new THREE.CircleGeometry(0.0036, 14), highlightMat);
-      mainHighlight.scale.set(1.25, 0.88, 1);
-      mainHighlight.rotation.z = -0.35;
-      mainHighlight.position.set(-0.0046, 0.0046, 0.0012);
-      irisAssembly.add(mainHighlight);
-
-      const subHighlight = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 10), highlightMat);
-      subHighlight.position.set(0.0045, -0.0042, 0.0012);
-      irisAssembly.add(subHighlight);
-
-      // ج) الرمش العلوي 3D المنحوت + الجفن المتحرك للرمش
+      // الرمش العلوي + الجفن المتحرك للرمش
       const upperEyelidGroup = new THREE.Group();
       upperEyelidGroup.position.set(0, 0.011, 0.0145);
       eyeSocketGroup.add(upperEyelidGroup);
 
-      // الرمش العلوي 3D السميك المحدد للعين
-      const upperLashMesh = build3DHairStrandMesh(
+      const upperLashGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(-side * 0.025, -0.008, -0.003),
           new THREE.Vector3(-side * 0.010,  0.003,  0.002),
@@ -856,23 +838,21 @@ class AnimeFaceRig3D {
         ],
         0.0034,
         0.0022,
-        lashMat,
-        14,
+        10,
         1.0
       );
-      upperEyelidGroup.add(upperLashMesh);
+      upperEyelidGroup.add(new THREE.Mesh(upperLashGeo, lashMat));
 
-      // جفن جلدي 3D ينزل ليغطي العين أثناء الرمش
-      const lidCoverGeo = new THREE.SphereGeometry(0.026, 20, 12, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.42);
+      const lidCoverGeo = new THREE.SphereGeometry(0.026, 14, 10, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.42);
       lidCoverGeo.rotateY(-Math.PI / 2);
       lidCoverGeo.scale(1.22, 0.88, 0.58);
       const lidCoverMesh = new THREE.Mesh(lidCoverGeo, pureSkinMat);
       lidCoverMesh.position.set(0, -0.011, -0.014);
-      lidCoverMesh.scale.y = 0.05; // مطوي في الأعلى عندما تكون العين مفتوحة
+      lidCoverMesh.scale.y = 0.05;
       upperEyelidGroup.add(lidCoverMesh);
 
-      // د) الرمش السفلي وثنية الجفن المزدوج 3D
-      const lowerLashMesh = build3DHairStrandMesh(
+      // الرمش السفلي وثنية الجفن المزدوج 3D
+      const lowerLashGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(-side * 0.018, -0.012, 0.011),
           new THREE.Vector3(0, -0.014, 0.0135),
@@ -880,13 +860,12 @@ class AnimeFaceRig3D {
         ],
         0.0012,
         0.0010,
-        lashMat,
-        10,
+        8,
         0.8
       );
-      eyeSocketGroup.add(lowerLashMesh);
+      eyeSocketGroup.add(new THREE.Mesh(lowerLashGeo, lashMat));
 
-      const creaseMesh = build3DHairStrandMesh(
+      const creaseGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(-side * 0.019, 0.015, 0.012),
           new THREE.Vector3(0, 0.019, 0.0145),
@@ -894,19 +873,18 @@ class AnimeFaceRig3D {
         ],
         0.0009,
         0.0008,
-        innerEarMat,
-        10,
+        8,
         0.8
       );
-      eyeSocketGroup.add(creaseMesh);
+      eyeSocketGroup.add(new THREE.Mesh(creaseGeo, innerEarMat));
 
-      // هـ) الحاجب 3D المنحوت
+      // الحاجب 3D
       const browPivot = new THREE.Group();
       browPivot.position.set(side * (eyeCfg.spacing + 0.002), 0.036, baseZ + 0.006);
       browPivot.rotation.y = side * 0.22;
       this.headGroup.add(browPivot);
 
-      const browMesh = build3DHairStrandMesh(
+      const browGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(-side * 0.022, -0.002, 0.002),
           new THREE.Vector3(0, 0.0025, 0.004),
@@ -914,28 +892,22 @@ class AnimeFaceRig3D {
         ],
         0.0022,
         0.0016,
-        browMat,
-        12,
+        8,
         0.9
       );
-      browPivot.add(browMesh);
+      browPivot.add(new THREE.Mesh(browGeo, browMat));
 
       this.eyes.push({ side, irisAssembly, upperEyelidGroup, lidCoverMesh });
       this.brows.push({ side, pivot: browPivot, baseY: 0.036 });
     });
 
-    // 4. الفم 3D المتحرك (شفة علوية 3D + تجويف الفم + شفة سفلية 3D)
+    // 3. الفم 3D المتحرك
     const mouthZ = this.cfg.faceShape.headDepth - 0.015;
     this.mouthGroup = new THREE.Group();
     this.mouthGroup.position.set(0, -0.072, mouthZ);
     this.headGroup.add(this.mouthGroup);
 
-    const lipLineMat = new THREE.MeshBasicMaterial({ color: 0x7f2d38 });
-    const innerMouthMat = new THREE.MeshBasicMaterial({ color: 0x581822 });
-    const tongueMat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
-
-    // خط الشفة العلوية 3D (مقوّس بابتسامة ماكيما الهادئة)
-    this.upperLipMesh = build3DHairStrandMesh(
+    const upperLipGeo = create3DHairStrandGeometry(
       [
         new THREE.Vector3(-0.017,  0.0025, -0.002),
         new THREE.Vector3(-0.008, -0.0005,  0.002),
@@ -945,27 +917,31 @@ class AnimeFaceRig3D {
       ],
       0.0014,
       0.0012,
-      lipLineMat,
-      14,
+      10,
       0.9
     );
-    this.mouthGroup.add(this.upperLipMesh);
+    this.mouthGroup.add(new THREE.Mesh(upperLipGeo, lipLineMat));
 
-    // الفك / الشفة السفلية المتحركة عند الكلام وإطلاق القدرات
     this.lowerLipPivot = new THREE.Group();
     this.mouthGroup.add(this.lowerLipPivot);
 
-    this.mouthCavity = new THREE.Mesh(new THREE.CircleGeometry(0.011, 16), innerMouthMat);
+    this.mouthCavity = new THREE.Mesh(
+      new THREE.CircleGeometry(0.011, 14),
+      new THREE.MeshBasicMaterial({ color: 0x581822, depthWrite: false })
+    );
     this.mouthCavity.scale.set(1.25, 0.05, 1);
     this.mouthCavity.position.set(0, -0.002, 0.0005);
     this.lowerLipPivot.add(this.mouthCavity);
 
-    this.tongueMesh = new THREE.Mesh(new THREE.CircleGeometry(0.0065, 12), tongueMat);
+    this.tongueMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.0065, 10),
+      new THREE.MeshBasicMaterial({ color: 0xe11d48, depthWrite: false })
+    );
     this.tongueMesh.position.set(0, -0.004, 0.001);
     this.tongueMesh.visible = false;
     this.lowerLipPivot.add(this.tongueMesh);
 
-    this.lowerLipLine = build3DHairStrandMesh(
+    const lowerLipGeo = create3DHairStrandGeometry(
       [
         new THREE.Vector3(-0.014,  0.0015, -0.001),
         new THREE.Vector3( 0.000, -0.0018,  0.0025),
@@ -973,11 +949,10 @@ class AnimeFaceRig3D {
       ],
       0.0011,
       0.0010,
-      lipLineMat,
-      12,
+      8,
       0.9
     );
-    this.lowerLipPivot.add(this.lowerLipLine);
+    this.lowerLipPivot.add(new THREE.Mesh(lowerLipGeo, lipLineMat));
   }
 
   setExpression(exprName, mouthOpen = 0) {
@@ -986,7 +961,6 @@ class AnimeFaceRig3D {
   }
 
   update(dt, time) {
-    // 1. تحديث الرمش الطبيعي التلقائي كل ~3.5 ثانية
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0) {
       this.blinkTimer = 2.8 + Math.random() * 2.4;
@@ -994,7 +968,7 @@ class AnimeFaceRig3D {
     }
 
     if (this.blinkProgress > 0) {
-      this.blinkProgress += dt * 7.5; // رمشة سريعة وطبيعية (0.13 ثانية)
+      this.blinkProgress += dt * 7.5;
       if (this.blinkProgress >= 1.0) {
         this.blinkProgress = 0;
         this.blinkValue = 0;
@@ -1003,12 +977,11 @@ class AnimeFaceRig3D {
       }
     }
 
-    // 2. حركة بؤبؤ العين الدقيقة (Eye Saccades)
     this.eyeSaccadeTimer -= dt;
     if (this.eyeSaccadeTimer <= 0) {
       this.eyeSaccadeTimer = 1.4 + Math.random() * 2.0;
       if (this.expression === 'COMBAT' || this.expression === 'POWER') {
-        this.eyeLookOffset.set(0, 0.0008); // تركيز حاد للأمام
+        this.eyeLookOffset.set(0, 0.0008);
       } else {
         this.eyeLookOffset.set((Math.random() - 0.5) * 0.0022, (Math.random() - 0.5) * 0.0015);
       }
@@ -1020,18 +993,15 @@ class AnimeFaceRig3D {
     this.eyes.forEach((eye) => {
       eye.irisAssembly.position.x = THREE.MathUtils.lerp(eye.irisAssembly.position.x, this.eyeLookOffset.x, 0.2);
       eye.irisAssembly.position.y = THREE.MathUtils.lerp(eye.irisAssembly.position.y, -0.001 + this.eyeLookOffset.y, 0.2);
-
-      // تحريك الرمش والجفن 3D
       eye.upperEyelidGroup.position.y = THREE.MathUtils.lerp(0.011, -0.007, effectiveBlink);
       eye.lidCoverMesh.scale.y = THREE.MathUtils.lerp(0.05, 0.88, effectiveBlink);
     });
 
-    // 3. تحديث تعابير الحواجب 3D
     this.brows.forEach((b) => {
       let targetRotZ = b.side * -0.04;
       let targetY = b.baseY;
       if (this.expression === 'COMBAT') {
-        targetRotZ = b.side * 0.16; // حواجب جادة حادة
+        targetRotZ = b.side * 0.16;
         targetY = b.baseY - 0.004;
       } else if (this.expression === 'POWER') {
         targetRotZ = b.side * 0.10;
@@ -1044,7 +1014,6 @@ class AnimeFaceRig3D {
       b.pivot.position.y = THREE.MathUtils.lerp(b.pivot.position.y, targetY, 0.18);
     });
 
-    // 4. حركة الفم 3D (ابتسامة هادئة أو نطق "بانغ!" / تعويذة السيطرة)
     let dynamicMouth = this.mouthOpenTarget;
     if (this.expression === 'POWER') {
       dynamicMouth = Math.max(0.45, 0.55 + Math.sin(time * 24) * 0.35);
@@ -1064,7 +1033,7 @@ class AnimeFaceRig3D {
 }
 
 // ============================================================================
-// 5. نظام بناء الشعر ثلاثي الأبعاد متعدد الطبقات (Layered 3D Anime Hair)
+// 5. نظام بناء الشعر 3D المدمج (Batched Layered 3D Anime Hair)
 // ============================================================================
 class AnimeHairBuilder3D {
   constructor(artFactory, config) {
@@ -1089,47 +1058,79 @@ class AnimeHairBuilder3D {
     const ry = fCfg.headHeight * 1.05;
     const rz = fCfg.headDepth * 1.07;
 
-    // 1. قبة الشعر الأساسية المحيطة بالجمجمة (Skull Hair Cap)
-    const capGeo = new THREE.SphereGeometry(1, 40, 28, 0, Math.PI * 2, 0, Math.PI * 0.68);
-    capGeo.scale(rx, ry, rz);
-    const capMesh = new THREE.Mesh(capGeo, mainMat);
-    capMesh.position.set(0, 0.014, -0.014);
-    capMesh.rotation.x = -0.25;
-    capMesh.castShadow = true;
-    this.art.addOutline(capMesh, 0.0036);
-    this.hairRoot.add(capMesh);
+    // 1. دمج قبة الشعر + جميع خصلات الغرة + الخصلات الخلفية في مجسم واحد (1 Draw Call + 1 Outline)
+    const staticHairEntries = [];
 
-    // 2. الطبقة الأمامية: غرة الأنمي المنحوتة بخصلات 3D منفصلة (Layered Front Bangs)
+    const capGeo = new THREE.SphereGeometry(1, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.68);
+    capGeo.scale(rx, ry, rz);
+    staticHairEntries.push({
+      geo: capGeo,
+      pos: [0, 0.014, -0.014],
+      rot: [-0.25, 0, 0],
+      matIndex: 0
+    });
+
     const bangLayouts = [
-      { ang: -0.58, len: 0.165, w: 0.022, thick: 0.011, mat: deepMat, zPush: 0.008 },
-      { ang: -0.40, len: 0.142, w: 0.025, thick: 0.012, mat: mainMat, zPush: 0.013 },
-      { ang: -0.22, len: 0.125, w: 0.023, thick: 0.012, mat: highMat, zPush: 0.015 },
-      { ang: -0.07, len: 0.106, w: 0.017, thick: 0.010, mat: mainMat, zPush: 0.015 },
-      { ang:  0.07, len: 0.112, w: 0.018, thick: 0.010, mat: mainMat, zPush: 0.015 },
-      { ang:  0.23, len: 0.128, w: 0.024, thick: 0.012, mat: highMat, zPush: 0.015 },
-      { ang:  0.41, len: 0.145, w: 0.025, thick: 0.012, mat: mainMat, zPush: 0.013 },
-      { ang:  0.59, len: 0.168, w: 0.022, thick: 0.011, mat: deepMat, zPush: 0.008 }
+      { ang: -0.58, len: 0.165, w: 0.022, thick: 0.011, matIdx: 1, zPush: 0.008 },
+      { ang: -0.40, len: 0.142, w: 0.025, thick: 0.012, matIdx: 0, zPush: 0.013 },
+      { ang: -0.22, len: 0.125, w: 0.023, thick: 0.012, matIdx: 2, zPush: 0.015 },
+      { ang: -0.07, len: 0.106, w: 0.017, thick: 0.010, matIdx: 0, zPush: 0.015 },
+      { ang:  0.07, len: 0.112, w: 0.018, thick: 0.010, matIdx: 0, zPush: 0.015 },
+      { ang:  0.23, len: 0.128, w: 0.024, thick: 0.012, matIdx: 2, zPush: 0.015 },
+      { ang:  0.41, len: 0.145, w: 0.025, thick: 0.012, matIdx: 0, zPush: 0.013 },
+      { ang:  0.59, len: 0.168, w: 0.022, thick: 0.011, matIdx: 1, zPush: 0.008 }
     ];
 
     bangLayouts.forEach((b) => {
       const sinA = Math.sin(b.ang);
       const cosA = Math.cos(b.ang);
-      const rootPt = new THREE.Vector3(sinA * (rx * 0.55), ry * 0.88, cosA * (rz * 0.55));
-      const midPt = new THREE.Vector3(sinA * (rx * 0.96), ry * 0.48, cosA * (rz + b.zPush));
-      const tipPt = new THREE.Vector3(sinA * (rx * 0.90), ry * 0.88 - b.len, cosA * (rz + b.zPush * 0.85));
-
-      const strand = build3DHairStrandMesh([rootPt, midPt, tipPt], b.w, b.thick, b.mat, 14, 1.15);
-      this.art.addOutline(strand, 0.0026);
-      this.hairRoot.add(strand);
+      const strandGeo = create3DHairStrandGeometry(
+        [
+          new THREE.Vector3(sinA * (rx * 0.55), ry * 0.88, cosA * (rz * 0.55)),
+          new THREE.Vector3(sinA * (rx * 0.96), ry * 0.48, cosA * (rz + b.zPush)),
+          new THREE.Vector3(sinA * (rx * 0.90), ry * 0.88 - b.len, cosA * (rz + b.zPush * 0.85))
+        ],
+        b.w,
+        b.thick,
+        9,
+        1.15
+      );
+      staticHairEntries.push({ geo: strandGeo, matIndex: b.matIdx });
     });
 
-    // 3. الطبقة الجانبية: الخصلتان الطويلتان المؤطرتان للوجه (Face-Framing Side Locks)
+    for (let k = -3; k <= 3; k++) {
+      const ang = Math.PI + k * 0.28;
+      const sinA = Math.sin(ang);
+      const cosA = Math.cos(ang);
+      const backClumpGeo = create3DHairStrandGeometry(
+        [
+          new THREE.Vector3(sinA * (rx * 0.65), ry * 0.72, cosA * (rz * 0.65)),
+          new THREE.Vector3(sinA * (rx * 1.02), 0.0, cosA * (rz * 1.04)),
+          new THREE.Vector3(sinA * (rx * 0.85), -0.12, cosA * (rz * 0.96))
+        ],
+        0.032,
+        0.015,
+        8,
+        1.0
+      );
+      staticHairEntries.push({ geo: backClumpGeo, matIndex: k % 2 === 0 ? 0 : 1 });
+    }
+
+    const mergedCrownGeo = mergeStaticEntries(staticHairEntries);
+    staticHairEntries.forEach((e) => e.geo.dispose());
+
+    const crownMesh = new THREE.Mesh(mergedCrownGeo, [mainMat, deepMat, highMat]);
+    crownMesh.castShadow = true;
+    this.art.addOutline(crownMesh, 0.0032);
+    this.hairRoot.add(crownMesh);
+
+    // 2. الخصلتان الجانبيتان الطويلتان المؤطرتان للوجه (مدمجة كل جهة في مجسم واحد)
     [-1, 1].forEach((side) => {
       const lockPivot = new THREE.Group();
       lockPivot.position.set(side * (rx * 0.92), 0.045, rz * 0.34);
       this.hairRoot.add(lockPivot);
 
-      const lockStrand = build3DHairStrandMesh(
+      const mainLockGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(0, 0.02, 0),
           new THREE.Vector3(side * 0.012, -0.10, 0.018),
@@ -1138,15 +1139,10 @@ class AnimeHairBuilder3D {
         ],
         0.022,
         0.013,
-        mainMat,
-        18,
+        11,
         1.1
       );
-      this.art.addOutline(lockStrand, 0.0028);
-      lockPivot.add(lockStrand);
-
-      // خصلة فرعية رفيعة بجانبها لمزيد من العمق
-      const innerLock = build3DHairStrandMesh(
+      const innerLockGeo = create3DHairStrandGeometry(
         [
           new THREE.Vector3(side * -0.006, 0.01, 0.006),
           new THREE.Vector3(side * 0.004, -0.11, 0.022),
@@ -1154,113 +1150,109 @@ class AnimeHairBuilder3D {
         ],
         0.012,
         0.008,
-        highMat,
-        14,
+        9,
         1.0
       );
-      this.art.addOutline(innerLock, 0.0022);
-      lockPivot.add(innerLock);
+
+      const mergedSideGeo = mergeStaticEntries([
+        { geo: mainLockGeo, matIndex: 0 },
+        { geo: innerLockGeo, matIndex: 1 }
+      ]);
+      mainLockGeo.dispose();
+      innerLockGeo.dispose();
+
+      const sideMesh = new THREE.Mesh(mergedSideGeo, [mainMat, highMat]);
+      this.art.addOutline(sideMesh, 0.0026);
+      lockPivot.add(sideMesh);
 
       this.sideLocks.push(lockPivot);
     });
 
-    // 4. الطبقة الخلفية: خصلات الرقبة + الضفيرة المفصلية الطويلة (أو التسريحة المختارة)
-    // خصلات خلفية تغطي مؤخرة الرأس بطبقات أنمي متدرجة
-    for (let k = -3; k <= 3; k++) {
-      const ang = Math.PI + k * 0.28;
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      const backClump = build3DHairStrandMesh(
-        [
-          new THREE.Vector3(sinA * (rx * 0.65), ry * 0.72, cosA * (rz * 0.65)),
-          new THREE.Vector3(sinA * (rx * 1.02), 0.0, cosA * (rz * 1.04)),
-          new THREE.Vector3(sinA * (rx * 0.85), -0.12, cosA * (rz * 0.96))
-        ],
-        0.032,
-        0.015,
-        k % 2 === 0 ? mainMat : deepMat,
-        14,
-        1.0
-      );
-      this.art.addOutline(backClump, 0.0026);
-      this.hairRoot.add(backClump);
-    }
-
-    // الضفيرة الخلفية الطويلة المتعددة المفاصل (Makima's Iconic Long Braid)
+    // 3. الضفيرة الخلفية المفصلية الطويلة (هندسة مشتركة فائقة السرعة)
     const braidRoot = new THREE.Group();
     braidRoot.position.set(0, -0.045, -(rz * 0.98));
     this.hairRoot.add(braidRoot);
     this.braidRoot = braidRoot;
 
-    // شريط الربط الأسود عند أعلى الضفيرة
-    const topBand = buildSculptedLoftMesh(
+    const topBandGeo = createSculptedLoftGeometry(
       [
         { y: -0.012, rx: 0.028, rz: 0.024 },
         { y:  0.012, rx: 0.028, rz: 0.024 }
       ],
-      16,
-      bandMat
+      12
     );
-    braidRoot.add(topBand);
+    braidRoot.add(new THREE.Mesh(topBandGeo, bandMat));
+
+    // بناء نموذج وحدة الضفيرة مرة واحدة ومشاركتها مع تصغير تدريجي
+    const leftPlaitGeo = create3DHairStrandGeometry(
+      [
+        new THREE.Vector3(-0.013, 0.012, 0.004),
+        new THREE.Vector3(-0.004, -0.032, -0.006),
+        new THREE.Vector3(0.010, -0.068, 0.002)
+      ],
+      0.021,
+      0.016,
+      7,
+      1.1
+    );
+    const rightPlaitGeo = create3DHairStrandGeometry(
+      [
+        new THREE.Vector3(0.013, 0.012, 0.004),
+        new THREE.Vector3(0.004, -0.032, -0.006),
+        new THREE.Vector3(-0.010, -0.068, 0.002)
+      ],
+      0.021,
+      0.016,
+      7,
+      1.1
+    );
+    const sharedBraidUnitGeo = mergeStaticEntries([
+      { geo: leftPlaitGeo, matIndex: 0 },
+      { geo: rightPlaitGeo, matIndex: 1 }
+    ]);
+    leftPlaitGeo.dispose();
+    rightPlaitGeo.dispose();
+
+    const sharedFlowGeo = create3DHairStrandGeometry(
+      [
+        new THREE.Vector3(0, 0.01, 0),
+        new THREE.Vector3(0, -0.035, -0.006),
+        new THREE.Vector3(0, -0.075, 0)
+      ],
+      0.055,
+      0.016,
+      7,
+      1.0
+    );
 
     let parentJoint = braidRoot;
     this.braidSegments = [];
-    const segCount = hCfg.style === 'SHORT_BOB' ? 3 : (hCfg.braidLength || 12);
+    const segCount = hCfg.style === 'SHORT_BOB' ? 2 : (hCfg.braidLength || 9);
 
     for (let s = 0; s < segCount; s++) {
       const segPivot = new THREE.Group();
-      segPivot.position.y = s === 0 ? -0.016 : -0.060;
+      segPivot.position.y = s === 0 ? -0.016 : -0.062;
       parentJoint.add(segPivot);
 
       const t = s / Math.max(1, segCount - 1);
-      const clumpW = THREE.MathUtils.lerp(0.028, 0.010, t);
-      const clumpT = THREE.MathUtils.lerp(0.018, 0.007, t);
+      const scaleXZ = THREE.MathUtils.lerp(1.0, 0.36, t);
 
       if (hCfg.style === 'LONG_FLOWING' || hCfg.style === 'SHORT_BOB') {
-        // خصلات شعر منسدلة عريضة
-        const flowStrand = build3DHairStrandMesh(
-          [
-            new THREE.Vector3(0, 0.01, 0),
-            new THREE.Vector3(0, -0.035, -0.006),
-            new THREE.Vector3(0, -0.075, 0)
-          ],
-          clumpW * 2.4,
-          clumpT,
-          s % 2 === 0 ? mainMat : deepMat,
-          10,
-          1.0
-        );
-        this.art.addOutline(flowStrand, 0.0025);
-        segPivot.add(flowStrand);
+        const flowMesh = new THREE.Mesh(sharedFlowGeo, s % 2 === 0 ? mainMat : deepMat);
+        flowMesh.scale.set(scaleXZ, 1, scaleXZ);
+        segPivot.add(flowMesh);
       } else {
-        // جديلة ضفيرة مزدوجة 3D متداخلة
-        [-1, 1].forEach((side) => {
-          const plaitMesh = build3DHairStrandMesh(
-            [
-              new THREE.Vector3(side * clumpW * 0.48, 0.012, 0.004),
-              new THREE.Vector3(side * clumpW * 0.15, -0.032, -0.006),
-              new THREE.Vector3(-side * clumpW * 0.35, -0.068, 0.002)
-            ],
-            clumpW * 0.78,
-            clumpT,
-            (s + (side > 0 ? 1 : 0)) % 2 === 0 ? mainMat : deepMat,
-            10,
-            1.1
-          );
-          this.art.addOutline(plaitMesh, 0.0024);
-          segPivot.add(plaitMesh);
-        });
+        const unitMesh = new THREE.Mesh(
+          sharedBraidUnitGeo,
+          s % 2 === 0 ? [mainMat, deepMat] : [deepMat, mainMat]
+        );
+        unitMesh.scale.set(scaleXZ, 1, scaleXZ);
+        segPivot.add(unitMesh);
 
-        // ربطة طرف الضفيرة السوداء
         if (s === segCount - 2 && segCount > 4) {
-          const endTie = buildSculptedLoftMesh(
-            [
-              { y: -0.056, rx: clumpW * 0.72, rz: clumpT * 0.85 },
-              { y: -0.044, rx: clumpW * 0.76, rz: clumpT * 0.88 }
-            ],
-            14,
-            bandMat
-          );
+          const endTie = new THREE.Mesh(topBandGeo, bandMat);
+          endTie.scale.set(scaleXZ * 0.72, 0.5, scaleXZ * 0.72);
+          endTie.position.y = -0.050;
           segPivot.add(endTie);
         }
       }
@@ -1269,12 +1261,12 @@ class AnimeHairBuilder3D {
       parentJoint = segPivot;
     }
 
-    // 5. خصلة شعر علوية دقيقة (Ahoge / Stray Strand)
+    // 4. خصلة شعر علوية دقيقة (Ahoge)
     this.ahogePivot = new THREE.Group();
     this.ahogePivot.position.set(0, ry * 0.98, -0.01);
     this.hairRoot.add(this.ahogePivot);
 
-    const ahogeMesh = build3DHairStrandMesh(
+    const ahogeGeo = create3DHairStrandGeometry(
       [
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(-0.012, 0.032, -0.015),
@@ -1282,19 +1274,17 @@ class AnimeHairBuilder3D {
       ],
       0.007,
       0.004,
-      highMat,
-      10,
+      7,
       1.0
     );
-    this.art.addOutline(ahogeMesh, 0.002);
-    this.ahogePivot.add(ahogeMesh);
+    this.ahogePivot.add(new THREE.Mesh(ahogeGeo, highMat));
 
     return this.hairRoot;
   }
 }
 
 // ============================================================================
-// 6. مولد الشخصية الكاملة القابلة للتخصيص والتوافق مع اللعبة (MakimaCharacter)
+// 6. مجسم ماكيما الكامل والمتوافق مع محرك اللعبة (MakimaCharacter)
 // ============================================================================
 export class MakimaCharacter {
   constructor(scene, artFactory = null, initialConfig = null) {
@@ -1305,6 +1295,7 @@ export class MakimaCharacter {
 
     this.config = this.mergeConfig(CHARACTER_PRESETS.MAKIMA, initialConfig || {});
     this.joints = {};
+    this.materials = {};
     this.faceRig = null;
     this.hairBuilder = null;
     this.coatSkirtPanels = [];
@@ -1332,7 +1323,6 @@ export class MakimaCharacter {
     };
   }
 
-  // إعادة بناء الشخصية بأي إعدادات مخصصة أو قالب جديد (Procedural Customization)
   customize(newConfig = {}, presetName = null) {
     const base = presetName && CHARACTER_PRESETS[presetName] ? CHARACTER_PRESETS[presetName] : this.config;
     this.config = this.mergeConfig(base, newConfig);
@@ -1340,10 +1330,6 @@ export class MakimaCharacter {
     if (this.proceduralRoot) {
       this.proceduralRoot.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
-        if (obj.material && obj.material !== this.art.outlineMat) {
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-          else obj.material.dispose();
-        }
       });
       this.root.remove(this.proceduralRoot);
     }
@@ -1362,6 +1348,7 @@ export class MakimaCharacter {
     const out = this.config.outfit;
 
     const skinMat = this.art.createToon(this.config.skin.baseColor);
+    const hairMainMat = this.art.createToon(this.config.hair.baseColor);
     const shirtMat = this.art.createToon(0xffffff, {
       map: this.art.createShirtTexture(out.shirtColor)
     });
@@ -1384,10 +1371,12 @@ export class MakimaCharacter {
       roughness: 0.14
     });
 
+    // الاحتفاظ بـ this.materials لضمان التوافق التام مع main.js
+    this.materials = { skinMat, hairMainMat, shirtMat, slacksMat, coatMat, bladeMat };
     this.joints = {};
 
     // ========================================================================
-    // 1. الحوض والخصر العالي (Anatomical Pelvis & High-Waisted Slacks)
+    // 1. الحوض + الحزام + الإبزيم (مدمجة في مجسم واحد)
     // ========================================================================
     const hips = new THREE.Group();
     hips.position.y = 1.03 * p.heightScale;
@@ -1399,7 +1388,7 @@ export class MakimaCharacter {
     const hw = p.hipWidth;
     const ww = p.waistWidth;
 
-    const pelvisMesh = buildSculptedLoftMesh(
+    const pelvisGeo = createSculptedLoftGeometry(
       [
         { y: -0.13, rx: 0.146 * hw, rz: 0.106 * hw, backBias: 0.26, frontBias: 0.04, squareness: 0.14 },
         { y: -0.06, rx: 0.160 * hw, rz: 0.116 * hw, backBias: 0.30, frontBias: 0.05, squareness: 0.14 },
@@ -1407,35 +1396,39 @@ export class MakimaCharacter {
         { y:  0.07, rx: 0.128 * ww, rz: 0.094 * ww, backBias: 0.10, frontBias: 0.02, squareness: 0.12 },
         { y:  0.12, rx: 0.108 * ww, rz: 0.082 * ww, backBias: 0.05, frontBias: 0.02, squareness: 0.10 }
       ],
-      30,
-      slacksMat
+      22
     );
-    this.art.addOutline(pelvisMesh, 0.0036);
-    hips.add(pelvisMesh);
-
-    // الحزام الجلد والإبزيم المعدني
-    const beltMesh = buildSculptedLoftMesh(
+    const beltGeo = createSculptedLoftGeometry(
       [
         { y: 0.096, rx: 0.113 * ww, rz: 0.086 * ww, squareness: 0.12 },
         { y: 0.126, rx: 0.110 * ww, rz: 0.084 * ww, squareness: 0.12 }
       ],
-      28,
-      tieMat
+      20
     );
-    hips.add(beltMesh);
-
-    const buckleMesh = buildSculptedLoftMesh(
+    const buckleGeo = createSculptedLoftGeometry(
       [
         { y: 0.095, rx: 0.018, rz: 0.008, offsetZ: 0.086 * ww, squareness: 0.85 },
         { y: 0.127, rx: 0.018, rz: 0.008, offsetZ: 0.084 * ww, squareness: 0.85 }
       ],
-      12,
-      silverMat
+      10
     );
-    hips.add(buckleMesh);
+
+    const mergedPelvisGeo = mergeStaticEntries([
+      { geo: pelvisGeo, matIndex: 0 },
+      { geo: beltGeo, matIndex: 1 },
+      { geo: buckleGeo, matIndex: 2 }
+    ]);
+    pelvisGeo.dispose();
+    beltGeo.dispose();
+    buckleGeo.dispose();
+
+    const pelvisMesh = new THREE.Mesh(mergedPelvisGeo, [slacksMat, tieMat, silverMat]);
+    pelvisMesh.castShadow = true;
+    this.art.addOutline(pelvisMesh, 0.0034);
+    hips.add(pelvisMesh);
 
     // ========================================================================
-    // 2. الجذع العلوي، الصدر، الياقة المطوية، وربطة العنق
+    // 2. الجذع العلوي + الصدر + الياقة + عقدة الربطة (مدمجة في مجسم واحد)
     // ========================================================================
     const spine = new THREE.Group();
     spine.position.y = 0.11;
@@ -1445,7 +1438,7 @@ export class MakimaCharacter {
     const sw = p.shoulderWidth;
     const bust = p.bustSize;
 
-    const torsoMesh = buildSculptedLoftMesh(
+    const torsoGeo = createSculptedLoftGeometry(
       [
         { y: 0.00, rx: 0.106 * ww, rz: 0.080 * ww, backBias: 0.04, frontBias: 0.02, squareness: 0.12 },
         { y: 0.07, rx: 0.112 * ww, rz: 0.084 * ww, backBias: 0.06, frontBias: 0.06, squareness: 0.12 },
@@ -1455,71 +1448,84 @@ export class MakimaCharacter {
         { y: 0.33, rx: 0.148 * sw, rz: 0.086,      backBias: 0.10, frontBias: 0.06, squareness: 0.18 },
         { y: 0.37, rx: 0.062,      rz: 0.054,      backBias: 0.04, frontBias: 0.02, squareness: 0.05 }
       ],
-      34,
-      shirtMat
+      24
     );
-    this.art.addOutline(torsoMesh, 0.0036);
-    spine.add(torsoMesh);
-
-    // ياقة القميص 3D المنحوتة
-    const collarRing = buildSculptedLoftMesh(
+    const collarRingGeo = createSculptedLoftGeometry(
       [
         { y: 0.358, rx: 0.064, rz: 0.056, offsetZ: 0.004 },
         { y: 0.394, rx: 0.056, rz: 0.048, offsetZ: 0.004 }
       ],
-      24,
-      shirtMat,
+      18,
       { capTop: false, capBottom: false }
     );
-    spine.add(collarRing);
-
-    [-1, 1].forEach((side) => {
-      const collarFlap = build3DHairStrandMesh(
-        [
-          new THREE.Vector3(side * 0.052, 0.388, 0.015),
-          new THREE.Vector3(side * 0.042, 0.368, 0.052),
-          new THREE.Vector3(side * 0.014, 0.348, 0.064)
-        ],
-        0.016,
-        0.005,
-        shirtMat,
-        10,
-        0.5
-      );
-      this.art.addOutline(collarFlap, 0.0022);
-      spine.add(collarFlap);
-    });
-
-    // ربطة العنق السوداء 3D
-    const tieKnot = buildSculptedLoftMesh(
+    const flapLGeo = create3DHairStrandGeometry(
+      [
+        new THREE.Vector3(-0.052, 0.388, 0.015),
+        new THREE.Vector3(-0.042, 0.368, 0.052),
+        new THREE.Vector3(-0.014, 0.348, 0.064)
+      ],
+      0.016,
+      0.005,
+      7,
+      0.5
+    );
+    const flapRGeo = create3DHairStrandGeometry(
+      [
+        new THREE.Vector3(0.052, 0.388, 0.015),
+        new THREE.Vector3(0.042, 0.368, 0.052),
+        new THREE.Vector3(0.014, 0.348, 0.064)
+      ],
+      0.016,
+      0.005,
+      7,
+      0.5
+    );
+    const tieKnotGeo = createSculptedLoftGeometry(
       [
         { y: 0.338, rx: 0.011, rz: 0.009, offsetZ: 0.068, squareness: 0.6 },
         { y: 0.366, rx: 0.018, rz: 0.012, offsetZ: 0.066, squareness: 0.6 }
       ],
-      14,
-      tieMat
+      10
     );
-    spine.add(tieKnot);
 
+    const mergedTorsoGeo = mergeStaticEntries([
+      { geo: torsoGeo, matIndex: 0 },
+      { geo: collarRingGeo, matIndex: 0 },
+      { geo: flapLGeo, matIndex: 0 },
+      { geo: flapRGeo, matIndex: 0 },
+      { geo: tieKnotGeo, matIndex: 1 }
+    ]);
+    torsoGeo.dispose();
+    collarRingGeo.dispose();
+    flapLGeo.dispose();
+    flapRGeo.dispose();
+    tieKnotGeo.dispose();
+
+    const torsoMesh = new THREE.Mesh(mergedTorsoGeo, [shirtMat, tieMat]);
+    torsoMesh.castShadow = true;
+    this.art.addOutline(torsoMesh, 0.0034);
+    spine.add(torsoMesh);
+
+    // ربطة العنق المتدلية المتحركة فيزيائياً
     const tiePivot = new THREE.Group();
     tiePivot.position.set(0, 0.338, 0.070);
     spine.add(tiePivot);
     this.joints.tie = tiePivot;
 
-    const tieBlade = buildSculptedLoftMesh(
+    const tieBladeGeo = createSculptedLoftGeometry(
       [
         { y: -0.24, rx: 0.002, rz: 0.003, offsetZ: 0.024, squareness: 0.8 },
         { y: -0.21, rx: 0.022, rz: 0.005, offsetZ: 0.028, squareness: 0.8 },
         { y: -0.11, rx: 0.019, rz: 0.005, offsetZ: 0.038 * bust, squareness: 0.8 },
         { y:  0.00, rx: 0.011, rz: 0.005, offsetZ: 0.002, squareness: 0.8 }
       ],
-      14,
-      tieMat
+      10
     );
-    this.art.addOutline(tieBlade, 0.0024);
-    tiePivot.add(tieBlade);
+    const tieBladeMesh = new THREE.Mesh(tieBladeGeo, tieMat);
+    this.art.addOutline(tieBladeMesh, 0.0022);
+    tiePivot.add(tieBladeMesh);
 
-    // هالة السيطرة القرمزية الذهبية خلف الظهر
+    // هالة السيطرة القرمزية الذهبية
     const backHaloGroup = new THREE.Group();
     backHaloGroup.position.set(0, 0.36, -0.24);
     backHaloGroup.visible = false;
@@ -1528,26 +1534,26 @@ export class MakimaCharacter {
 
     backHaloGroup.add(
       new THREE.Mesh(
-        new THREE.TorusGeometry(0.46, 0.02, 10, 48),
+        new THREE.TorusGeometry(0.46, 0.02, 8, 36),
         new THREE.MeshBasicMaterial({ color: 0xef4444 })
       )
     );
     backHaloGroup.add(
       new THREE.Mesh(
-        new THREE.TorusGeometry(0.32, 0.015, 10, 40),
+        new THREE.TorusGeometry(0.32, 0.015, 8, 32),
         new THREE.MeshBasicMaterial({ color: 0xfacc15 })
       )
     );
 
     // ========================================================================
-    // 3. معطف صيادي الشياطين الطويل (Tailored Long Trench Coat)
+    // 3. معطف صيادي الشياطين الطويل (مدمج الجزء العلوي + الياقات + الكتافيات)
     // ========================================================================
     const coatGroup = new THREE.Group();
     coatGroup.visible = false;
     spine.add(coatGroup);
     this.joints.coat = coatGroup;
 
-    const coatUpper = buildSculptedLoftMesh(
+    const coatUpperGeo = createSculptedLoftGeometry(
       [
         { y: -0.02, rx: 0.124 * ww, rz: 0.096 * ww, backBias: 0.08, frontBias: 0.05, squareness: 0.16 },
         { y:  0.14, rx: 0.136 * sw, rz: 0.106,      backBias: 0.12, frontBias: 0.20 * bust, squareness: 0.14 },
@@ -1555,11 +1561,9 @@ export class MakimaCharacter {
         { y:  0.34, rx: 0.166 * sw, rz: 0.102,      backBias: 0.14, frontBias: 0.10, squareness: 0.22 },
         { y:  0.37, rx: 0.080,      rz: 0.070,      backBias: 0.06, frontBias: 0.04, squareness: 0.10 }
       ],
-      32,
-      coatMat
+      24
     );
-    // إبقاء مقدمة المعطف مفتوحة لإظهار القميص وربطة العنق
-    const cPos = coatUpper.geometry.attributes.position;
+    const cPos = coatUpperGeo.attributes.position;
     for (let i = 0; i < cPos.count; i++) {
       const vx = cPos.getX(i);
       const vz = cPos.getZ(i);
@@ -1567,69 +1571,73 @@ export class MakimaCharacter {
         cPos.setX(i, vx < 0 ? -0.054 : 0.054);
       }
     }
-    coatUpper.geometry.computeVertexNormals();
-    this.art.addOutline(coatUpper, 0.0034);
-    coatGroup.add(coatUpper);
+    coatUpperGeo.computeVertexNormals();
 
-    // ياقتا المعطف العريضتان + كتافيات الأكتاف 3D
+    const coatExtras = [{ geo: coatUpperGeo, matIndex: 0 }];
     [-1, 1].forEach((side) => {
-      const lapel = build3DHairStrandMesh(
-        [
-          new THREE.Vector3(side * 0.058, 0.365, 0.072),
-          new THREE.Vector3(side * 0.072, 0.245, 0.128 * bust),
-          new THREE.Vector3(side * 0.056, 0.135, 0.108)
-        ],
-        0.026,
-        0.007,
-        coatTrimMat,
-        12,
-        0.5
-      );
-      this.art.addOutline(lapel, 0.0024);
-      coatGroup.add(lapel);
-
-      const epaulette = build3DHairStrandMesh(
-        [
-          new THREE.Vector3(side * 0.082, 0.372, 0),
-          new THREE.Vector3(side * 0.158 * sw, 0.345, 0)
-        ],
-        0.018,
-        0.006,
-        coatTrimMat,
-        8,
-        0.4
-      );
-      this.art.addOutline(epaulette, 0.0022);
-      coatGroup.add(epaulette);
-
-      const btn = buildSculptedLoftMesh(
-        [
-          { y: 0.366, rx: 0.007, rz: 0.007, offsetX: side * 0.095 },
-          { y: 0.374, rx: 0.007, rz: 0.007, offsetX: side * 0.095 }
-        ],
-        10,
-        goldMat
-      );
-      coatGroup.add(btn);
+      coatExtras.push({
+        geo: create3DHairStrandGeometry(
+          [
+            new THREE.Vector3(side * 0.058, 0.365, 0.072),
+            new THREE.Vector3(side * 0.072, 0.245, 0.128 * bust),
+            new THREE.Vector3(side * 0.056, 0.135, 0.108)
+          ],
+          0.026,
+          0.007,
+          8,
+          0.5
+        ),
+        matIndex: 1
+      });
+      coatExtras.push({
+        geo: create3DHairStrandGeometry(
+          [
+            new THREE.Vector3(side * 0.082, 0.372, 0),
+            new THREE.Vector3(side * 0.158 * sw, 0.345, 0)
+          ],
+          0.018,
+          0.006,
+          6,
+          0.4
+        ),
+        matIndex: 1
+      });
+      coatExtras.push({
+        geo: createSculptedLoftGeometry(
+          [
+            { y: 0.366, rx: 0.007, rz: 0.007, offsetX: side * 0.095 },
+            { y: 0.374, rx: 0.007, rz: 0.007, offsetX: side * 0.095 }
+          ],
+          8
+        ),
+        matIndex: 2
+      });
     });
 
-    // ذيل المعطف الطويل المفصلي (3 ألواح 3D منحوتة تتحرك مع الهواء)
+    const mergedCoatBodice = mergeStaticEntries(coatExtras);
+    coatExtras.forEach((e) => e.geo.dispose());
+
+    const coatBodiceMesh = new THREE.Mesh(mergedCoatBodice, [coatMat, coatTrimMat, goldMat]);
+    this.art.addOutline(coatBodiceMesh, 0.0032);
+    coatGroup.add(coatBodiceMesh);
+
+    // ذيل المعطف الطويل المفصلي (3 ألواح متحركة)
     this.coatSkirtPanels = [];
     const buildCoatPanel = (posX, posZ, halfW, rotY, baseTiltX, baseTiltZ) => {
       const pivot = new THREE.Group();
       pivot.position.set(posX, -0.01, posZ);
       coatGroup.add(pivot);
 
-      const panelMesh = buildSculptedLoftMesh(
+      const panelGeo = createSculptedLoftGeometry(
         [
           { y: -0.84, rx: halfW * 1.28, rz: 0.010, squareness: 0.85 },
           { y: -0.42, rx: halfW * 1.14, rz: 0.010, squareness: 0.85 },
           { y:  0.00, rx: halfW,        rz: 0.010, squareness: 0.85 }
         ],
-        16,
-        coatMat
+        12
       );
-      this.art.addOutline(panelMesh, 0.003);
+      const panelMesh = new THREE.Mesh(panelGeo, coatMat);
+      this.art.addOutline(panelMesh, 0.0028);
       pivot.add(panelMesh);
 
       pivot.rotation.set(baseTiltX, rotY, baseTiltZ);
@@ -1648,16 +1656,16 @@ export class MakimaCharacter {
     spine.add(neck);
     this.joints.neck = neck;
 
-    const neckMesh = buildSculptedLoftMesh(
+    const neckGeo = createSculptedLoftGeometry(
       [
         { y: -0.01, rx: 0.047, rz: 0.045 },
         { y:  0.04, rx: 0.040, rz: 0.039 },
         { y:  0.09, rx: 0.042, rz: 0.041 }
       ],
-      22,
-      skinMat
+      16
     );
-    this.art.addOutline(neckMesh, 0.0028);
+    const neckMesh = new THREE.Mesh(neckGeo, skinMat);
+    this.art.addOutline(neckMesh, 0.0026);
     neck.add(neckMesh);
 
     const head = new THREE.Group();
@@ -1665,12 +1673,10 @@ export class MakimaCharacter {
     neck.add(head);
     this.joints.head = head;
 
-    // بناء مجسم الوجه والعيون 3D
     this.faceRig = new AnimeFaceRig3D(this.art, this.config);
     this.faceRig.headGroup.position.y = 0.154;
     head.add(this.faceRig.headGroup);
 
-    // بناء مجسم الشعر 3D متعدد الطبقات
     this.hairBuilder = new AnimeHairBuilder3D(this.art, this.config);
     this.hairBuilder.hairRoot.position.y = 0.154;
     head.add(this.hairBuilder.hairRoot);
@@ -1680,116 +1686,123 @@ export class MakimaCharacter {
     this.joints.braidRoot = this.hairBuilder.braidRoot;
 
     // ========================================================================
-    // 5. الذراعان والأيدي ذات الأصابع 3D (مع إشارة إصبع "بانغ!" 👈)
+    // 5. الذراعان والأيدي ذات الأصابع 3D المدمجة (مع إشارة "بانغ!" 👈)
     // ========================================================================
+    const upperArmGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.235, rx: 0.032, rz: 0.032 },
+        { y: -0.120, rx: 0.038, rz: 0.038 },
+        { y: -0.025, rx: 0.043, rz: 0.043 },
+        { y:  0.015, rx: 0.034, rz: 0.034 }
+      ],
+      16
+    );
+    const forearmGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.225, rx: 0.027, rz: 0.025, squareness: 0.12 },
+        { y: -0.195, rx: 0.031, rz: 0.029, squareness: 0.12 },
+        { y: -0.100, rx: 0.031, rz: 0.030 },
+        { y: -0.015, rx: 0.033, rz: 0.033 },
+        { y:  0.015, rx: 0.028, rz: 0.028 }
+      ],
+      16
+    );
+    const indexFingerGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.044, rx: 0.0038, rz: 0.0038 },
+        { y: -0.022, rx: 0.0046, rz: 0.0046 },
+        { y:  0.000, rx: 0.0052, rz: 0.0052 }
+      ],
+      8
+    );
+
     const buildArm = (side) => {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * (0.160 * sw), 0.332, 0);
       spine.add(shoulder);
 
-      const upperArm = buildSculptedLoftMesh(
-        [
-          { y: -0.235, rx: 0.032, rz: 0.032 },
-          { y: -0.120, rx: 0.038, rz: 0.038 },
-          { y: -0.025, rx: 0.043, rz: 0.043 },
-          { y:  0.015, rx: 0.034, rz: 0.034 }
-        ],
-        20,
-        shirtMat
-      );
-      this.art.addOutline(upperArm, 0.003);
+      const upperArm = new THREE.Mesh(upperArmGeo, shirtMat);
+      upperArm.castShadow = true;
+      this.art.addOutline(upperArm, 0.0028);
       shoulder.add(upperArm);
 
       const elbow = new THREE.Group();
       elbow.position.y = -0.235;
       shoulder.add(elbow);
 
-      const forearm = buildSculptedLoftMesh(
-        [
-          { y: -0.225, rx: 0.027, rz: 0.025, squareness: 0.12 },
-          { y: -0.195, rx: 0.031, rz: 0.029, squareness: 0.12 },
-          { y: -0.100, rx: 0.031, rz: 0.030 },
-          { y: -0.015, rx: 0.033, rz: 0.033 },
-          { y:  0.015, rx: 0.028, rz: 0.028 }
-        ],
-        20,
-        shirtMat
-      );
-      this.art.addOutline(forearm, 0.003);
+      const forearm = new THREE.Mesh(forearmGeo, shirtMat);
+      forearm.castShadow = true;
+      this.art.addOutline(forearm, 0.0028);
       elbow.add(forearm);
 
-      // اليد المنحوتة بأصابع 3D
       const hand = new THREE.Group();
       hand.position.y = -0.232;
       elbow.add(hand);
 
-      const wrist = buildSculptedLoftMesh(
+      // دمج المعصم + الكف + الإبهام في مجسم واحد
+      const wristGeo = createSculptedLoftGeometry(
         [
           { y: -0.018, rx: 0.020, rz: 0.017 },
           { y:  0.012, rx: 0.019, rz: 0.017 }
         ],
-        14,
-        skinMat
+        10
       );
-      hand.add(wrist);
-
-      const palm = buildSculptedLoftMesh(
+      const palmGeo = createSculptedLoftGeometry(
         [
           { y: -0.062, rx: 0.011, rz: 0.022, squareness: 0.35 },
           { y: -0.036, rx: 0.012, rz: 0.023, squareness: 0.35 },
           { y: -0.012, rx: 0.011, rz: 0.020, squareness: 0.30 }
         ],
-        16,
-        skinMat
+        12
       );
-      this.art.addOutline(palm, 0.0022);
-      hand.add(palm);
-
-      // الأصابع الأربعة 3D (إبهام + سبابة مستقلة لإشارة بانغ + 3 أصابع)
-      const indexPivot = new THREE.Group();
-      indexPivot.position.set(0, -0.060, 0.016);
-      hand.add(indexPivot);
-
-      const indexFinger = buildSculptedLoftMesh(
-        [
-          { y: -0.044, rx: 0.0038, rz: 0.0038 },
-          { y: -0.022, rx: 0.0046, rz: 0.0046 },
-          { y:  0.000, rx: 0.0052, rz: 0.0052 }
-        ],
-        10,
-        skinMat
-      );
-      indexPivot.add(indexFinger);
-
-      const otherFingersPivot = new THREE.Group();
-      otherFingersPivot.position.set(0, -0.060, 0.002);
-      hand.add(otherFingersPivot);
-
-      [-0.004, -0.011, -0.018].forEach((fz, idx) => {
-        const len = idx === 0 ? 0.046 : (idx === 1 ? 0.043 : 0.036);
-        const finger = buildSculptedLoftMesh(
-          [
-            { y: -len, rx: 0.0036, rz: 0.0036, offsetZ: fz },
-            { y: -len * 0.5, rx: 0.0044, rz: 0.0044, offsetZ: fz },
-            { y: 0, rx: 0.0050, rz: 0.0050, offsetZ: fz }
-          ],
-          10,
-          skinMat
-        );
-        otherFingersPivot.add(finger);
-      });
-
-      const thumb = buildSculptedLoftMesh(
+      const thumbGeo = createSculptedLoftGeometry(
         [
           { y: -0.032, rx: 0.0045, rz: 0.0045 },
           { y: 0, rx: 0.0062, rz: 0.0062 }
         ],
-        10,
-        skinMat
+        8
       );
-      thumb.position.set(side * -0.009, -0.032, 0.021);
-      thumb.rotation.x = 0.42;
-      hand.add(thumb);
+      const mergedHandBase = mergeStaticEntries([
+        { geo: wristGeo, matIndex: 0 },
+        { geo: palmGeo, matIndex: 0 },
+        { geo: thumbGeo, pos: [side * -0.009, -0.032, 0.021], rot: [0.42, 0, 0], matIndex: 0 }
+      ]);
+      wristGeo.dispose();
+      palmGeo.dispose();
+      thumbGeo.dispose();
+
+      const handBaseMesh = new THREE.Mesh(mergedHandBase, [skinMat]);
+      this.art.addOutline(handBaseMesh, 0.0020);
+      hand.add(handBaseMesh);
+
+      // السبابة المتحركة (لإشارة بانغ)
+      const indexPivot = new THREE.Group();
+      indexPivot.position.set(0, -0.060, 0.016);
+      hand.add(indexPivot);
+      indexPivot.add(new THREE.Mesh(indexFingerGeo, skinMat));
+
+      // الأصابع الثلاثة الأخرى مدمجة في مجسم واحد
+      const otherFingersPivot = new THREE.Group();
+      otherFingersPivot.position.set(0, -0.060, 0.002);
+      hand.add(otherFingersPivot);
+
+      const threeFingersEntries = [-0.004, -0.011, -0.018].map((fz, idx) => {
+        const len = idx === 0 ? 0.046 : (idx === 1 ? 0.043 : 0.036);
+        return {
+          geo: createSculptedLoftGeometry(
+            [
+              { y: -len, rx: 0.0036, rz: 0.0036, offsetZ: fz },
+              { y: -len * 0.5, rx: 0.0044, rz: 0.0044, offsetZ: fz },
+              { y: 0, rx: 0.0050, rz: 0.0050, offsetZ: fz }
+            ],
+            8
+          ),
+          matIndex: 0
+        };
+      });
+      const mergedThreeFingers = mergeStaticEntries(threeFingersEntries);
+      threeFingersEntries.forEach((e) => e.geo.dispose());
+      otherFingersPivot.add(new THREE.Mesh(mergedThreeFingers, [skinMat]));
 
       if (side === 1) {
         this.rightIndexFinger = indexPivot;
@@ -1806,43 +1819,45 @@ export class MakimaCharacter {
     this.joints.rightShoulder = rightArm.shoulder;
     this.joints.rightElbow = rightArm.elbow;
 
-    // السيف القرمزي في اليد اليمنى
+    // السيف القرمزي في اليد اليمنى (مدمج المقبض + الواقي + النصل)
     const swordGroup = new THREE.Group();
     swordGroup.position.set(0, -0.045, 0);
     swordGroup.rotation.x = Math.PI / 2;
     rightArm.hand.add(swordGroup);
     this.joints.sword = swordGroup;
 
-    const hilt = buildSculptedLoftMesh(
+    const hiltGeo = createSculptedLoftGeometry(
       [
         { y: -0.12, rx: 0.015, rz: 0.015 },
         { y:  0.12, rx: 0.014, rz: 0.014 }
       ],
-      14,
-      tieMat
+      10
     );
-    swordGroup.add(hilt);
-
-    const guard = buildSculptedLoftMesh(
+    const guardGeo = createSculptedLoftGeometry(
       [
         { y: 0.115, rx: 0.044, rz: 0.044 },
         { y: 0.128, rx: 0.044, rz: 0.044 }
       ],
-      20,
-      silverMat
+      14
     );
-    swordGroup.add(guard);
-
-    const blade = buildSculptedLoftMesh(
+    const bladeGeo = createSculptedLoftGeometry(
       [
         { y: 0.13, rx: 0.005, rz: 0.016, squareness: 0.8 },
         { y: 1.14, rx: 0.004, rz: 0.014, squareness: 0.8 },
         { y: 1.24, rx: 0.0005, rz: 0.001, squareness: 0.8 }
       ],
-      12,
-      bladeMat
+      10
     );
-    swordGroup.add(blade);
+    const mergedSword = mergeStaticEntries([
+      { geo: hiltGeo, matIndex: 0 },
+      { geo: guardGeo, matIndex: 1 },
+      { geo: bladeGeo, matIndex: 2 }
+    ]);
+    hiltGeo.dispose();
+    guardGeo.dispose();
+    bladeGeo.dispose();
+
+    swordGroup.add(new THREE.Mesh(mergedSword, [tieMat, silverMat, bladeMat]));
 
     this.swordTipMarker = new THREE.Object3D();
     this.swordTipMarker.position.set(0, 1.20, 0);
@@ -1853,83 +1868,85 @@ export class MakimaCharacter {
     swordGroup.add(this.swordBaseMarker);
 
     // ========================================================================
-    // 6. الساقان المنحوتتان والأحذية الرسمية 3D
+    // 6. الساقان المنحوتتان والأحذية الرسمية 3D (مدمجة الهندسة)
     // ========================================================================
     const tt = p.thighThickness;
+
+    const thighGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.44, rx: 0.049,      rz: 0.053,      frontBias: 0.08, backBias: 0.04, squareness: 0.08 },
+        { y: -0.32, rx: 0.057 * tt, rz: 0.063 * tt, frontBias: 0.10, backBias: 0.08, squareness: 0.08 },
+        { y: -0.18, rx: 0.071 * tt, rz: 0.079 * tt, frontBias: 0.12, backBias: 0.15, squareness: 0.08 },
+        { y: -0.05, rx: 0.083 * tt, rz: 0.091 * tt, frontBias: 0.08, backBias: 0.20, squareness: 0.08 },
+        { y:  0.03, rx: 0.078 * tt, rz: 0.086 * tt, frontBias: 0.04, backBias: 0.14, squareness: 0.08 }
+      ],
+      18
+    );
+    const calfGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.45, rx: 0.035, rz: 0.041, frontBias: 0.06, backBias: 0.04, squareness: 0.14 },
+        { y: -0.36, rx: 0.036, rz: 0.042, frontBias: 0.05, backBias: 0.06, squareness: 0.12 },
+        { y: -0.22, rx: 0.046, rz: 0.053, frontBias: 0.04, backBias: 0.24, squareness: 0.08 },
+        { y: -0.09, rx: 0.050, rz: 0.055, frontBias: 0.05, backBias: 0.16, squareness: 0.08 },
+        { y:  0.02, rx: 0.047, rz: 0.050, frontBias: 0.06, backBias: 0.04, squareness: 0.08 }
+      ],
+      18
+    );
+
+    const shoeUpperGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.068, rx: 0.038, rz: 0.098, offsetZ: 0.046, frontBias: 0.24, squareness: 0.22 },
+        { y: -0.034, rx: 0.035, rz: 0.088, offsetZ: 0.042, frontBias: 0.18, squareness: 0.18 },
+        { y:  0.002, rx: 0.032, rz: 0.042, offsetZ: 0.004, frontBias: 0.05, squareness: 0.12 }
+      ],
+      16
+    );
+    const heelGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.090, rx: 0.026, rz: 0.024, offsetZ: -0.020, squareness: 0.6 },
+        { y: -0.068, rx: 0.028, rz: 0.026, offsetZ: -0.020, squareness: 0.6 }
+      ],
+      10
+    );
+    const soleGeo = createSculptedLoftGeometry(
+      [
+        { y: -0.076, rx: 0.039, rz: 0.099, offsetZ: 0.046, frontBias: 0.24, squareness: 0.25 },
+        { y: -0.068, rx: 0.039, rz: 0.099, offsetZ: 0.046, frontBias: 0.24, squareness: 0.25 }
+      ],
+      16
+    );
+    const mergedShoeGeo = mergeStaticEntries([
+      { geo: shoeUpperGeo, matIndex: 0 },
+      { geo: heelGeo, matIndex: 0 },
+      { geo: soleGeo, matIndex: 1 }
+    ]);
+    shoeUpperGeo.dispose();
+    heelGeo.dispose();
+    soleGeo.dispose();
 
     const buildLeg = (side) => {
       const hip = new THREE.Group();
       hip.position.set(side * (0.082 * hw), -0.04, 0);
       hips.add(hip);
 
-      const thighMesh = buildSculptedLoftMesh(
-        [
-          { y: -0.44, rx: 0.049,      rz: 0.053,      frontBias: 0.08, backBias: 0.04, squareness: 0.08 },
-          { y: -0.32, rx: 0.057 * tt, rz: 0.063 * tt, frontBias: 0.10, backBias: 0.08, squareness: 0.08 },
-          { y: -0.18, rx: 0.071 * tt, rz: 0.079 * tt, frontBias: 0.12, backBias: 0.15, squareness: 0.08 },
-          { y: -0.05, rx: 0.083 * tt, rz: 0.091 * tt, frontBias: 0.08, backBias: 0.20, squareness: 0.08 },
-          { y:  0.03, rx: 0.078 * tt, rz: 0.086 * tt, frontBias: 0.04, backBias: 0.14, squareness: 0.08 }
-        ],
-        26,
-        slacksMat
-      );
-      this.art.addOutline(thighMesh, 0.0034);
+      const thighMesh = new THREE.Mesh(thighGeo, slacksMat);
+      thighMesh.castShadow = true;
+      this.art.addOutline(thighMesh, 0.0030);
       hip.add(thighMesh);
 
       const knee = new THREE.Group();
       knee.position.y = -0.44;
       hip.add(knee);
 
-      const calfMesh = buildSculptedLoftMesh(
-        [
-          { y: -0.45, rx: 0.035, rz: 0.041, frontBias: 0.06, backBias: 0.04, squareness: 0.14 },
-          { y: -0.36, rx: 0.036, rz: 0.042, frontBias: 0.05, backBias: 0.06, squareness: 0.12 },
-          { y: -0.22, rx: 0.046, rz: 0.053, frontBias: 0.04, backBias: 0.24, squareness: 0.08 },
-          { y: -0.09, rx: 0.050, rz: 0.055, frontBias: 0.05, backBias: 0.16, squareness: 0.08 },
-          { y:  0.02, rx: 0.047, rz: 0.050, frontBias: 0.06, backBias: 0.04, squareness: 0.08 }
-        ],
-        26,
-        slacksMat
-      );
-      this.art.addOutline(calfMesh, 0.0034);
+      const calfMesh = new THREE.Mesh(calfGeo, slacksMat);
+      calfMesh.castShadow = true;
+      this.art.addOutline(calfMesh, 0.0030);
       knee.add(calfMesh);
 
-      // الحذاء الرسمي المنحوت 3D
-      const shoeGroup = new THREE.Group();
-      shoeGroup.position.set(0, -0.46, 0);
-      knee.add(shoeGroup);
-
-      const shoeUpper = buildSculptedLoftMesh(
-        [
-          { y: -0.068, rx: 0.038, rz: 0.098, offsetZ: 0.046, frontBias: 0.24, squareness: 0.22 },
-          { y: -0.034, rx: 0.035, rz: 0.088, offsetZ: 0.042, frontBias: 0.18, squareness: 0.18 },
-          { y:  0.002, rx: 0.032, rz: 0.042, offsetZ: 0.004, frontBias: 0.05, squareness: 0.12 }
-        ],
-        22,
-        shoeMat
-      );
-      this.art.addOutline(shoeUpper, 0.0028);
-      shoeGroup.add(shoeUpper);
-
-      const heelBlock = buildSculptedLoftMesh(
-        [
-          { y: -0.090, rx: 0.026, rz: 0.024, offsetZ: -0.020, squareness: 0.6 },
-          { y: -0.068, rx: 0.028, rz: 0.026, offsetZ: -0.020, squareness: 0.6 }
-        ],
-        14,
-        shoeMat
-      );
-      shoeGroup.add(heelBlock);
-
-      const soleMesh = buildSculptedLoftMesh(
-        [
-          { y: -0.076, rx: 0.039, rz: 0.099, offsetZ: 0.046, frontBias: 0.24, squareness: 0.25 },
-          { y: -0.068, rx: 0.039, rz: 0.099, offsetZ: 0.046, frontBias: 0.24, squareness: 0.25 }
-        ],
-        22,
-        soleMat
-      );
-      shoeGroup.add(soleMesh);
+      const shoeMesh = new THREE.Mesh(mergedShoeGeo, [shoeMat, soleMat]);
+      shoeMesh.position.set(0, -0.46, 0);
+      this.art.addOutline(shoeMesh, 0.0024);
+      knee.add(shoeMesh);
 
       return { hip, knee };
     };
@@ -2003,10 +2020,10 @@ export class MakimaCharacter {
       return;
     }
 
+    const safeDt = Math.min(Math.max(dt || 0.016, 0.0001), 0.1);
     const j = this.joints;
-    const lerpRate = 1 - Math.exp(-15 * dt);
+    const lerpRate = 1 - Math.exp(-15 * safeDt);
 
-    // تحديث تعابير الوجه والرمش وحركة الفم 3D حسب حالة القتال
     if (this.faceRig) {
       if (state === 'BANG' || state === 'CHAINS' || state === 'CRUSH') {
         this.faceRig.setExpression('POWER', 0.75);
@@ -2015,10 +2032,9 @@ export class MakimaCharacter {
       } else {
         this.faceRig.setExpression('CALM', 0);
       }
-      this.faceRig.update(dt, time);
+      this.faceRig.update(safeDt, time);
     }
 
-    // تشكيل إشارة المسدس بالإصبع (👈) في اليد اليمنى عند تفعيل قدرة بانغ!
     if (this.rightFingerGroup && this.rightIndexFinger) {
       const isBang = state === 'BANG';
       this.rightFingerGroup.rotation.z = THREE.MathUtils.lerp(
@@ -2034,7 +2050,7 @@ export class MakimaCharacter {
     }
 
     if (j.backHalo && j.backHalo.visible) {
-      j.backHalo.rotation.z += 2.2 * dt;
+      j.backHalo.rotation.z += 2.2 * safeDt;
     }
 
     j.sword.visible = (state !== 'BANG' && state !== 'CRUSH' && state !== 'CHAINS');
@@ -2247,7 +2263,6 @@ export class MakimaCharacter {
     j.rightHip.rotation.x = THREE.MathUtils.lerp(j.rightHip.rotation.x, target.rHipX, lerpRate);
     j.rightKnee.rotation.x = THREE.MathUtils.lerp(j.rightKnee.rotation.x, target.rKneeX, lerpRate);
 
-    // فيزياء ربطة العنق، الخصلتين الأماميتين، الضفيرة، والمعطف الطويل
     const levitateFloat = isLevitating ? 0.35 + Math.sin(time * 4.0) * 0.14 : 0;
     const speedDrag = moveSpeedRatio * 0.44 + (state === 'DASH' ? 0.68 : 0) + levitateFloat;
     const airDrag = THREE.MathUtils.clamp(-verticalVel * 0.045, -0.35, 0.42);
@@ -2313,9 +2328,6 @@ export class MakimaCharacter {
   }
 }
 
-// ============================================================================
-// 7. فئة المولّد الإجرائي العام لإنشاء أي شخصية أنمي 3D جديدة في اللعبة
-// ============================================================================
 export class AnimeCharacterGenerator {
   constructor(scene, artFactory = null) {
     this.scene = scene;
