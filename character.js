@@ -1,12 +1,9 @@
 // ============================================================================
-// character.js — مجسم ماكيما المنحوت، خامات الأنمي، الأنميشن، واستيراد GLB
+// character.js — مجسم ماكيما المنحوت، هالة السيطرة، ووضعية التحليق في الهواء
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// ============================================================================
-// 1. مصنع خامات الأنمي الناعمة ورسم وجه ماكيما عالي الدقة (1024x1024)
-// ============================================================================
 export class AnimeArtFactory {
   constructor() {
     const colors = new Uint8Array([
@@ -60,21 +57,10 @@ export class AnimeArtFactory {
     ctx.fillStyle = ambientGrad;
     ctx.fillRect(0, 0, size, size);
 
-    const foreheadGrad = ctx.createLinearGradient(0, 180, 0, 420);
-    foreheadGrad.addColorStop(0, 'rgba(218, 168, 158, 0.45)');
-    foreheadGrad.addColorStop(1, 'rgba(255, 233, 222, 0)');
-    ctx.fillStyle = foreheadGrad;
-    ctx.fillRect(260, 180, 504, 240);
-
     const drawMakimaEye = (cx, cy, isRightEyeOnScreen) => {
       ctx.save();
       ctx.translate(cx, cy);
       const dir = isRightEyeOnScreen ? -1 : 1;
-
-      ctx.fillStyle = 'rgba(195, 140, 135, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(0, -4, 46, 32, dir * 0.06, 0, Math.PI * 2);
-      ctx.fill();
 
       const scleraGrad = ctx.createLinearGradient(0, -26, 0, 26);
       scleraGrad.addColorStop(0, '#e2e8f0');
@@ -91,7 +77,6 @@ export class AnimeArtFactory {
       ctx.save();
       ctx.clip();
 
-      // القزحية الذهبية والحلقات القرمزية المتداخلة لماكيما
       const irisGrad = ctx.createRadialGradient(0, -2, 4, 0, 0, 25);
       irisGrad.addColorStop(0, '#fef08a');
       irisGrad.addColorStop(0.45, '#facc15');
@@ -120,11 +105,6 @@ export class AnimeArtFactory {
       ctx.ellipse(dir * -8, -8, 6.2, 4.5, -0.35, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-      ctx.beginPath();
-      ctx.arc(dir * 8, 8, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-
       ctx.restore();
 
       ctx.strokeStyle = '#231418';
@@ -133,26 +113,6 @@ export class AnimeArtFactory {
       ctx.beginPath();
       ctx.moveTo(-45, 3);
       ctx.bezierCurveTo(-30, -27, 28, -28, 46, -1);
-      ctx.stroke();
-
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(dir * 42, 0);
-      ctx.lineTo(dir * 49, -5);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(90, 50, 55, 0.55)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-28, 14);
-      ctx.quadraticCurveTo(0, 21, 28, 14);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(155, 95, 90, 0.55)';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(-34, -18);
-      ctx.quadraticCurveTo(0, -32, 34, -19);
       ctx.stroke();
 
       ctx.strokeStyle = '#8f3d38';
@@ -167,45 +127,6 @@ export class AnimeArtFactory {
 
     drawMakimaEye(426, 488, false);
     drawMakimaEye(598, 488, true);
-
-    const drawSoftBlush = (bx, by) => {
-      const bGrad = ctx.createRadialGradient(bx, by, 4, bx, by, 44);
-      bGrad.addColorStop(0, 'rgba(244, 130, 140, 0.26)');
-      bGrad.addColorStop(1, 'rgba(244, 130, 140, 0)');
-      ctx.fillStyle = bGrad;
-      ctx.beginPath();
-      ctx.arc(bx, by, 44, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    drawSoftBlush(396, 540);
-    drawSoftBlush(628, 540);
-
-    const noseGrad = ctx.createLinearGradient(504, 515, 520, 565);
-    noseGrad.addColorStop(0, 'rgba(205, 150, 140, 0)');
-    noseGrad.addColorStop(0.65, 'rgba(205, 150, 140, 0.42)');
-    noseGrad.addColorStop(1, 'rgba(185, 125, 118, 0.55)');
-    ctx.fillStyle = noseGrad;
-    ctx.beginPath();
-    ctx.ellipse(514, 552, 4.5, 14, 0.12, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath();
-    ctx.arc(510, 554, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-
-    const lipShadow = ctx.createRadialGradient(512, 622, 2, 512, 622, 22);
-    lipShadow.addColorStop(0, 'rgba(195, 135, 130, 0.42)');
-    lipShadow.addColorStop(1, 'rgba(195, 135, 130, 0)');
-    ctx.fillStyle = lipShadow;
-    ctx.beginPath();
-    ctx.arc(512, 622, 22, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(232, 148, 152, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(512, 608, 18, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     ctx.strokeStyle = '#9e4750';
     ctx.lineWidth = 3.2;
@@ -222,9 +143,6 @@ export class AnimeArtFactory {
   }
 }
 
-// ============================================================================
-// 2. مجسم ماكيما وتحريك المفاصل والضفيرة والسيف
-// ============================================================================
 export class MakimaCharacter {
   constructor(scene, artFactory = null) {
     this.scene = scene;
@@ -269,7 +187,6 @@ export class MakimaCharacter {
       let x = pos.getX(i);
       let y = pos.getY(i);
       let z = pos.getZ(i);
-
       const ny = y / radius;
 
       if (ny > 0) {
@@ -279,7 +196,6 @@ export class MakimaCharacter {
         const t = Math.min(1, -ny);
         const jawTaper = 1.0 - 0.36 * Math.pow(t, 1.38);
         x *= jawTaper;
-
         if (z > 0) {
           z *= (1.0 - 0.10 * Math.pow(t, 1.5));
           if (t > 0.65) {
@@ -291,21 +207,6 @@ export class MakimaCharacter {
           z *= (1.0 - 0.18 * Math.pow(t, 1.2));
         }
       }
-
-      if (z > 0.09 && ny > -0.06 && ny < 0.12) {
-        const eyeDistX = Math.abs(Math.abs(x) - 0.056);
-        if (eyeDistX < 0.042) {
-          const socket = (1 - eyeDistX / 0.042) * Math.sin(((ny + 0.06) / 0.18) * Math.PI);
-          z -= 0.0055 * socket;
-        }
-      }
-
-      if (z > 0.12 && Math.abs(x) < 0.026 && ny > -0.17 && ny < -0.01) {
-        const noseProfile = Math.sin(((ny + 0.17) / 0.16) * Math.PI);
-        const widthFalloff = 1 - Math.abs(x) / 0.026;
-        z += 0.013 * noseProfile * widthFalloff;
-      }
-
       pos.setXYZ(i, x, y, z);
 
       const angle = Math.atan2(x, z);
@@ -328,27 +229,16 @@ export class MakimaCharacter {
     const coatMat = this.art.createToon(0x1e2028);
     const shoeMat = this.art.createToon(0x0f1015);
     const crimsonMat = this.art.createToon(0x991b1b);
-    const silverMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      metalness: 0.85,
-      roughness: 0.2
-    });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
     const bladeMat = new THREE.MeshStandardMaterial({
       color: 0xfff1f2,
       emissive: 0xdc2626,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.55,
       metalness: 0.88,
       roughness: 0.14
     });
 
-    this.materials = {
-      skinMat,
-      hairMat,
-      hairShadeMat,
-      shirtMat,
-      coatMat,
-      bladeMat
-    };
+    this.materials = { skinMat, hairMat, hairShadeMat, shirtMat, coatMat, bladeMat };
 
     const hips = new THREE.Group();
     hips.position.y = 1.04;
@@ -356,13 +246,7 @@ export class MakimaCharacter {
     this.joints.hips = hips;
 
     const pelvisMesh = this.createOrganicLimb(
-      [
-        [0.01, -0.14],
-        [0.145, -0.09],
-        [0.162, -0.01],
-        [0.148, 0.06],
-        [0.122, 0.11]
-      ],
+      [[0.01, -0.14], [0.145, -0.09], [0.162, -0.01], [0.148, 0.06], [0.122, 0.11]],
       slacksMat,
       1.06,
       0.84,
@@ -376,25 +260,13 @@ export class MakimaCharacter {
     belt.position.y = 0.095;
     hips.add(belt);
 
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.014), silverMat);
-    buckle.position.set(0, 0.095, 0.112);
-    hips.add(buckle);
-
     const spine = new THREE.Group();
     spine.position.y = 0.09;
     hips.add(spine);
     this.joints.spine = spine;
 
     const torsoMesh = this.createOrganicLimb(
-      [
-        [0.118, 0.0],
-        [0.112, 0.08],
-        [0.126, 0.17],
-        [0.146, 0.25],
-        [0.152, 0.31],
-        [0.125, 0.36],
-        [0.055, 0.39]
-      ],
+      [[0.118, 0.0], [0.112, 0.08], [0.126, 0.17], [0.146, 0.25], [0.152, 0.31], [0.125, 0.36], [0.055, 0.39]],
       shirtMat,
       1.08,
       0.78,
@@ -402,16 +274,26 @@ export class MakimaCharacter {
     );
     spine.add(torsoMesh);
 
-    [-1, 1].forEach((side) => {
-      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.085, 0.014), shirtMat);
-      lapel.position.set(side * 0.038, 0.355, 0.082);
-      lapel.rotation.z = side * -0.36;
-      lapel.rotation.x = -0.22;
-      lapel.rotation.y = side * 0.25;
-      this.art.addOutline(lapel, 1.03);
-      spine.add(lapel);
-    });
+    // هالة السيطرة القرمزية الذهبية خلف ظهر ماكيما (تظهر أثناء التحليق والقدرات)
+    const backHaloGroup = new THREE.Group();
+    backHaloGroup.position.set(0, 0.36, -0.22);
+    backHaloGroup.visible = false;
+    spine.add(backHaloGroup);
+    this.joints.backHalo = backHaloGroup;
 
+    const haloOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.022, 10, 44),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    backHaloGroup.add(haloOuter);
+
+    const haloInner = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.016, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    backHaloGroup.add(haloInner);
+
+    // عقدة وربطة العنق
     const tieKnot = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.038, 8), tieMat);
     tieKnot.position.set(0, 0.34, 0.104);
     tieKnot.rotation.x = Math.PI - 0.15;
@@ -428,14 +310,7 @@ export class MakimaCharacter {
     this.art.addOutline(tieBlade, 1.03);
     tiePivot.add(tieBlade);
 
-    const tieTip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.035, 4), tieMat);
-    tieTip.position.set(0, -0.255, 0.022);
-    tieTip.rotation.x = Math.PI;
-    tieTip.rotation.y = Math.PI / 4;
-    tieTip.scale.set(1, 1, 0.28);
-    tiePivot.add(tieTip);
-
-    // معطف الصيادين الرسمي (قابل للإظهار والإخفاء)
+    // معطف الصيادين الرسمي
     const coatGroup = new THREE.Group();
     coatGroup.visible = false;
     spine.add(coatGroup);
@@ -462,42 +337,21 @@ export class MakimaCharacter {
     spine.add(neck);
     this.joints.neck = neck;
 
-    const neckMesh = this.createOrganicLimb(
-      [
-        [0.052, -0.01],
-        [0.044, 0.04],
-        [0.046, 0.09]
-      ],
-      skinMat,
-      1.0,
-      0.95,
-      18
-    );
-    neck.add(neckMesh);
+    neck.add(this.createOrganicLimb([[0.052, -0.01], [0.044, 0.04], [0.046, 0.09]], skinMat, 1.0, 0.95, 18));
 
     const head = new THREE.Group();
     head.position.y = 0.085;
     neck.add(head);
     this.joints.head = head;
 
-    const faceTex = this.art.createMakimaFaceTexture();
     const headMat = new THREE.MeshToonMaterial({
-      map: faceTex,
+      map: this.art.createMakimaFaceTexture(),
       gradientMap: this.art.gradientMap
     });
-    const sculptedHeadGeo = this.createSculptedAnimeHeadGeo();
-    const headMesh = new THREE.Mesh(sculptedHeadGeo, headMat);
+    const headMesh = new THREE.Mesh(this.createSculptedAnimeHeadGeo(), headMat);
     headMesh.position.y = 0.155;
     this.art.addOutline(headMesh, 1.02);
     head.add(headMesh);
-
-    [-1, 1].forEach((side) => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 12), skinMat);
-      ear.position.set(side * 0.162, 0.145, -0.015);
-      ear.scale.set(0.38, 1.15, 0.65);
-      ear.rotation.z = side * -0.15;
-      head.add(ear);
-    });
 
     const hairGroup = new THREE.Group();
     hairGroup.position.y = 0.155;
@@ -521,11 +375,7 @@ export class MakimaCharacter {
     ];
     bangConfigs.forEach((b) => {
       const strand = this.createOrganicLimb(
-        [
-          [0.002, -b.len],
-          [b.w * 0.72, -b.len * 0.45],
-          [b.w, 0.0]
-        ],
+        [[0.002, -b.len], [b.w * 0.72, -b.len * 0.45], [b.w, 0.0]],
         b.dark ? hairShadeMat : hairMat,
         1.15,
         0.42,
@@ -541,14 +391,8 @@ export class MakimaCharacter {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.155, 0.06, 0.055);
       hairGroup.add(pivot);
-
       const lockMesh = this.createOrganicLimb(
-        [
-          [0.003, -0.34],
-          [0.022, -0.22],
-          [0.032, -0.10],
-          [0.028, 0.0]
-        ],
+        [[0.003, -0.34], [0.022, -0.22], [0.032, -0.10], [0.028, 0.0]],
         hairMat,
         0.95,
         0.55,
@@ -562,7 +406,6 @@ export class MakimaCharacter {
     this.joints.sideLockLeft = buildSideLock(-1);
     this.joints.sideLockRight = buildSideLock(1);
 
-    // ضفيرة ماكيما الخلفية الديناميكية (8 مفاصل)
     const braidRoot = new THREE.Group();
     braidRoot.position.set(0, -0.04, -0.175);
     hairGroup.add(braidRoot);
@@ -598,52 +441,18 @@ export class MakimaCharacter {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.168, 0.345, 0);
       spine.add(shoulder);
-
-      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.046, 16, 14), shirtMat);
-      shoulder.add(shoulderCap);
-
-      const upperArm = this.createOrganicLimb(
-        [
-          [0.036, -0.24],
-          [0.042, -0.12],
-          [0.046, 0.0]
-        ],
-        shirtMat,
-        1.0,
-        1.0,
-        16
-      );
-      shoulder.add(upperArm);
+      shoulder.add(new THREE.Mesh(new THREE.SphereGeometry(0.046, 16, 14), shirtMat));
+      shoulder.add(this.createOrganicLimb([[0.036, -0.24], [0.042, -0.12], [0.046, 0.0]], shirtMat, 1, 1, 16));
 
       const elbow = new THREE.Group();
       elbow.position.y = -0.24;
       shoulder.add(elbow);
-
-      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), shirtMat);
-      elbow.add(elbowJoint);
-
-      const forearm = this.createOrganicLimb(
-        [
-          [0.026, -0.23],
-          [0.032, -0.11],
-          [0.036, 0.0]
-        ],
-        shirtMat,
-        1.0,
-        1.0,
-        16
-      );
-      elbow.add(forearm);
-
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.030, 0.042, 16), shirtMat);
-      cuff.position.y = -0.21;
-      this.art.addOutline(cuff, 1.03);
-      elbow.add(cuff);
+      elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), shirtMat));
+      elbow.add(this.createOrganicLimb([[0.026, -0.23], [0.032, -0.11], [0.036, 0.0]], shirtMat, 1, 1, 16));
 
       const hand = new THREE.Group();
       hand.position.y = -0.245;
       elbow.add(hand);
-
       const palm = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), skinMat);
       palm.scale.set(0.85, 1.15, 0.72);
       this.art.addOutline(palm, 1.03);
@@ -656,20 +465,15 @@ export class MakimaCharacter {
     const rightArm = buildArm(1);
     this.joints.leftShoulder = leftArm.shoulder;
     this.joints.leftElbow = leftArm.elbow;
-    this.joints.leftHand = leftArm.hand;
     this.joints.rightShoulder = rightArm.shoulder;
     this.joints.rightElbow = rightArm.elbow;
-    this.joints.rightHand = rightArm.hand;
 
-    // السيف القرمزي
     const swordGroup = new THREE.Group();
     swordGroup.rotation.x = Math.PI / 2;
     rightArm.hand.add(swordGroup);
     this.joints.sword = swordGroup;
 
-    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.25, 12), tieMat);
-    swordGroup.add(hilt);
-
+    swordGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.25, 12), tieMat));
     const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.013, 18), silverMat);
     guard.position.y = 0.125;
     swordGroup.add(guard);
@@ -695,55 +499,19 @@ export class MakimaCharacter {
       const hip = new THREE.Group();
       hip.position.set(side * 0.088, -0.04, 0);
       hips.add(hip);
-
-      const hipSocket = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 14), slacksMat);
-      hip.add(hipSocket);
-
-      const thigh = this.createOrganicLimb(
-        [
-          [0.048, -0.44],
-          [0.058, -0.22],
-          [0.069, 0.0]
-        ],
-        slacksMat,
-        1.02,
-        1.04,
-        18
-      );
-      hip.add(thigh);
+      hip.add(new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 14), slacksMat));
+      hip.add(this.createOrganicLimb([[0.048, -0.44], [0.058, -0.22], [0.069, 0.0]], slacksMat, 1.02, 1.04, 18));
 
       const knee = new THREE.Group();
       knee.position.y = -0.44;
       hip.add(knee);
-
-      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), slacksMat);
-      knee.add(kneeCap);
-
-      const shin = this.createOrganicLimb(
-        [
-          [0.034, -0.44],
-          [0.044, -0.22],
-          [0.048, 0.0]
-        ],
-        slacksMat,
-        0.98,
-        1.02,
-        18
-      );
-      knee.add(shin);
-
-      const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.025, 0.05, 14), skinMat);
-      ankle.position.y = -0.46;
-      knee.add(ankle);
+      knee.add(new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), slacksMat));
+      knee.add(this.createOrganicLimb([[0.034, -0.44], [0.044, -0.22], [0.048, 0.0]], slacksMat, 0.98, 1.02, 18));
 
       const shoeBody = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.048, 0.185), shoeMat);
       shoeBody.position.set(0, -0.50, 0.042);
       this.art.addOutline(shoeBody, 1.03);
       knee.add(shoeBody);
-
-      const heel = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.042, 0.042), shoeMat);
-      heel.position.set(0, -0.535, -0.028);
-      knee.add(heel);
 
       const redSole = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.012, 0.188), crimsonMat);
       redSole.position.set(0, -0.524, 0.042);
@@ -768,14 +536,12 @@ export class MakimaCharacter {
     return this.joints.coat.visible;
   }
 
-  // [جاهز للمستقبل] تغيير توهج السيف عند تفعيل التحولات أو التعزيزات
-  setSwordGlow(colorHex = 0xdc2626, intensity = 0.45) {
-    if (!this.materials.bladeMat) return;
-    this.materials.bladeMat.emissive.setHex(colorHex);
-    this.materials.bladeMat.emissiveIntensity = intensity;
+  setControlHalo(active) {
+    if (this.joints.backHalo) {
+      this.joints.backHalo.visible = active;
+    }
   }
 
-  // استيراد مجسم أنمي خارجي بصيغة GLB مع محاذاة الأرضية تلقائياً
   loadCustomGLB(file, onSuccess = null, onError = null) {
     const url = URL.createObjectURL(file);
     const loader = new GLTFLoader();
@@ -786,7 +552,6 @@ export class MakimaCharacter {
         this.proceduralRoot.visible = false;
         this.customModel = gltf.scene;
 
-        // [ANTI-GLITCH] توحيد الحجم ومحاذاة أسفل القدمين على y = 0 لمنع الغوص في الأرض
         const box = new THREE.Box3().setFromObject(this.customModel);
         const size = new THREE.Vector3();
         box.getSize(size);
@@ -820,7 +585,7 @@ export class MakimaCharacter {
     );
   }
 
-  updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping) {
+  updateAnimation(dt, time, state, moveSpeedRatio, comboStep, attackProgress, verticalVel, isDoubleJumping, isLevitating = false) {
     if (this.isCustomGLB) {
       if (this.customMixer) this.customMixer.update(dt);
       return;
@@ -829,8 +594,12 @@ export class MakimaCharacter {
     const j = this.joints;
     const lerpRate = 1 - Math.exp(-15 * dt);
 
-    // إخفاء السيف مؤقتاً عند استخدام وضعيات اليدين (بانغ / السحق السماوي)
-    j.sword.visible = (state !== 'BANG' && state !== 'CRUSH');
+    // تدوير هالة السيطرة خلف ماكيما عندما تكون ظاهرة
+    if (j.backHalo && j.backHalo.visible) {
+      j.backHalo.rotation.z += 2.2 * dt;
+    }
+
+    j.sword.visible = (state !== 'BANG' && state !== 'CRUSH' && state !== 'CHAINS');
 
     const target = {
       hipsY: 1.04,
@@ -853,7 +622,25 @@ export class MakimaCharacter {
       rootPitch: 0
     };
 
-    if (state === 'IDLE') {
+    // وضعية التحليق السماوي (تطفو وتمشي في الهواء بهيبة شيطان السيطرة)
+    if (isLevitating && state !== 'ATTACK' && state !== 'BANG' && state !== 'CRUSH') {
+      const hoverBob = Math.sin(time * 3.4) * 0.055;
+      target.hipsY = 1.06 + hoverBob;
+      target.spineX = -0.08 + moveSpeedRatio * 0.24;
+      target.headX = 0.05 - moveSpeedRatio * 0.14;
+      target.lShoulderX = -0.32;
+      target.lShoulderZ = -0.68 - Math.sin(time * 2.5) * 0.06;
+      target.lElbowX = -0.28;
+      target.rShoulderX = -0.32;
+      target.rShoulderZ = 0.68 + Math.sin(time * 2.5) * 0.06;
+      target.rElbowX = -0.28;
+      // الساقان في وضعية انسيابية في الهواء مع خطوات عائمة خفيفة عند التحرك
+      const airWalk = Math.sin(time * 4.5) * (0.08 + moveSpeedRatio * 0.25);
+      target.lHipX = -0.28 + airWalk;
+      target.lKneeX = 0.45 + Math.max(0, airWalk) * 0.3;
+      target.rHipX = -0.12 - airWalk;
+      target.rKneeX = 0.22 + Math.max(0, -airWalk) * 0.3;
+    } else if (state === 'IDLE') {
       const breath = Math.sin(time * 2.2);
       target.hipsY = 1.04 + breath * 0.008;
       target.hipsRotZ = Math.sin(time * 1.1) * 0.025;
@@ -904,8 +691,6 @@ export class MakimaCharacter {
         target.lKneeX = 1.2;
         target.rHipX = -0.78;
         target.rKneeX = 1.2;
-        target.lShoulderX = -1.1;
-        target.rShoulderX = -1.1;
       } else if (verticalVel > 0) {
         target.spineX = -0.06;
         target.lHipX = -0.58;
@@ -935,36 +720,33 @@ export class MakimaCharacter {
       target.rShoulderX = 0.80;
       target.rShoulderZ = 0.38;
     } else if (state === 'BANG') {
-      // وضعية (بانغ!): مدّ الذراع اليمنى للأمام بتصويب دقيق وارتداد خفيف
-      target.spineX = -0.14;
-      target.spineY = -0.18;
+      target.spineX = -0.16;
+      target.spineY = -0.22;
       target.headX = 0.08;
-      target.rShoulderX = -1.55;
-      target.rShoulderZ = 0.05;
-      target.rElbowX = -0.08;
-      target.lShoulderX = 0.15;
-      target.lShoulderZ = -0.18;
+      target.rShoulderX = -1.58;
+      target.rShoulderZ = 0.04;
+      target.rElbowX = -0.06;
+      target.lShoulderX = 0.18;
+      target.lShoulderZ = -0.22;
       target.lElbowX = -0.35;
-      target.rHipX = -0.22;
-      target.lHipX = 0.22;
+      target.rHipX = -0.25;
+      target.lHipX = 0.25;
     } else if (state === 'CHAINS') {
-      // وضعية (سلاسل السيطرة): بسط الذراعين بهيبة للسيطرة على المحيط
-      target.spineX = -0.12;
+      target.spineX = -0.14;
       target.headX = -0.08;
-      target.lShoulderX = -0.55;
-      target.lShoulderZ = -0.95;
-      target.lElbowX = -0.25;
-      target.rShoulderX = -0.55;
-      target.rShoulderZ = 0.95;
-      target.rElbowX = -0.25;
+      target.lShoulderX = -0.62;
+      target.lShoulderZ = -1.05;
+      target.lElbowX = -0.22;
+      target.rShoulderX = -0.62;
+      target.rShoulderZ = 1.05;
+      target.rElbowX = -0.22;
     } else if (state === 'CRUSH') {
-      // وضعية (السحق السماوي): رفع اليدين معاً بوضعية الطقوس
-      target.spineX = -0.10;
-      target.headX = -0.15;
-      target.lShoulderX = -1.45;
+      target.spineX = -0.12;
+      target.headX = -0.18;
+      target.lShoulderX = -1.52;
       target.lShoulderZ = 0.35;
       target.lElbowX = -1.15;
-      target.rShoulderX = -1.45;
+      target.rShoulderX = -1.52;
       target.rShoulderZ = -0.35;
       target.rElbowX = -1.15;
     } else if (state === 'ATTACK') {
@@ -1027,38 +809,34 @@ export class MakimaCharacter {
     j.rightHip.rotation.x = THREE.MathUtils.lerp(j.rightHip.rotation.x, target.rHipX, lerpRate);
     j.rightKnee.rotation.x = THREE.MathUtils.lerp(j.rightKnee.rotation.x, target.rKneeX, lerpRate);
 
-    // فيزياء ربطة العنق والخصل الجانبية والضفيرة الخلفية
-    const wind = Math.sin(time * 3.2) * 0.04;
-    const speedDrag = moveSpeedRatio * 0.42 + (state === 'DASH' ? 0.65 : 0);
+    // فيزياء ربطة العنق والضفيرة (تطفو بانسيابية أثناء التحليق)
+    const levitateFloat = isLevitating ? 0.35 + Math.sin(time * 4.0) * 0.14 : 0;
+    const speedDrag = moveSpeedRatio * 0.42 + (state === 'DASH' ? 0.65 : 0) + levitateFloat;
     const airDrag = THREE.MathUtils.clamp(-verticalVel * 0.045, -0.35, 0.42);
 
     j.tie.rotation.x = THREE.MathUtils.lerp(
       j.tie.rotation.x,
-      -0.05 - speedDrag * 0.45 - Math.max(0, airDrag) * 0.5 + Math.sin(time * 5) * 0.03,
+      -0.05 - speedDrag * 0.45 - Math.max(0, airDrag) * 0.5 + Math.sin(time * 5) * 0.04,
       lerpRate * 0.8
     );
-
-    j.sideLockLeft.rotation.x = THREE.MathUtils.lerp(j.sideLockLeft.rotation.x, speedDrag * 0.55 + wind, lerpRate * 0.7);
-    j.sideLockRight.rotation.x = THREE.MathUtils.lerp(j.sideLockRight.rotation.x, speedDrag * 0.55 - wind, lerpRate * 0.7);
 
     const baseBraidPitch = 0.08 + speedDrag * 0.85 + airDrag * 0.65;
     j.braidRoot.rotation.x = THREE.MathUtils.lerp(j.braidRoot.rotation.x, baseBraidPitch, lerpRate * 0.65);
     j.braidRoot.rotation.z = THREE.MathUtils.lerp(
       j.braidRoot.rotation.z,
-      Math.sin(time * 4.2) * (0.04 + moveSpeedRatio * 0.14),
+      Math.sin(time * 4.2) * (0.05 + moveSpeedRatio * 0.14 + (isLevitating ? 0.08 : 0)),
       lerpRate * 0.65
     );
 
     for (let i = 0; i < this.braidSegments.length; i++) {
       const seg = this.braidSegments[i];
-      const wave = Math.sin(time * 5.5 - i * 0.55) * (0.035 + moveSpeedRatio * 0.07);
+      const wave = Math.sin(time * 5.5 - i * 0.55) * (0.04 + moveSpeedRatio * 0.07);
       const dragPerSeg = (speedDrag * 0.12) * (1 - i / this.braidSegments.length);
       seg.rotation.x = THREE.MathUtils.lerp(seg.rotation.x, dragPerSeg + wave * 0.4, lerpRate * 0.6);
       seg.rotation.z = THREE.MathUtils.lerp(seg.rotation.z, wave, lerpRate * 0.6);
     }
   }
 
-  // [ANTI-GLITCH] تحديث مصفوفة المجسم قبل قراءة إحداثيات السيف لضمان دقة الإصابة 100%
   getSwordWorldSegment() {
     this.root.updateWorldMatrix(true, false);
     const base = new THREE.Vector3();
