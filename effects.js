@@ -16,16 +16,14 @@ const BANG_BEAM_VERTEX_SHADER = /* glsl */ `
     vUv = uv;
     vec3 pos = position;
 
-    // حسابات float صريحة متوافقة مع WebGL GLSL ES على الموبايل والآيباد
-    float along = uv.x * 18.0 - uTime * 26.0;
-    float crossWave = pos.y * 9.0 + pos.z * 9.0;
-    float waveA = sin(along + crossWave);
-    float waveB = cos(uv.x * 11.0 - uTime * 19.0 + pos.z * 9.0);
+    float alongPhase = uv.x * 16.0 - uTime * 28.0;
+    float radialAngle = atan(pos.y, pos.x);
+    float waveY = sin(alongPhase + radialAngle * 2.0);
+    float waveX = cos(alongPhase * 0.85 - radialAngle * 2.0);
     float taper = sin(clamp(uv.x, 0.0, 1.0) * 3.14159265);
 
-    float offsetMag = uDistortStrength * taper;
-    pos.y += waveA * offsetMag;
-    pos.z += waveB * offsetMag;
+    pos.x += waveX * uDistortStrength * taper;
+    pos.y += waveY * uDistortStrength * taper;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     vNormalView = normalize(normalMatrix * normal);
@@ -68,34 +66,34 @@ const BANG_BEAM_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    float nFlow = valueNoise(vec2(vUv.x * 9.0, vUv.y * 5.0 - uTime * 6.0));
+    float flowNoise = valueNoise(vec2(vUv.x * 10.0, vUv.y * 6.0 - uTime * 7.0));
     vec2 flowUv = vec2(
-      vUv.x * 2.2 - uTime * 3.4,
-      vUv.y + (nFlow - 0.5) * 0.14
+      vUv.x * 2.4 - uTime * 3.8,
+      clamp(vUv.y + (flowNoise - 0.5) * 0.16, 0.001, 0.999)
     );
 
     vec4 texSample = texture2D(uTex, fract(flowUv));
     float streak = texSample.r;
 
     float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
-    float fresnel = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.85);
+    float fresnel = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.65);
 
-    float headFade = smoothstep(0.0, 0.12, vUv.x);
-    float tailFade = smoothstep(1.0, 0.18 + uProgress * 0.65, vUv.x);
-    float edgeMask = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.75, vUv.y);
+    float headFade = smoothstep(0.0, 0.10, vUv.x);
+    float tailFade = smoothstep(1.0, 0.12 + uProgress * 0.65, vUv.x);
+    float vMask = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
 
-    float noiseMask = valueNoise(vec2(vUv.x * 14.0 - uTime * 8.0, vUv.y * 7.0));
-    float dissolveCut = smoothstep(uDissolve - 0.18, uDissolve + 0.18, noiseMask * 0.75 + streak * 0.45);
+    float noiseMask = valueNoise(vec2(vUv.x * 13.0 - uTime * 9.0, vUv.y * 8.0));
+    float dissolveCut = smoothstep(uDissolve - 0.22, uDissolve + 0.22, noiseMask * 0.72 + streak * 0.48);
 
-    float intensity = clamp(streak * 0.85 + fresnel * 0.75, 0.0, 1.35);
-    vec3 col = mix(uMidColor, uCoreColor, clamp(streak * 0.7, 0.0, 1.0));
-    col = mix(col, uRimColor, fresnel * 0.65);
-    col = mix(col, vec3(0.95, 0.16, 0.24), uImpactFlash * 0.45);
+    float energy = clamp(streak * 0.85 + fresnel * 0.85, 0.0, 1.4);
+    vec3 col = mix(uRimColor, uMidColor, clamp(streak * 0.65 + fresnel * 0.35, 0.0, 1.0));
+    col = mix(col, uCoreColor, clamp(streak * 0.85, 0.0, 1.0));
+    col = mix(col, vec3(1.0, 0.14, 0.26), uImpactFlash * 0.5);
 
-    float alpha = headFade * tailFade * edgeMask * dissolveCut * uOpacity * clamp(intensity, 0.15, 1.0);
+    float alpha = headFade * tailFade * vMask * dissolveCut * uOpacity * clamp(energy, 0.2, 1.0);
     if (alpha < 0.015) discard;
 
-    gl_FragColor = vec4(col * (1.0 + fresnel * 0.45), alpha);
+    gl_FragColor = vec4(col * (1.0 + fresnel * 0.55), alpha);
   }
 `;
 
@@ -108,12 +106,13 @@ const PRESSURE_CORE_VERTEX_SHADER = /* glsl */ `
   void main() {
     vUv = uv;
     vec3 pos = position;
-    float pulse = 1.0 + sin(uTime * 28.0 + pos.y * 12.0) * 0.08;
+    float pulse = 1.0 + sin(uTime * 30.0 + pos.y * 10.0) * 0.12;
     pos *= pulse;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     vNormalView = normalize(normalMatrix * normal);
     vViewDir = normalize(-mvPosition.xyz);
+
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
@@ -148,15 +147,15 @@ const PRESSURE_CORE_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
-    float rim = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.5);
-    float n = noise(vUv * 8.0 - vec2(uTime * 5.0, uTime * 3.5));
+    float rim = pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.4);
+    float n = noise(vUv * 9.0 - vec2(uTime * 6.0, uTime * 4.0));
     float dissolve = smoothstep(uDissolve - 0.2, uDissolve + 0.2, n);
 
-    vec3 col = mix(uDeepCrimson, uBrightCrimson, rim * 0.8 + n * 0.35);
-    float alpha = (0.35 + rim * 0.65) * dissolve * uOpacity;
+    vec3 col = mix(uDeepCrimson, uBrightCrimson, rim * 0.85 + n * 0.35);
+    float alpha = (0.4 + rim * 0.6) * dissolve * uOpacity;
     if (alpha < 0.02) discard;
 
-    gl_FragColor = vec4(col * (1.0 + rim * 0.5), alpha);
+    gl_FragColor = vec4(col * (1.0 + rim * 0.6), alpha);
   }
 `;
 
@@ -189,26 +188,29 @@ export class EffectsSystem {
   _getQualityConfig() {
     if (this.qualityPreset === 'LOW') {
       return {
-        radialSegments: 12,
+        radialSegments: 14,
         lengthSegments: 16,
-        shardCount: 6,
-        includeOuterSheath: false,
+        shardCount: 8,
+        waveCount: 2,
+        includeOuterSheath: true,
         impactFlashDuration: 0.035
       };
     }
     if (this.qualityPreset === 'MEDIUM') {
       return {
-        radialSegments: 18,
+        radialSegments: 20,
         lengthSegments: 24,
-        shardCount: 12,
+        shardCount: 14,
+        waveCount: 3,
         includeOuterSheath: true,
         impactFlashDuration: 0.045
       };
     }
     return {
-      radialSegments: 24,
+      radialSegments: 26,
       lengthSegments: 32,
-      shardCount: 18,
+      shardCount: 20,
+      waveCount: 4,
       includeOuterSheath: true,
       impactFlashDuration: 0.055
     };
@@ -220,34 +222,34 @@ export class EffectsSystem {
     canvas.height = 128;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#090306';
+    ctx.fillStyle = '#070204';
     ctx.fillRect(0, 0, 512, 128);
 
     const centerGrad = ctx.createLinearGradient(0, 0, 0, 128);
-    centerGrad.addColorStop(0.0, 'rgba(60, 4, 14, 0.0)');
-    centerGrad.addColorStop(0.25, 'rgba(153, 10, 32, 0.65)');
-    centerGrad.addColorStop(0.5, 'rgba(235, 35, 62, 1.0)');
-    centerGrad.addColorStop(0.75, 'rgba(153, 10, 32, 0.65)');
-    centerGrad.addColorStop(1.0, 'rgba(60, 4, 14, 0.0)');
+    centerGrad.addColorStop(0.0, 'rgba(55, 3, 12, 0.0)');
+    centerGrad.addColorStop(0.22, 'rgba(159, 18, 57, 0.72)');
+    centerGrad.addColorStop(0.5, 'rgba(244, 63, 94, 1.0)');
+    centerGrad.addColorStop(0.78, 'rgba(159, 18, 57, 0.72)');
+    centerGrad.addColorStop(1.0, 'rgba(55, 3, 12, 0.0)');
     ctx.fillStyle = centerGrad;
     ctx.fillRect(0, 0, 512, 128);
 
     const strokes = [
-      { y: 24, h: 4, a: 0.75 },
-      { y: 40, h: 7, a: 0.92 },
-      { y: 58, h: 12, a: 1.0 },
-      { y: 74, h: 6, a: 0.85 },
-      { y: 92, h: 8, a: 0.9 },
-      { y: 106, h: 4, a: 0.7 }
+      { y: 20, h: 5, a: 0.8 },
+      { y: 36, h: 8, a: 0.95 },
+      { y: 56, h: 14, a: 1.0 },
+      { y: 76, h: 7, a: 0.88 },
+      { y: 92, h: 9, a: 0.92 },
+      { y: 108, h: 5, a: 0.75 }
     ];
     for (const s of strokes) {
-      ctx.fillStyle = `rgba(255, 95, 115, ${s.a})`;
+      ctx.fillStyle = `rgba(255, 110, 130, ${s.a})`;
       ctx.fillRect(0, s.y, 512, s.h);
     }
 
-    ctx.fillStyle = 'rgba(20, 2, 6, 0.55)';
-    for (let x = 24; x < 512; x += 68) {
-      ctx.fillRect(x, 12, 14, 104);
+    ctx.fillStyle = 'rgba(18, 2, 6, 0.58)';
+    for (let x = 20; x < 512; x += 64) {
+      ctx.fillRect(x, 10, 12, 108);
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -458,8 +460,9 @@ export class EffectsSystem {
     const disposableGeos = [];
     const disposableMats = [];
 
-    const coreGeo = new THREE.SphereGeometry(0.36, q.radialSegments, Math.max(10, Math.floor(q.radialSegments * 0.75)));
-    coreGeo.scale(1.25, 0.85, 1.55);
+    // 1. نواة ضغط قرمزية داكنة عند نقطة الانطلاق
+    const coreGeo = new THREE.SphereGeometry(0.52, q.radialSegments, Math.max(10, Math.floor(q.radialSegments * 0.75)));
+    coreGeo.scale(1.2, 0.95, 1.5);
     disposableGeos.push(coreGeo);
 
     const coreUniforms = {
@@ -467,7 +470,7 @@ export class EffectsSystem {
       uDissolve: { value: 0.0 },
       uDeepCrimson: { value: new THREE.Color(0x4c0519) },
       uBrightCrimson: { value: new THREE.Color(0xf43f5e) },
-      uOpacity: { value: 0.95 }
+      uOpacity: { value: 0.98 }
     };
 
     const coreMat = new THREE.ShaderMaterial({
@@ -482,13 +485,49 @@ export class EffectsSystem {
     disposableMats.push(coreMat);
 
     const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    coreMesh.position.set(0, 0, 0.35);
+    coreMesh.position.set(0, 0, 0.45);
     group.add(coreMesh);
 
-    const beamLen = Math.max(6, length);
+    // 2. مخروط موجة الصدمة الأمامية (Shock Cone) لإعطاء حضور سينمائي واضح من كاميرا اللعب
+    const coneLen = 4.2;
+    const coneGeo = new THREE.ConeGeometry(1.45, coneLen, q.radialSegments, 12, true);
+    coneGeo.rotateX(Math.PI / 2);
+    coneGeo.translate(0, 0, coneLen * 0.5 + 0.3);
+    disposableGeos.push(coneGeo);
+
+    const coneUniforms = {
+      uTex: { value: this.bangStreakTexture },
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uDissolve: { value: 0.08 },
+      uDistortStrength: { value: 0.16 },
+      uCoreColor: { value: new THREE.Color(0xe11d48) },
+      uMidColor: { value: new THREE.Color(0x881337) },
+      uRimColor: { value: new THREE.Color(0x2a040d) },
+      uOpacity: { value: 0.85 },
+      uImpactFlash: { value: 1.0 }
+    };
+
+    const coneMat = new THREE.ShaderMaterial({
+      vertexShader: BANG_BEAM_VERTEX_SHADER,
+      fragmentShader: BANG_BEAM_FRAGMENT_SHADER,
+      uniforms: coneUniforms,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    disposableMats.push(coneMat);
+
+    const coneMesh = new THREE.Mesh(coneGeo, coneMat);
+    coneMesh.scale.set(0.35, 0.35, 0.35);
+    group.add(coneMesh);
+
+    // 3. مسار الطاقة القرمزي الداكن الرئيسي (عريض ومتدرج عبر GLSL Shader + Hand-Painted Texture)
+    const beamLen = Math.max(8, length);
     const beamGeo = new THREE.CylinderGeometry(
-      0.16,
-      0.06,
+      0.34,
+      0.14,
       beamLen,
       q.radialSegments,
       q.lengthSegments,
@@ -502,12 +541,12 @@ export class EffectsSystem {
       uTex: { value: this.bangStreakTexture },
       uTime: { value: 0 },
       uProgress: { value: 0 },
-      uDissolve: { value: 0.05 },
-      uDistortStrength: { value: 0.14 },
-      uCoreColor: { value: new THREE.Color(0x9f1239) },
-      uMidColor: { value: new THREE.Color(0xe11d48) },
-      uRimColor: { value: new THREE.Color(0x450a0a) },
-      uOpacity: { value: 0.96 },
+      uDissolve: { value: 0.04 },
+      uDistortStrength: { value: 0.18 },
+      uCoreColor: { value: new THREE.Color(0xf43f5e) },
+      uMidColor: { value: new THREE.Color(0x9f1239) },
+      uRimColor: { value: new THREE.Color(0x3b0712) },
+      uOpacity: { value: 0.98 },
       uImpactFlash: { value: 1.0 }
     };
 
@@ -523,18 +562,19 @@ export class EffectsSystem {
     disposableMats.push(beamMat);
 
     const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    beamMesh.scale.set(1.0, 1.0, 0.08);
+    beamMesh.scale.set(1.0, 1.0, 0.1);
     group.add(beamMesh);
 
+    // 4. غلاف ضغط خارجي متموج (Outer Pressure Sheath)
     let sheathMesh = null;
     let sheathUniforms = null;
     if (q.includeOuterSheath) {
       const sheathGeo = new THREE.CylinderGeometry(
-        0.34,
-        0.14,
+        0.72,
+        0.28,
         beamLen,
-        Math.max(10, Math.floor(q.radialSegments * 0.75)),
-        Math.max(12, Math.floor(q.lengthSegments * 0.75)),
+        Math.max(12, Math.floor(q.radialSegments * 0.8)),
+        Math.max(14, Math.floor(q.lengthSegments * 0.8)),
         true
       );
       sheathGeo.rotateX(Math.PI / 2);
@@ -545,13 +585,13 @@ export class EffectsSystem {
         uTex: { value: this.bangStreakTexture },
         uTime: { value: 0 },
         uProgress: { value: 0 },
-        uDissolve: { value: 0.12 },
-        uDistortStrength: { value: 0.24 },
-        uCoreColor: { value: new THREE.Color(0x881337) },
-        uMidColor: { value: new THREE.Color(0xbe123c) },
-        uRimColor: { value: new THREE.Color(0x2a040d) },
-        uOpacity: { value: 0.65 },
-        uImpactFlash: { value: 0.6 }
+        uDissolve: { value: 0.1 },
+        uDistortStrength: { value: 0.28 },
+        uCoreColor: { value: new THREE.Color(0xbe123c) },
+        uMidColor: { value: new THREE.Color(0x6b0f26) },
+        uRimColor: { value: new THREE.Color(0x22030a) },
+        uOpacity: { value: 0.72 },
+        uImpactFlash: { value: 0.65 }
       };
 
       const sheathMat = new THREE.ShaderMaterial({
@@ -566,18 +606,50 @@ export class EffectsSystem {
       disposableMats.push(sheathMat);
 
       sheathMesh = new THREE.Mesh(sheathGeo, sheathMat);
-      sheathMesh.scale.set(1.0, 1.0, 0.08);
+      sheathMesh.scale.set(1.0, 1.0, 0.1);
       group.add(sheathMesh);
     }
 
-    const shardGeo = new THREE.ConeGeometry(0.065, 0.36, 4);
+    // 5. حلقات ضغط هوائية متقدمة على طول المسار (تستخدم Shader الذوبان Dissolve)
+    const waveGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.45, q.radialSegments, 1, true);
+    waveGeo.rotateX(Math.PI / 2);
+    disposableGeos.push(waveGeo);
+
+    const waveMat = new THREE.ShaderMaterial({
+      vertexShader: BANG_BEAM_VERTEX_SHADER,
+      fragmentShader: BANG_BEAM_FRAGMENT_SHADER,
+      uniforms: {
+        uTex: { value: this.bangStreakTexture },
+        uTime: { value: 0 },
+        uProgress: { value: 0 },
+        uDissolve: { value: 0.15 },
+        uDistortStrength: { value: 0.08 },
+        uCoreColor: { value: new THREE.Color(0xf43f5e) },
+        uMidColor: { value: new THREE.Color(0x881337) },
+        uRimColor: { value: new THREE.Color(0x3b0712) },
+        uOpacity: { value: 0.85 },
+        uImpactFlash: { value: 0.4 }
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    disposableMats.push(waveMat);
+
+    const wavesInstanced = new THREE.InstancedMesh(waveGeo, waveMat, q.waveCount);
+    wavesInstanced.frustumCulled = false;
+    group.add(wavesInstanced);
+
+    // 6. شظايا ضغط قرمزية مندفعة
+    const shardGeo = new THREE.ConeGeometry(0.11, 0.55, 4);
     shardGeo.rotateX(Math.PI / 2);
     disposableGeos.push(shardGeo);
 
     const shardMat = new THREE.MeshBasicMaterial({
       color: 0xf43f5e,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
@@ -590,31 +662,37 @@ export class EffectsSystem {
     const shards = [];
     for (let i = 0; i < q.shardCount; i++) {
       const ang = (i / q.shardCount) * Math.PI * 2 + (i % 3) * 0.25;
-      const spread = 0.14 + (i % 4) * 0.09;
+      const spread = 0.28 + (i % 4) * 0.16;
       shards.push({
-        baseDist: 1.2 + (i / q.shardCount) * (beamLen * 0.72),
-        speed: 28 + (i % 5) * 6.5,
+        baseDist: 1.5 + (i / q.shardCount) * (beamLen * 0.72),
+        speed: 32 + (i % 5) * 7.0,
         ang,
         spread,
-        scale: 0.65 + (i % 4) * 0.22
+        scale: 0.75 + (i % 4) * 0.25
       });
     }
 
     const dummy = new THREE.Object3D();
-    const maxAge = 0.44;
+    const maxAge = 0.48;
 
     this.effects.push({
       type: 'BANG_VFX',
       group,
+      coreMesh,
+      coneMesh,
       beamMesh,
       sheathMesh,
+      wavesInstanced,
+      waveCount: q.waveCount,
       shardsInstanced,
       shards,
       dummy,
       beamLen,
       coreUniforms,
+      coneUniforms,
       beamUniforms,
       sheathUniforms,
+      waveUniforms: waveMat.uniforms,
       shardMat,
       disposableGeos,
       disposableMats,
@@ -877,45 +955,73 @@ export class EffectsSystem {
       const p = Math.min(1, fx.age / fx.maxAge);
 
       if (fx.type === 'BANG_VFX') {
-        const extend = Math.min(1.0, p / 0.22);
+        const extend = Math.min(1.0, p / 0.2);
         const easeOut = 1.0 - Math.pow(1.0 - extend, 3.0);
-        const fadeOut = p > 0.45 ? (p - 0.45) / 0.55 : 0.0;
+        const fadeOut = p > 0.42 ? (p - 0.42) / 0.58 : 0.0;
 
         if (fx.impactFlashRemaining > 0) {
           fx.impactFlashRemaining = Math.max(0, fx.impactFlashRemaining - dt);
         }
         const flashVal = fx.impactFlashRemaining > 0 ? 1.0 : 0.0;
 
-        const zScale = 0.08 + easeOut * 0.92;
-        const radialPulse = 1.0 + Math.sin(elapsed * 32.0) * 0.12 * (1.0 - fadeOut);
+        const zScale = 0.1 + easeOut * 0.9;
+        const radialPulse = 1.0 + Math.sin(elapsed * 32.0) * 0.14 * (1.0 - fadeOut);
         fx.beamMesh.scale.set(radialPulse, radialPulse, zScale);
         if (fx.sheathMesh) {
-          fx.sheathMesh.scale.set(radialPulse * 1.18, radialPulse * 1.18, zScale);
+          fx.sheathMesh.scale.set(radialPulse * 1.22, radialPulse * 1.22, zScale);
         }
+
+        const coneScale = (0.35 + easeOut * 0.95) * Math.max(0.05, 1.0 - fadeOut * 0.7);
+        fx.coneMesh.scale.set(coneScale, coneScale, coneScale);
+        fx.coneMesh.rotation.z = elapsed * 6.5;
 
         fx.beamUniforms.uTime.value = elapsed;
         fx.beamUniforms.uProgress.value = p;
-        fx.beamUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 0.95 + 0.04, 0.0, 1.0);
-        fx.beamUniforms.uOpacity.value = Math.max(0.0, 1.0 - Math.pow(fadeOut, 1.35));
+        fx.beamUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 0.95 + 0.03, 0.0, 1.0);
+        fx.beamUniforms.uOpacity.value = Math.max(0.0, 1.0 - Math.pow(fadeOut, 1.3));
         fx.beamUniforms.uImpactFlash.value = flashVal;
+
+        fx.coneUniforms.uTime.value = elapsed;
+        fx.coneUniforms.uProgress.value = p;
+        fx.coneUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 1.05 + 0.08, 0.0, 1.0);
+        fx.coneUniforms.uOpacity.value = Math.max(0.0, 0.85 * (1.0 - fadeOut));
+        fx.coneUniforms.uImpactFlash.value = flashVal * 0.7;
 
         if (fx.sheathUniforms) {
           fx.sheathUniforms.uTime.value = elapsed;
           fx.sheathUniforms.uProgress.value = p;
-          fx.sheathUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 1.05 + 0.1, 0.0, 1.0);
-          fx.sheathUniforms.uOpacity.value = Math.max(0.0, 0.65 * (1.0 - fadeOut));
-          fx.sheathUniforms.uImpactFlash.value = flashVal * 0.6;
+          fx.sheathUniforms.uDissolve.value = THREE.MathUtils.clamp(fadeOut * 1.05 + 0.09, 0.0, 1.0);
+          fx.sheathUniforms.uOpacity.value = Math.max(0.0, 0.72 * (1.0 - fadeOut));
+          fx.sheathUniforms.uImpactFlash.value = flashVal * 0.65;
         }
 
         fx.coreUniforms.uTime.value = elapsed;
-        fx.coreUniforms.uDissolve.value = THREE.MathUtils.clamp(p * 1.15, 0.0, 1.0);
+        fx.coreUniforms.uDissolve.value = THREE.MathUtils.clamp(p * 1.1, 0.0, 1.0);
         fx.coreUniforms.uOpacity.value = Math.max(0.0, 1.0 - p);
+
+        // تحديث حلقات الضغط الهوائية المتقدمة على طول المسار
+        for (let w = 0; w < fx.waveCount; w++) {
+          const wPhase = ((w / fx.waveCount) + p * 1.35) % 1.0;
+          const wDist = 1.2 + wPhase * Math.min(fx.beamLen * 0.85, 24.0);
+          const wScale = 0.55 + wPhase * 1.15;
+          fx.dummy.position.set(0, 0, wDist);
+          fx.dummy.rotation.set(0, 0, elapsed * 4.0 + w);
+          fx.dummy.scale.set(wScale, wScale, 1.0);
+          fx.dummy.updateMatrix();
+          fx.wavesInstanced.setMatrixAt(w, fx.dummy.matrix);
+        }
+        fx.wavesInstanced.instanceMatrix.needsUpdate = true;
+        fx.waveUniforms.uTime.value = elapsed;
+        fx.waveUniforms.uProgress.value = p;
+        fx.waveUniforms.uDissolve.value = THREE.MathUtils.clamp(0.15 + fadeOut * 0.8, 0.0, 1.0);
+        fx.waveUniforms.uOpacity.value = Math.max(0.0, 0.85 * (1.0 - fadeOut));
+        fx.waveUniforms.uImpactFlash.value = flashVal * 0.4;
 
         for (let s = 0; s < fx.shards.length; s++) {
           const sh = fx.shards[s];
           const zPos = Math.min(fx.beamLen, sh.baseDist + fx.age * sh.speed);
           const swirl = sh.ang + elapsed * 7.5;
-          const rSpread = sh.spread * (0.75 + extend * 0.35);
+          const rSpread = sh.spread * (0.75 + extend * 0.4);
           fx.dummy.position.set(
             Math.cos(swirl) * rSpread,
             Math.sin(swirl) * rSpread,
@@ -928,7 +1034,7 @@ export class EffectsSystem {
           fx.shardsInstanced.setMatrixAt(s, fx.dummy.matrix);
         }
         fx.shardsInstanced.instanceMatrix.needsUpdate = true;
-        fx.shardMat.opacity = Math.max(0, 0.9 * (1.0 - fadeOut));
+        fx.shardMat.opacity = Math.max(0, 0.92 * (1.0 - fadeOut));
       } else if (fx.type === 'CHAIN') {
         const wave = Math.sin(elapsed * 22) * 0.06 * (1 - p);
         for (let k = 0; k < fx.links.length; k++) {
