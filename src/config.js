@@ -1,3 +1,100 @@
+const SKILLS_LIST = [
+  {
+    id: "skill1",
+    name: "طلقة الفراغ — بانغ!",
+    mpCost: 18,
+    cooldown: 2.6,
+    damageMultiplier: 2.45,
+    range: 19.0,
+    unlockWeaponLevel: 1,
+    unlockLevel: 1,
+    description: "تخترق الوحوش على خط مستقيم وتفجّر جدران القصر."
+  },
+  {
+    id: "skill2",
+    name: "أغلال السيطرة القرمزية",
+    mpCost: 26,
+    cooldown: 4.4,
+    damageMultiplier: 2.15,
+    range: 7.8,
+    stunDuration: 1.7,
+    unlockWeaponLevel: 2,
+    unlockLevel: 1,
+    description: "تقيّد الوحوش المحيطة بسلاسل قرمزية وتسحبهم وتشلّ حركتهم."
+  },
+  {
+    id: "skill3",
+    name: "طقس السحق السماوي",
+    mpCost: 40,
+    cooldown: 6.8,
+    damageMultiplier: 3.35,
+    range: 7.2,
+    stunDuration: 1.5,
+    unlockWeaponLevel: 3,
+    unlockLevel: 1,
+    description: "تسقط جاذبية ساحقة من السقف تفلطح الوحوش وتحطّم الأرضية."
+  }
+];
+
+const ITEMS_CATALOG = [
+  {
+    id: "starter_blade",
+    name: "نصل المبتدئ",
+    type: "weapon",
+    slot: "weapon",
+    attackBonus: 4,
+    defenseBonus: 0,
+    speedBonus: 0,
+    bladeColor: 0xdbe7f4,
+    glowColor: 0x60a5fa,
+    description: "نصل فولاذي متوازن لبداية المغامرة داخل القصر."
+  },
+  {
+    id: "crimson_blade",
+    name: "نصل الشفق القرمزي",
+    type: "weapon",
+    slot: "weapon",
+    attackBonus: 12,
+    defenseBonus: 2,
+    speedBonus: 0.2,
+    bladeColor: 0xff2a55,
+    glowColor: 0xff1e42,
+    description: "سيف ملعون يتوهج بطاقة قرمزية حادة تفتك بالوحوش."
+  },
+  {
+    id: "iron_pauldron",
+    name: "درع الكتف الحديدي",
+    type: "armor",
+    slot: "armor",
+    attackBonus: 0,
+    defenseBonus: 6,
+    speedBonus: 0,
+    armorColor: 0x3f4756,
+    description: "صفائح معدنية مقوّاة تخفف ضرر المخالب والأفخاخ."
+  },
+  {
+    id: "shadow_cloak",
+    name: "عباءة الظل الملكية",
+    type: "armor",
+    slot: "armor",
+    attackBonus: 3,
+    defenseBonus: 11,
+    speedBonus: 0.35,
+    armorColor: 0x22162b,
+    description: "رداء قتالي داكن يمنح خفة حركة وحماية عالية."
+  },
+  {
+    id: "wind_charm",
+    name: "تميمة الريح",
+    type: "accessory",
+    slot: "accessory",
+    attackBonus: 4,
+    defenseBonus: 3,
+    speedBonus: 0.65,
+    description: "تميمة قديمة تزيد سرعة الجري والاندفاع لتفادي الأفخاخ."
+  }
+];
+
 export const GAME_CONFIG = {
   world: {
     arenaRadius: 85,
@@ -26,6 +123,8 @@ export const GAME_CONFIG = {
     spawnPos: { x: 0, y: 0, z: 12 }
   },
 
+  skills: SKILLS_LIST,
+
   progression: {
     baseXpToLevel: 100,
     xpGrowth: 1.35,
@@ -34,37 +133,7 @@ export const GAME_CONFIG = {
     attackPerLevel: 4,
     defensePerLevel: 2,
     killsPerWeaponLevel: 3,
-    skills: [
-      {
-        id: "skill1",
-        name: "طلقة الفراغ — بانغ!",
-        mpCost: 18,
-        cooldown: 2.6,
-        damageMultiplier: 2.45,
-        range: 19.0,
-        unlockWeaponLevel: 1
-      },
-      {
-        id: "skill2",
-        name: "أغلال السيطرة القرمزية",
-        mpCost: 26,
-        cooldown: 4.4,
-        damageMultiplier: 2.15,
-        range: 7.8,
-        stunDuration: 1.7,
-        unlockWeaponLevel: 2
-      },
-      {
-        id: "skill3",
-        name: "طقس السحق السماوي",
-        mpCost: 40,
-        cooldown: 6.8,
-        damageMultiplier: 3.35,
-        range: 7.2,
-        stunDuration: 1.5,
-        unlockWeaponLevel: 3
-      }
-    ]
+    skills: SKILLS_LIST
   },
 
   monsterTemplate: {
@@ -121,62 +190,6 @@ export const GAME_CONFIG = {
     }
   },
 
-  itemsCatalog: [
-    {
-      id: "starter_blade",
-      name: "نصل المبتدئ",
-      type: "weapon",
-      slot: "weapon",
-      attackBonus: 4,
-      defenseBonus: 0,
-      speedBonus: 0,
-      bladeColor: 0xdbe7f4,
-      glowColor: 0x60a5fa,
-      description: "نصل فولاذي متوازن لبداية المغامرة داخل القصر."
-    },
-    {
-      id: "crimson_blade",
-      name: "نصل الشفق القرمزي",
-      type: "weapon",
-      slot: "weapon",
-      attackBonus: 12,
-      defenseBonus: 2,
-      speedBonus: 0.2,
-      bladeColor: 0xff2a55,
-      glowColor: 0xff1e42,
-      description: "سيف ملعون يتوهج بطاقة قرمزية حادة تفتك بالوحوش."
-    },
-    {
-      id: "iron_pauldron",
-      name: "درع الكتف الحديدي",
-      type: "armor",
-      slot: "armor",
-      attackBonus: 0,
-      defenseBonus: 6,
-      speedBonus: 0,
-      armorColor: 0x3f4756,
-      description: "صفائح معدنية مقوّاة تخفف ضرر المخالب والأفخاخ."
-    },
-    {
-      id: "shadow_cloak",
-      name: "عباءة الظل الملكية",
-      type: "armor",
-      slot: "armor",
-      attackBonus: 3,
-      defenseBonus: 11,
-      speedBonus: 0.35,
-      armorColor: 0x22162b,
-      description: "رداء قتالي داكن يمنح خفة حركة وحماية عالية."
-    },
-    {
-      id: "wind_charm",
-      name: "تميمة الريح",
-      type: "accessory",
-      slot: "accessory",
-      attackBonus: 4,
-      defenseBonus: 3,
-      speedBonus: 0.65,
-      description: "تميمة قديمة تزيد سرعة الجري والاندفاع لتفادي الأفخاخ."
-    }
-  ]
+  items: ITEMS_CATALOG,
+  itemsCatalog: ITEMS_CATALOG
 };
