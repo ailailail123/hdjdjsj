@@ -37,29 +37,31 @@ export const GAME_CONFIG = {
     skills: [
       {
         id: "skill1",
-        name: "شقّ القمر القرمزي",
+        name: "طلقة الفراغ — بانغ!",
         mpCost: 18,
-        cooldown: 2.5,
-        damageMultiplier: 1.75,
-        range: 4.5,
+        cooldown: 2.6,
+        damageMultiplier: 2.45,
+        range: 19.0,
         unlockWeaponLevel: 1
       },
       {
         id: "skill2",
-        name: "زوبعة النصل المظلم",
-        mpCost: 28,
-        cooldown: 4.5,
-        damageMultiplier: 2.35,
-        range: 5.2,
+        name: "أغلال السيطرة القرمزية",
+        mpCost: 26,
+        cooldown: 4.4,
+        damageMultiplier: 2.15,
+        range: 7.8,
+        stunDuration: 1.7,
         unlockWeaponLevel: 2
       },
       {
         id: "skill3",
-        name: "إعدام الأرواح",
-        mpCost: 42,
-        cooldown: 7.0,
-        damageMultiplier: 3.2,
-        range: 6.2,
+        name: "طقس السحق السماوي",
+        mpCost: 40,
+        cooldown: 6.8,
+        damageMultiplier: 3.35,
+        range: 7.2,
+        stunDuration: 1.5,
         unlockWeaponLevel: 3
       }
     ]
