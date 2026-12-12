@@ -6,7 +6,6 @@ export function createForestWorld(scene) {
   worldGroup.name = "GrandTwoRoomPalace";
   scene.add(worldGroup);
 
-  // إضاءة وضباب القصر
   scene.background = new THREE.Color(GAME_CONFIG.world.fogColor);
   scene.fog = new THREE.FogExp2(
     GAME_CONFIG.world.fogColor,
@@ -109,10 +108,33 @@ export function createForestWorld(scene) {
       transparent: true,
       opacity: 0.85,
       side: THREE.DoubleSide
+    }),
+    // خامات التدمير الفيزيائي الدائم المدمج في القصر
+    charredCavity: new THREE.MeshStandardMaterial({
+      color: 0x09050c,
+      roughness: 0.95,
+      metalness: 0.05
+    }),
+    moltenEdge: new THREE.MeshBasicMaterial({
+      color: 0xff1e42,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide
+    }),
+    brokenStone: new THREE.MeshStandardMaterial({
+      color: 0x362d42,
+      roughness: 0.85,
+      metalness: 0.15
+    }),
+    embeddedChain: new THREE.MeshStandardMaterial({
+      color: 0xff2a55,
+      emissive: 0x990024,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+      metalness: 0.85
     })
   };
 
-  // نظام التصادمات (أسطوانات للأعمدة + مستطيلات للجدران والبوابة)
   const colliders = [];
   const boxColliders = [];
 
@@ -124,7 +146,6 @@ export function createForestWorld(scene) {
     boxColliders.push({ minX, maxX, minZ, maxZ, id, enabled: true });
   }
 
-  // دوال مساعدة لبناء التفاصيل المعمارية
   const pillarGeo = new THREE.CylinderGeometry(0.68, 0.78, 11.2, 12);
   const pillarBaseGeo = new THREE.BoxGeometry(2.1, 1.1, 2.1);
   const pillarCapGeo = new THREE.BoxGeometry(2.0, 0.9, 2.0);
@@ -245,7 +266,6 @@ export function createForestWorld(scene) {
   const r1CenterZ = -2;
   const r1H = 13.5;
 
-  // أرضية رخامية منقوشة للغرفة الأولى
   const tileGeo = new THREE.BoxGeometry(4, 0.2, 4);
   for (let gx = -16; gx <= 12; gx += 4) {
     for (let gz = -22; gz <= 14; gz += 4) {
@@ -259,7 +279,6 @@ export function createForestWorld(scene) {
     }
   }
 
-  // السجاد الملكي الأحمر وحوافه الذهبية
   const r1Carpet = new THREE.Mesh(
     new THREE.BoxGeometry(5.0, 0.05, 37.5),
     mats.crimsonCarpet
@@ -276,7 +295,6 @@ export function createForestWorld(scene) {
     worldGroup.add(trim);
   }
 
-  // جدران الغرفة الأولى (الجنوبي، الشرقي، الغربي)
   const southWall = new THREE.Mesh(
     new THREE.BoxGeometry(r1W + 2, r1H, 1.6),
     mats.stoneWall
@@ -292,7 +310,6 @@ export function createForestWorld(scene) {
     sideWall.position.set(side * 17.5, r1H * 0.5, r1CenterZ);
     worldGroup.add(sideWall);
 
-    // إفريز سفلي وعلوي مزخرف على الجدران الجانبية
     const dado = new THREE.Mesh(
       new THREE.BoxGeometry(0.45, 2.2, r1L),
       mats.stoneTrim
@@ -307,7 +324,6 @@ export function createForestWorld(scene) {
     cornice.position.set(side * 16.5, r1H - 0.6, r1CenterZ);
     worldGroup.add(cornice);
 
-    // دعامات حائطية ونوافذ زجاج ملون ومشاعل
     for (let z = 12; z >= -18; z -= 10) {
       const pilaster = new THREE.Mesh(
         new THREE.BoxGeometry(0.85, r1H, 1.3),
@@ -316,7 +332,6 @@ export function createForestWorld(scene) {
       pilaster.position.set(side * 16.55, r1H * 0.5, z);
       worldGroup.add(pilaster);
 
-      // نافذة زجاج ملون قوطية عالية
       const winFrame = new THREE.Mesh(
         new THREE.BoxGeometry(0.35, 4.4, 2.5),
         mats.gold
@@ -332,19 +347,22 @@ export function createForestWorld(scene) {
       worldGroup.add(winGlass);
 
       torchFlames.push(
-        createWallTorch(side * 16.05, 4.2, z, side === -1 ? Math.PI / 2 : -Math.PI / 2)
+        createWallTorch(
+          side * 16.05,
+          4.2,
+          z,
+          side === -1 ? Math.PI / 2 : -Math.PI / 2
+        )
       );
     }
   }
 
-  // أعمدة داخلية للغرفة الأولى
   for (const x of [-10.5, 10.5]) {
     for (const z of [8, -4, -15]) {
       createOrnatePillar(x, z, r1H - 0.8, false);
     }
   }
 
-  // سقف الغرفة الأولى المقبب مع العوارض والثريات
   const r1Ceiling = new THREE.Mesh(
     new THREE.BoxGeometry(r1W + 2, 0.9, r1L + 2),
     mats.darkWood
@@ -372,7 +390,6 @@ export function createForestWorld(scene) {
   r1Light2.position.set(0, 8.5, -12);
   worldGroup.add(r1Light2);
 
-  // تصادمات جدران الغرفة الأولى
   addBoxCollider(-18, 18, 17.5, 19.5, "r1_south");
   addBoxCollider(-18.5, -16.4, -23, 19, "r1_west");
   addBoxCollider(16.4, 18.5, -23, 19, "r1_east");
@@ -380,7 +397,6 @@ export function createForestWorld(scene) {
   // =========================================================================
   // 2) الجدار الفاصل والبوابة الحديدية العملاقة (Z = -22)
   // =========================================================================
-  // الجدار الأيسر والأيمن حول البوابة
   const gateLeftWall = new THREE.Mesh(
     new THREE.BoxGeometry(13.5, r1H + 1.5, 2.2),
     mats.stoneWall
@@ -395,7 +411,6 @@ export function createForestWorld(scene) {
   gateRightWall.position.set(10.5, (r1H + 1.5) * 0.5, -22.5);
   worldGroup.add(gateRightWall);
 
-  // العتب العلوي فوق البوابة
   const gateLint = new THREE.Mesh(
     new THREE.BoxGeometry(8.2, 6.2, 2.4),
     mats.stoneTrim
@@ -410,7 +425,6 @@ export function createForestWorld(scene) {
   gateArchGold.position.set(0, 8.3, -22.5);
   worldGroup.add(gateArchGold);
 
-  // مصراعا البوابة الحديدية العملاقة
   const gateGroup = new THREE.Group();
   gateGroup.position.set(0, 0, -22.5);
   worldGroup.add(gateGroup);
@@ -426,7 +440,6 @@ export function createForestWorld(scene) {
     frame.position.set(-side * 1.72, 4.05, 0);
     leaf.add(frame);
 
-    // قضبان ذهبية عمودية وشعار البوابة
     for (let i = 0; i < 4; i++) {
       const bar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.08, 0.08, 7.8, 8),
@@ -450,7 +463,6 @@ export function createForestWorld(scene) {
   const leftGateDoor = buildGateLeaf(-1);
   const rightGateDoor = buildGateLeaf(1);
 
-  // ختم السحر المتوهج على البوابة
   const gateSealRing = new THREE.Mesh(
     new THREE.RingGeometry(1.15, 1.55, 24),
     mats.runeLocked
@@ -458,7 +470,6 @@ export function createForestWorld(scene) {
   gateSealRing.position.set(0, 4.2, -22.15);
   worldGroup.add(gateSealRing);
 
-  // تصادمات الجدار الفاصل + تصادم البوابة القابل للفتح
   addBoxCollider(-18, -3.5, -23.7, -21.3, "gate_wall_left");
   addBoxCollider(3.5, 18, -23.7, -21.3, "gate_wall_right");
   const gateDoorCollider = {
@@ -491,7 +502,6 @@ export function createForestWorld(scene) {
     }
   }
 
-  // بساط الغرفة الثانية المؤدي إلى العرش
   const r2Carpet = new THREE.Mesh(
     new THREE.BoxGeometry(5.4, 0.05, 41),
     mats.crimsonCarpet
@@ -499,7 +509,6 @@ export function createForestWorld(scene) {
   r2Carpet.position.set(0, 0.025, -44);
   worldGroup.add(r2Carpet);
 
-  // جدران الغرفة الثانية
   const northWall = new THREE.Mesh(
     new THREE.BoxGeometry(r2W + 2, r2H, 1.8),
     mats.stoneWall
@@ -531,19 +540,22 @@ export function createForestWorld(scene) {
       worldGroup.add(moonWin);
 
       torchFlames.push(
-        createWallTorch(side * 18.0, 4.5, z, side === -1 ? Math.PI / 2 : -Math.PI / 2)
+        createWallTorch(
+          side * 18.0,
+          4.5,
+          z,
+          side === -1 ? Math.PI / 2 : -Math.PI / 2
+        )
       );
     }
   }
 
-  // أعمدة الغرفة الثانية السوداء وتماثيل الغرغول
   for (const x of [-11.5, 11.5]) {
     for (const z of [-33, -46, -59]) {
       createOrnatePillar(x, z, r2H - 1.0, true);
     }
   }
 
-  // منصة العرش في نهاية الغرفة الثانية
   const dais1 = new THREE.Mesh(
     new THREE.BoxGeometry(12, 0.5, 7),
     mats.obsidian
@@ -572,7 +584,6 @@ export function createForestWorld(scene) {
   throneSeat.position.set(0, 1.05, -65.3);
   worldGroup.add(throneSeat);
 
-  // سقف الغرفة الثانية وفتحات ضوء القمر
   const r2Ceiling = new THREE.Mesh(
     new THREE.BoxGeometry(r2W + 2, 0.9, r2L + 2),
     mats.obsidian
@@ -600,7 +611,6 @@ export function createForestWorld(scene) {
   r2Light2.position.set(0, 9.5, -56);
   worldGroup.add(r2Light2);
 
-  // تصادمات الغرفة الثانية ومنصة العرش
   addBoxCollider(-20.5, -18.4, -69, -23, "r2_west");
   addBoxCollider(18.4, 20.5, -69, -23, "r2_east");
   addBoxCollider(-20, 20, -69.5, -67.4, "r2_north");
@@ -611,7 +621,6 @@ export function createForestWorld(scene) {
   // =========================================================================
   const traps = [];
 
-  // --- أ) فخاخ الأشواك الأرضية في الغرفة الأولى (2 فخ) ---
   function createFloorSpikeTrap(x, z, phaseOffset) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
@@ -626,9 +635,7 @@ export function createForestWorld(scene) {
     plate.position.y = 0.04;
     group.add(plate);
 
-    const borderMat = new THREE.MeshBasicMaterial({
-      color: 0x64748b
-    });
+    const borderMat = new THREE.MeshBasicMaterial({ color: 0x64748b });
     const border = new THREE.Mesh(
       new THREE.BoxGeometry(width + 0.25, 0.06, depth + 0.25),
       borderMat
@@ -667,7 +674,6 @@ export function createForestWorld(scene) {
   createFloorSpikeTrap(0, -5.5, 0.0);
   createFloorSpikeTrap(0, -15.5, 2.0);
 
-  // --- ب) فخاخ قاذفات اللهب الجدارية في الغرفة الأولى (2 فخ مزدوج) ---
   function createWallFlameTrap(z, phaseOffset) {
     const group = new THREE.Group();
     group.position.set(0, 1.15, z);
@@ -713,7 +719,6 @@ export function createForestWorld(scene) {
   createWallFlameTrap(-9.5, 0.6);
   createWallFlameTrap(-18.5, 2.8);
 
-  // --- ج) فخاخ المناشير الدوّارة في الغرفة الثانية (2 فخ) ---
   function createSpinningSawTrap(z, phaseOffset, speedMult = 1.0) {
     const group = new THREE.Group();
     group.position.set(0, 0, z);
@@ -776,7 +781,6 @@ export function createForestWorld(scene) {
   createSpinningSawTrap(-35.0, 0.0, 1.35);
   createSpinningSawTrap(-49.0, Math.PI, 1.6);
 
-  // --- د) فخاخ البندول القاطع في الغرفة الثانية (2 فخ) ---
   function createPendulumTrap(z, phaseOffset) {
     const pivot = new THREE.Group();
     pivot.position.set(0, r2H - 0.5, z);
@@ -790,7 +794,16 @@ export function createForestWorld(scene) {
     pivot.add(rod);
 
     const blade = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.3, 2.3, 0.16, 16, 1, false, Math.PI * 0.15, Math.PI * 0.7),
+      new THREE.CylinderGeometry(
+        2.3,
+        2.3,
+        0.16,
+        16,
+        1,
+        false,
+        Math.PI * 0.15,
+        Math.PI * 0.7
+      ),
       mats.steelBlade
     );
     blade.rotation.x = Math.PI / 2;
@@ -821,7 +834,176 @@ export function createForestWorld(scene) {
   createPendulumTrap(-56.0, 1.57);
 
   // =========================================================================
-  // 5) حالة البوابة والتحديث وحل التصادمات
+  // 5) نظام التدمير الفيزيائي الدائم المدمج في القصر (3 أشكال مختلفة لكل قدرة)
+  // =========================================================================
+  const persistentDamageList = [];
+  const MAX_PERSISTENT_DAMAGE = 26;
+
+  function registerDamageGroup(dmgGroup) {
+    worldGroup.add(dmgGroup);
+    persistentDamageList.push(dmgGroup);
+    if (persistentDamageList.length > MAX_PERSISTENT_DAMAGE) {
+      const oldest = persistentDamageList.shift();
+      worldGroup.remove(oldest);
+      oldest.traverse((c) => {
+        if (c.geometry) c.geometry.dispose();
+      });
+    }
+  }
+
+  function addPersistentDamage(damageType, pos, dir) {
+    if (!pos) return;
+    const dmgGroup = new THREE.Group();
+
+    if (damageType === "bang_breach") {
+      // 1. فجوة انفجار عميقة ثلاثية الأبعاد في الجدار/العمود + أنقاض حجرية دائمة
+      const breachWall = new THREE.Group();
+      breachWall.position.set(pos.x, Math.max(1.25, pos.y || 1.35), pos.z);
+      if (dir) {
+        breachWall.lookAt(
+          breachWall.position.x - dir.x,
+          breachWall.position.y,
+          breachWall.position.z - dir.z
+        );
+      }
+
+      // تجويف الحفرة الداكن المدمج في الجدار
+      const cavity = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 0.55, 0.42, 12),
+        mats.charredCavity
+      );
+      cavity.rotation.x = Math.PI / 2;
+      cavity.position.z = 0.08;
+      breachWall.add(cavity);
+
+      // حافة الانصهار القرمزية المتوهجة حول الفجوة
+      const moltenRim = new THREE.Mesh(
+        new THREE.RingGeometry(1.05, 1.32, 14),
+        mats.moltenEdge
+      );
+      moltenRim.position.z = 0.24;
+      breachWall.add(moltenRim);
+
+      // كتل حجرية متكسرة بارزة من حواف الفجوة
+      const chunkGeo = new THREE.DodecahedronGeometry(0.28, 0);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.2;
+        const chunk = new THREE.Mesh(chunkGeo, mats.brokenStone);
+        chunk.position.set(Math.cos(a) * 1.24, Math.sin(a) * 1.24, 0.22);
+        chunk.rotation.set(a, a * 1.5, i);
+        chunk.scale.set(1.1, 0.75, 0.9);
+        breachWall.add(chunk);
+      }
+      dmgGroup.add(breachWall);
+
+      // أنقاض حجرية متساقطة بشكل دائم على الأرض أسفل الفجوة
+      const rubbleGeo = new THREE.OctahedronGeometry(0.24, 0);
+      for (let i = 0; i < 7; i++) {
+        const r = new THREE.Mesh(rubbleGeo, mats.brokenStone);
+        r.position.set(
+          pos.x + (Math.random() - 0.5) * 2.4 - (dir ? dir.x * 0.7 : 0),
+          0.14,
+          pos.z + (Math.random() - 0.5) * 2.4 - (dir ? dir.z * 0.7 : 0)
+        );
+        r.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+        r.scale.set(1 + Math.random() * 0.6, 0.65, 1 + Math.random() * 0.6);
+        dmgGroup.add(r);
+      }
+    } else if (damageType === "chain_slash") {
+      // 2. شقوق سوطية قطرية عميقة + بقايا سلاسل قرمزية مغروسة في الحجر
+      const slashRoot = new THREE.Group();
+      slashRoot.position.set(pos.x, 0.05, pos.z);
+      slashRoot.rotation.y = Math.random() * Math.PI;
+
+      // 3 أخاديد متقاطعة محفورة في أرضية وجدران القصر
+      for (let i = 0; i < 3; i++) {
+        const trench = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.09, 3.6 + i * 0.5),
+          mats.charredCavity
+        );
+        trench.position.set((i - 1) * 0.75, 0.02, 0);
+        trench.rotation.y = (i - 1) * 0.42;
+        slashRoot.add(trench);
+
+        const glowLine = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.1, 3.5 + i * 0.5),
+          mats.moltenEdge
+        );
+        glowLine.position.copy(trench.position);
+        glowLine.position.y = 0.03;
+        glowLine.rotation.y = trench.rotation.y;
+        slashRoot.add(glowLine);
+      }
+
+      // حلقات سلاسل قرمزية محطمة مغروسة داخل الصخر
+      const linkGeo = new THREE.TorusGeometry(0.18, 0.045, 6, 12);
+      for (let i = 0; i < 5; i++) {
+        const link = new THREE.Mesh(linkGeo, mats.embeddedChain);
+        link.position.set(
+          (Math.random() - 0.5) * 2.2,
+          0.12 + i * 0.05,
+          (Math.random() - 0.5) * 2.2
+        );
+        link.rotation.set(0.8, i * 0.9, 0.4);
+        slashRoot.add(link);
+      }
+
+      // شظايا رخامية مقطوعة
+      const slabGeo = new THREE.BoxGeometry(0.45, 0.16, 0.35);
+      for (let i = 0; i < 5; i++) {
+        const slab = new THREE.Mesh(slabGeo, mats.brokenStone);
+        slab.position.set(
+          (Math.random() - 0.5) * 2.8,
+          0.12,
+          (Math.random() - 0.5) * 2.8
+        );
+        slab.rotation.set(0.35, Math.random() * 3, -0.3);
+        slashRoot.add(slab);
+      }
+
+      dmgGroup.add(slashRoot);
+    } else if (damageType === "ritual_crush") {
+      // 3. انهيار وخسف أرضي عميق من طقس السحق + ألواح رخامية مكسورة مرتفعة للأعلى
+      const craterRoot = new THREE.Group();
+      craterRoot.position.set(pos.x, 0.02, pos.z);
+
+      // فوهة الخسف الداكنة المركزية
+      const pit = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.8, 2.2, 0.14, 16),
+        mats.charredCavity
+      );
+      pit.position.y = 0.03;
+      craterRoot.add(pit);
+
+      // حلقات تشقق قرمزية مشعة داخل الخسف
+      const crackRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 2.95, 16),
+        mats.moltenEdge
+      );
+      crackRing.rotation.x = -Math.PI / 2;
+      crackRing.position.y = 0.105;
+      craterRoot.add(crackRing);
+
+      // 10 ألواح رخامية مكسورة ومرتفعة بزاوية حادة حول حافة الخسف
+      const brokenTileGeo = new THREE.BoxGeometry(1.15, 0.24, 0.95);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const r = 2.65 + (i % 2) * 0.35;
+        const slab = new THREE.Mesh(brokenTileGeo, mats.brokenStone);
+        slab.position.set(Math.cos(a) * r, 0.22, Math.sin(a) * r);
+        slab.rotation.y = -a;
+        slab.rotation.z = 0.42 + (i % 3) * 0.12;
+        craterRoot.add(slab);
+      }
+
+      dmgGroup.add(craterRoot);
+    }
+
+    registerDamageGroup(dmgGroup);
+  }
+
+  // =========================================================================
+  // 6) حالة البوابة والتحديث وحل التصادمات
   // =========================================================================
   let gateTargetOpen = false;
   let gateOpenProgress = 0;
@@ -835,7 +1017,6 @@ export function createForestWorld(scene) {
   function resolveCollisions(pos, entityRadius = 0.6) {
     if (!pos) return;
 
-    // 1. تصادم الأعمدة الأسطوانية
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
       const dx = pos.x - c.x;
@@ -850,7 +1031,6 @@ export function createForestWorld(scene) {
       }
     }
 
-    // 2. تصادم الجدران والبوابة والمنصة
     for (let i = 0; i < boxColliders.length; i++) {
       const b = boxColliders[i];
       if (!b.enabled) continue;
@@ -868,7 +1048,6 @@ export function createForestWorld(scene) {
           pos.x += (dx / dist) * overlap;
           pos.z += (dz / dist) * overlap;
         } else {
-          // في حال كان المركز داخل الصندوق
           const leftPen = Math.abs(pos.x - b.minX);
           const rightPen = Math.abs(b.maxX - pos.x);
           const topPen = Math.abs(pos.z - b.minZ);
@@ -886,7 +1065,6 @@ export function createForestWorld(scene) {
   function updateTraps(dt, playerPos, onHitPlayer) {
     elapsedTime += dt;
 
-    // تحريك البوابة الحديدية بسلاسة عند الفتح أو الإغلاق
     const target = gateTargetOpen ? 1 : 0;
     gateOpenProgress += (target - gateOpenProgress) * Math.min(1, dt * 3.2);
     const swingAngle = gateOpenProgress * (Math.PI * 0.48);
@@ -896,7 +1074,6 @@ export function createForestWorld(scene) {
     gateSealRing.visible = gateOpenProgress < 0.92;
     gateDoorCollider.enabled = gateOpenProgress < 0.78;
 
-    // وميض المشاعل ودوران الثريات الخفيف
     for (let i = 0; i < torchFlames.length; i++) {
       const f = torchFlames[i];
       const pulse = 0.88 + Math.sin(elapsedTime * 11 + i * 1.7) * 0.18;
@@ -906,7 +1083,6 @@ export function createForestWorld(scene) {
       chandeliers[i].rotation.y += dt * 0.18;
     }
 
-    // تحديث جميع الأفخاخ وفحص إصابة اللاعب
     for (let i = 0; i < traps.length; i++) {
       const t = traps[i];
 
@@ -919,12 +1095,10 @@ export function createForestWorld(scene) {
           t.borderMat.color.setHex(0x475569);
           spikeY = -1.25;
         } else if (cycle < 2.6) {
-          // مرحلة التحذير
           const warnPulse = Math.sin(elapsedTime * 22) > 0;
           t.borderMat.color.setHex(warnPulse ? 0xff4500 : 0xffbe0b);
           spikeY = -0.95;
         } else {
-          // مرحلة الاندفاع القاتل
           t.borderMat.color.setHex(0xff1e42);
           const extend = Math.min(1, (cycle - 2.6) / 0.14);
           spikeY = -1.25 + extend * 1.25;
@@ -949,7 +1123,6 @@ export function createForestWorld(scene) {
         if (cycle < 1.8) {
           for (const b of t.beams) b.visible = false;
         } else if (cycle < 2.8) {
-          // تحذير بالشرر قبل إطلاق اللهب
           for (const b of t.beams) {
             b.visible = true;
             b.scale.set(0.35, 0.25, 0.35);
@@ -973,7 +1146,8 @@ export function createForestWorld(scene) {
           onHitPlayer?.(t.damage, t.label, t.x, t.z);
         }
       } else if (t.type === "saw") {
-        const sawX = Math.sin(elapsedTime * t.speedMult + t.phaseOffset) * t.amplitude;
+        const sawX =
+          Math.sin(elapsedTime * t.speedMult + t.phaseOffset) * t.amplitude;
         t.sawPivot.position.x = sawX;
         t.sawPivot.rotation.z -= dt * 15;
 
@@ -1004,7 +1178,6 @@ export function createForestWorld(scene) {
   }
 
   function update(dt) {
-    // في حال استُدعيت update(dt) مباشرة من main.js بدون تمرير اللاعب
     updateTraps(dt, null, null);
   }
 
@@ -1015,7 +1188,8 @@ export function createForestWorld(scene) {
     update,
     updateTraps,
     setGateOpen,
-    isGateOpen: () => gateTargetOpen
+    isGateOpen: () => gateTargetOpen,
+    addPersistentDamage
   };
 }
 
