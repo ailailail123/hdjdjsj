@@ -3,9 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Crimson Blade: القصر</title>
+  <title>Crimson Blade: Anime Souls 3D</title>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+      "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
       margin: 0;
       padding: 0;
@@ -33,21 +44,22 @@
       align-items: center;
       justify-content: center;
       padding: 18px;
-      background: rgba(9, 6, 13, 0.78);
+      background: rgba(9, 6, 13, 0.72);
+      backdrop-filter: blur(4px);
     }
     #boot-card {
       width: 100%;
-      max-width: 440px;
+      max-width: 450px;
       background: rgba(18, 14, 26, 0.96);
       border: 1px solid rgba(255, 42, 85, 0.55);
-      border-radius: 16px;
-      padding: 20px;
+      border-radius: 18px;
+      padding: 22px;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
     }
     #boot-title {
-      margin: 0 0 8px;
-      font-size: 20px;
+      margin: 0 0 6px;
+      font-size: 21px;
       font-weight: 800;
       color: #fff;
     }
@@ -57,14 +69,14 @@
       color: #cbd5e1;
     }
     #boot-counter-box {
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(15, 23, 42, 0.94);
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 12px;
       padding: 12px;
       margin-bottom: 14px;
       text-align: right;
       font-size: 13px;
-      line-height: 1.7;
+      line-height: 1.75;
       word-break: break-word;
     }
     #boot-progress-wrap {
@@ -76,15 +88,15 @@
       margin-bottom: 16px;
     }
     #boot-progress-bar {
-      width: 5%;
+      width: 4%;
       height: 100%;
-      background: linear-gradient(90deg, #ff1e42, #fb7185);
+      background: linear-gradient(90deg, #ff1e42, #38bdf8);
       transition: width 0.2s ease;
     }
     #start-adventure-btn {
       display: none;
       width: 100%;
-      padding: 13px 18px;
+      padding: 14px 18px;
       border: none;
       border-radius: 12px;
       background: linear-gradient(135deg, #e11d48, #be123c);
@@ -92,6 +104,7 @@
       font-size: 16px;
       font-weight: 800;
       cursor: pointer;
+      box-shadow: 0 8px 24px rgba(225, 29, 72, 0.45);
     }
     #hud-layer {
       position: fixed;
@@ -116,26 +129,44 @@
       border-radius: 12px;
       padding: 10px 12px;
       font-size: 12px;
-      min-width: 165px;
+      min-width: 170px;
+    }
+    .hud-right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-end;
+      pointer-events: auto;
+    }
+    .bag-btn {
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid rgba(255, 42, 85, 0.55);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
     }
     .bar-track {
-      height: 8px;
+      height: 7px;
       background: rgba(255, 255, 255, 0.12);
       border-radius: 999px;
       overflow: hidden;
-      margin: 4px 0 8px;
+      margin: 3px 0 7px;
     }
     .bar-hp { height: 100%; width: 100%; background: #ef4444; }
     .bar-mp { height: 100%; width: 100%; background: #3b82f6; }
+    .bar-xp { height: 100%; width: 0%; background: #f59e0b; }
     #joystick-zone {
       position: absolute;
       bottom: 24px;
       right: 24px;
-      width: 124px;
-      height: 124px;
+      width: 126px;
+      height: 126px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       pointer-events: auto;
       touch-action: none;
     }
@@ -143,11 +174,11 @@
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 46px;
-      height: 46px;
-      margin: -23px 0 0 -23px;
+      width: 48px;
+      height: 48px;
+      margin: -24px 0 0 -24px;
       border-radius: 50%;
-      background: rgba(255, 42, 85, 0.78);
+      background: rgba(255, 42, 85, 0.82);
       border: 2px solid #fff;
       pointer-events: none;
     }
@@ -169,15 +200,52 @@
       font-weight: 700;
       cursor: pointer;
       touch-action: manipulation;
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.9);
     }
-    .skill-btn { padding: 10px 12px; font-size: 12px; border-color: rgba(255, 42, 85, 0.65); }
+    .pad-btn:active { transform: scale(0.95); }
+    .skill-btn {
+      padding: 10px 11px;
+      font-size: 11px;
+      border-color: rgba(255, 42, 85, 0.7);
+      min-width: 72px;
+    }
     .main-actions { display: flex; gap: 10px; }
-    .dash-btn { padding: 12px 14px; font-size: 13px; background: rgba(30, 41, 59, 0.92); }
-    .atk-btn { padding: 14px 20px; font-size: 14px; background: linear-gradient(135deg, #e11d48, #9f1239); }
+    .dash-btn { padding: 13px 16px; font-size: 13px; background: rgba(30, 41, 59, 0.94); }
+    .atk-btn { padding: 15px 22px; font-size: 15px; background: linear-gradient(135deg, #e11d48, #9f1239); }
+    #bag-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(9, 6, 13, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    #bag-card {
+      width: 100%;
+      max-width: 420px;
+      background: #14101f;
+      border: 1px solid rgba(255, 42, 85, 0.5);
+      border-radius: 16px;
+      padding: 18px;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .bag-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.65);
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
     #toast-banner {
       position: fixed;
-      top: 68px;
+      top: 72px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 60;
@@ -199,9 +267,9 @@
 
   <div id="boot-screen">
     <div id="boot-card">
-      <h1 id="boot-title">Crimson Blade: القصر</h1>
-      <p id="boot-sub">لن يُفتح زر البدء حتى يكتمل تحميل جميع الملفات والشخصية</p>
-      <div id="boot-counter-box">⏳ جاري بدء تشغيل المحرك وقراءة الملفات...</div>
+      <h1 id="boot-title">Crimson Blade: Anime Souls 3D</h1>
+      <p id="boot-sub">عدّاد البيانات الحقيقي — يفتح زر البدء فور اكتمال جميع الملفات</p>
+      <div id="boot-counter-box">⏳ جاري تهيئة المحرك وقراءة الملفات...</div>
       <div id="boot-progress-wrap">
         <div id="boot-progress-bar"></div>
       </div>
@@ -212,13 +280,18 @@
   <div id="hud-layer">
     <div id="hud-top">
       <div class="hud-box">
-        <div>المستوى: <b id="hud-level">1</b> | الأرواح: <b id="hud-souls">0</b></div>
+        <div>المستوى: <b id="hud-level">1</b> | الأرواح: <b id="hud-souls">0</b> | السلاح: Lv.<b id="hud-wlv">1</b></div>
         <div>الصحة: <span id="hud-hp-txt">100/100</span></div>
         <div class="bar-track"><div id="hud-hp-bar" class="bar-hp"></div></div>
         <div>الطاقة: <span id="hud-mp-txt">80/80</span></div>
         <div class="bar-track"><div id="hud-mp-bar" class="bar-mp"></div></div>
+        <div>الخبرة: <span id="hud-xp-txt">0/100</span></div>
+        <div class="bar-track" style="margin-bottom:0;"><div id="hud-xp-bar" class="bar-xp"></div></div>
       </div>
-      <div class="hud-box" id="hud-status">الغرفة 1 — القاعة الملكية</div>
+      <div class="hud-right-col">
+        <div class="hud-box" id="hud-status">الغرفة 1 — القاعة الملكية</div>
+        <button class="bag-btn" id="btn-open-bag" type="button">🎒 الحقيبة</button>
+      </div>
     </div>
 
     <div id="joystick-zone"><div id="joystick-knob"></div></div>
@@ -236,11 +309,20 @@
     </div>
   </div>
 
+  <div id="bag-modal">
+    <div id="bag-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <b style="font-size:16px;">🎒 الحقيبة والعتاد</b>
+        <button class="pad-btn" id="btn-close-bag" style="padding:6px 12px;" type="button">إغلاق</button>
+      </div>
+      <div id="bag-items-list"></div>
+    </div>
+  </div>
+
   <script>
-    // التقاط أي خطأ في تحميل الوحدات أو تشغيل السكربت وعرضه فوراً داخل صندوق التحميل
     window.__bootErrors = [];
     window.addEventListener("error", function (ev) {
-      var msg = (ev && (ev.message || (ev.error && ev.error.message))) || "خطأ غير معروف في تحميل الملفات";
+      var msg = (ev && (ev.message || (ev.error && ev.error.message))) || "خطأ غير معروف";
       var src = (ev && ev.filename) ? ev.filename.split("/").pop() : "";
       var line = (ev && ev.lineno) ? ":" + ev.lineno : "";
       window.__bootErrors.push((src ? src + line + " — " : "") + msg);
@@ -255,6 +337,6 @@
     });
   </script>
 
-  <script type="module" src="./src/main.js?v=20261212_r1"></script>
+  <script type="module" src="./src/main.js?v=20261212_importmap"></script>
 </body>
 </html>
