@@ -1,155 +1,180 @@
-// =========================================
-// src/config.js
-// إعدادات التوازن، التلفيل، المهارات، والحقيبة
-// =========================================
-
 export const GAME_CONFIG = {
   world: {
-    arenaRadius: 34,
-    fogColor: 0x18222d,
-    fogNear: 14,
-    fogFar: 62,
-    ambientColor: 0x8fa8c8,
-    ambientIntensity: 0.75,
-    sunColor: 0xffe4b5,
-    sunIntensity: 1.65,
+    arenaRadius: 85,
+    fogColor: 0x120b18,
+    fogDensity: 0.0085,
+    ambientColor: 0x625270,
+    ambientIntensity: 1.0,
+    dirLightColor: 0xffd7a8,
+    dirLightIntensity: 1.25
   },
 
   player: {
-    baseLevel: 1,
     baseHp: 100,
     baseMp: 80,
-    mpRegenPerSec: 6,
-    hpRegenOutOfCombat: 2.5,
-    baseWalkSpeed: 7.5,
-    sprintMultiplier: 1.35,
-    baseAtk: 16,
-    baseDef: 5,
-    dashSpeed: 24,
-    dashDuration: 0.18,
-    dashCooldown: 1.35,
-    dashMpCost: 0,
-    cameraDistance: 6.2,
-    minCameraDistance: 3.2,
-    maxCameraDistance: 10.5,
-    cameraHeightOffset: 1.65,
+    baseAttack: 18,
+    baseDefense: 6,
+    moveSpeed: 7.4,
+    dashSpeed: 18.0,
+    dashDuration: 0.22,
+    dashCooldown: 1.05,
+    dashMpCost: 12,
+    jumpForce: 9.2,
+    gravity: 24.0,
+    hpRegen: 2.2,
+    mpRegen: 5.5,
+    spawnPos: { x: 0, y: 0, z: 12 }
   },
 
   progression: {
-    // معادلة XP متوازنة: ليست سريعة جداً ولا بطيئة جداً
-    baseXpToNextLevel: 100,
-    xpGrowthFactor: 1.28,
-    weaponXpPerKill: 35,
-    weaponXpToNextLevel: 100,
-    weaponXpGrowth: 1.35,
+    baseXpToLevel: 100,
+    xpGrowth: 1.35,
+    hpPerLevel: 15,
+    mpPerLevel: 10,
+    attackPerLevel: 4,
+    defensePerLevel: 2,
+    killsPerWeaponLevel: 3,
+    skills: [
+      {
+        id: "skill1",
+        name: "شقّ القمر القرمزي",
+        mpCost: 18,
+        cooldown: 2.5,
+        damageMultiplier: 1.75,
+        range: 4.5,
+        unlockWeaponLevel: 1
+      },
+      {
+        id: "skill2",
+        name: "زوبعة النصل المظلم",
+        mpCost: 28,
+        cooldown: 4.5,
+        damageMultiplier: 2.35,
+        range: 5.2,
+        unlockWeaponLevel: 2
+      },
+      {
+        id: "skill3",
+        name: "إعدام الأرواح",
+        mpCost: 42,
+        cooldown: 7.0,
+        damageMultiplier: 3.2,
+        range: 6.2,
+        unlockWeaponLevel: 3
+      }
+    ]
   },
 
-  // القدرات المقفلة التي تُفتح مع ارتفاع مستوى السلاح
-  skills: [
-    {
-      id: 1,
-      name: "اندفاع البرق",
-      icon: "⚡",
-      requiredWeaponLevel: 2,
-      mpCost: 18,
-      cooldown: 3.5,
-      damageMultiplier: 1.85,
-      range: 5.5,
-      color: 0x38bdf8,
-    },
-    {
-      id: 2,
-      name: "عاصفة القرمزي",
-      icon: "🔥",
-      requiredWeaponLevel: 4,
-      mpCost: 30,
-      cooldown: 5.5,
-      damageMultiplier: 2.6,
-      range: 6.5,
-      color: 0xf97316,
-    },
-    {
-      id: 3,
-      name: "قطع الظلال",
-      icon: "🌑",
-      requiredWeaponLevel: 6,
-      mpCost: 45,
-      cooldown: 8.0,
-      damageMultiplier: 3.6,
-      range: 8.0,
-      color: 0xa855f7,
-    },
-  ],
-
-  // إعدادات وحوش الغابة المستوى 1
   monsterTemplate: {
-    name: "حارس الغابة الظلي",
+    name: "ذئب متحول",
     level: 1,
-    maxHp: 52,
-    atk: 9,
-    moveSpeed: 4.2,
-    aggroRange: 12.5,
-    attackRange: 2.2,
-    attackCooldown: 1.6,
-    xpReward: 28,
-    respawnDelay: 6.0,
-    count: 6,
+    maxHp: 95,
+    attack: 14,
+    speed: 4.5,
+    aggroRange: 22,
+    attackRange: 2.4,
+    attackCooldown: 1.45,
+    xpReward: 45,
+    respawnDelay: 12,
+    count: 3
   },
 
-  // العناصر المتوفرة في الحقيبة
+  palace: {
+    room1: {
+      name: "القاعة الملكية الأولى",
+      werewolf: {
+        name: "ذئب متحول",
+        level: 1,
+        maxHp: 95,
+        attack: 14,
+        speed: 4.5,
+        aggroRange: 24,
+        attackRange: 2.45,
+        attackCooldown: 1.4,
+        xpReward: 45,
+        count: 3
+      }
+    },
+    room2: {
+      name: "قاعة العرش المظلمة",
+      giantBat: {
+        name: "خفاش شيطاني عملاق",
+        level: 2,
+        maxHp: 145,
+        attack: 22,
+        speed: 5.4,
+        aggroRange: 28,
+        attackRange: 2.55,
+        attackCooldown: 1.3,
+        xpReward: 75,
+        count: 3
+      }
+    },
+    traps: {
+      spikeDamage: 15,
+      flameDamage: 18,
+      sawDamage: 22,
+      pendulumDamage: 25,
+      respawnWaveDelay: 14
+    }
+  },
+
   itemsCatalog: [
     {
       id: "starter_blade",
       name: "نصل المبتدئ",
+      type: "weapon",
       slot: "weapon",
-      desc: "سيف مستوى 1 متوازن للقتال الأساسي في الغابة.",
-      atkBonus: 0,
-      defBonus: 0,
-      spdBonus: 0,
-      bladeColor: 0xdbeafe,
+      attackBonus: 4,
+      defenseBonus: 0,
+      speedBonus: 0,
+      bladeColor: 0xdbe7f4,
       glowColor: 0x60a5fa,
+      description: "نصل فولاذي متوازن لبداية المغامرة داخل القصر."
     },
     {
-      id: "crimson_katana",
+      id: "crimson_blade",
       name: "نصل الشفق القرمزي",
+      type: "weapon",
       slot: "weapon",
-      desc: "نصل حاد يعزز قوة الهجوم وسرعة الضربة.",
-      atkBonus: 8,
-      defBonus: 0,
-      spdBonus: 0.05,
-      bladeColor: 0xfecdd3,
-      glowColor: 0xf43f5e,
+      attackBonus: 12,
+      defenseBonus: 2,
+      speedBonus: 0.2,
+      bladeColor: 0xff2a55,
+      glowColor: 0xff1e42,
+      description: "سيف ملعون يتوهج بطاقة قرمزية حادة تفتك بالوحوش."
     },
     {
-      id: "iron_pauldrons",
+      id: "iron_pauldron",
       name: "درع الكتف الحديدي",
+      type: "armor",
       slot: "armor",
-      desc: "أكتاف ودروع معدنية تزيد الدفاع وتظهر بوضوح على الشخصية.",
-      atkBonus: 0,
-      defBonus: 12,
-      spdBonus: -0.04,
-      armorColor: 0x475569,
-      accentColor: 0xcbd5e1,
+      attackBonus: 0,
+      defenseBonus: 6,
+      speedBonus: 0,
+      armorColor: 0x3f4756,
+      description: "صفائح معدنية مقوّاة تخفف ضرر المخالب والأفخاخ."
     },
     {
-      id: "shadow_mantle",
-      name: "عباءة الظل الصقيلة",
+      id: "shadow_cloak",
+      name: "عباءة الظل الملكية",
+      type: "armor",
       slot: "armor",
-      desc: "درع خفيف متوازن يزيد الدفاع ويحافظ على خفة الحركة.",
-      atkBonus: 2,
-      defBonus: 9,
-      spdBonus: 0.06,
-      armorColor: 0x1e293b,
-      accentColor: 0xe11d48,
+      attackBonus: 3,
+      defenseBonus: 11,
+      speedBonus: 0.35,
+      armorColor: 0x22162b,
+      description: "رداء قتالي داكن يمنح خفة حركة وحماية عالية."
     },
     {
       id: "wind_charm",
       name: "تميمة الريح",
+      type: "accessory",
       slot: "accessory",
-      desc: "تزيد سرعة الحركة وتمنح خفة إضافية أثناء الـ Dash.",
-      atkBonus: 2,
-      defBonus: 2,
-      spdBonus: 0.12,
-    },
-  ],
+      attackBonus: 4,
+      defenseBonus: 3,
+      speedBonus: 0.65,
+      description: "تميمة قديمة تزيد سرعة الجري والاندفاع لتفادي الأفخاخ."
+    }
+  ]
 };
