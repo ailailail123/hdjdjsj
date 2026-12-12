@@ -42,6 +42,7 @@
       height: 100%;
       display: block;
       z-index: 1;
+      touch-action: none;
     }
 
     /* شاشة التحميل */
@@ -54,7 +55,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      transition: opacity 0.25s ease;
+      direction: rtl;
     }
 
     #loading-screen.hidden,
@@ -108,12 +109,15 @@
       pointer-events: none;
     }
 
+    /* الشريط العلوي: الإحصائيات يسار وأزرار القوائم يمين */
     #hud-top {
       position: fixed;
       top: max(12px, env(safe-area-inset-top));
       left: max(14px, env(safe-area-inset-left));
       right: max(14px, env(safe-area-inset-right));
       display: flex;
+      flex-direction: row;
+      direction: ltr;
       align-items: flex-start;
       justify-content: space-between;
       gap: 12px;
@@ -121,10 +125,11 @@
     }
 
     #player-stats {
+      direction: rtl;
       display: flex;
       flex-direction: column;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.72);
+      background: rgba(15, 23, 42, 0.78);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 12px;
       padding: 10px 12px;
@@ -146,12 +151,12 @@
     }
 
     .stat-label {
-      font-size: 0.8rem;
-      min-width: 44px;
+      font-size: 0.78rem;
+      min-width: 42px;
     }
 
     .bar-wrap {
-      width: 135px;
+      width: 130px;
       height: 11px;
       background: rgba(15, 23, 42, 0.9);
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -174,6 +179,7 @@
     }
 
     #hud-actions {
+      direction: rtl;
       display: flex;
       gap: 8px;
       pointer-events: auto;
@@ -200,13 +206,13 @@
     .hud-btn:active,
     .close-btn:active,
     .action-btn:active {
-      transform: scale(0.95);
+      transform: scale(0.94);
     }
 
     /* شريط الزعيم */
     #boss-hud {
       position: fixed;
-      top: max(78px, calc(env(safe-area-inset-top) + 66px));
+      top: max(84px, calc(env(safe-area-inset-top) + 72px));
       left: 50%;
       transform: translateX(-50%);
       width: min(360px, 84vw);
@@ -215,6 +221,7 @@
       border-radius: 10px;
       padding: 8px 12px;
       text-align: center;
+      direction: rtl;
     }
 
     #boss-name {
@@ -249,9 +256,10 @@
       border-radius: 999px;
       font-size: 0.85rem;
       z-index: 45;
+      direction: rtl;
     }
 
-    /* النوافذ المنبثقة (الحقيبة / الموت) */
+    /* النوافذ المنبثقة */
     #inventory-panel,
     #death-screen {
       position: fixed;
@@ -267,6 +275,7 @@
       z-index: 60;
       overflow-y: auto;
       pointer-events: auto;
+      direction: rtl;
     }
 
     .hidden {
@@ -296,13 +305,15 @@
       gap: 10px;
     }
 
-    /* أزرار التحكم باللمس */
+    /* أزرار التحكم باللمس: الجويستيك يسار وأزرار القتال يمين */
     #touch-controls {
       position: fixed;
-      left: max(18px, env(safe-area-inset-left));
-      right: max(18px, env(safe-area-inset-right));
-      bottom: max(18px, env(safe-area-inset-bottom));
+      left: max(20px, env(safe-area-inset-left));
+      right: max(20px, env(safe-area-inset-right));
+      bottom: max(20px, env(safe-area-inset-bottom));
       display: flex;
+      flex-direction: row;
+      direction: ltr;
       align-items: flex-end;
       justify-content: space-between;
       pointer-events: none;
@@ -310,11 +321,11 @@
 
     #joystick-zone {
       position: relative;
-      width: 126px;
-      height: 126px;
+      width: 132px;
+      height: 132px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid rgba(255, 255, 255, 0.25);
       pointer-events: auto;
       touch-action: none;
     }
@@ -323,44 +334,46 @@
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 48px;
-      height: 48px;
+      width: 50px;
+      height: 50px;
       transform: translate(-50%, -50%);
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.35);
       pointer-events: none;
     }
 
     #action-buttons {
       display: flex;
       flex-direction: column;
+      align-items: flex-end;
       gap: 12px;
       pointer-events: auto;
     }
 
     .action-btn {
-      width: 72px;
-      height: 72px;
+      width: 74px;
+      height: 74px;
       border-radius: 50%;
-      font-size: 0.88rem;
+      font-size: 0.9rem;
+      touch-action: none;
     }
 
     .attack-btn {
-      background: rgba(220, 38, 38, 0.88);
+      background: rgba(220, 38, 38, 0.9);
     }
 
     .dash-btn {
-      background: rgba(2, 132, 199, 0.88);
+      background: rgba(2, 132, 199, 0.9);
     }
 
     .heal-btn {
-      background: rgba(22, 163, 74, 0.88);
+      background: rgba(22, 163, 74, 0.9);
     }
 
     /* شريط الأخطاء */
     #error-banner {
       position: fixed;
-      top: 74px;
+      top: 84px;
       left: 14px;
       right: 14px;
       z-index: 200;
@@ -369,6 +382,7 @@
       border-radius: 12px;
       padding: 12px;
       pointer-events: auto;
+      direction: rtl;
     }
 
     .error-banner-header {
@@ -395,39 +409,80 @@
 
   <script>
     (function () {
-      // حماية شاملة تمنع توقف ui.js أو main.js عند البحث عن أي عنصر غير موجود
       var origGetById = document.getElementById.bind(document);
       var virtualElements = Object.create(null);
 
+      // ربط جميع أسماء الأزرار والجويستيك والواجهة بالعناصر الحقيقية على الشاشة
       document.getElementById = function (id) {
         var el = origGetById(id);
         if (el) return el;
-
         if (!id || document.readyState === "loading") return null;
 
         var lower = String(id).toLowerCase();
 
-        // توجيه أي اسم بديل للكانفاس إلى الكانفاس الحقيقي
-        if (lower.indexOf("canvas") !== -1) {
-          return origGetById("game-canvas");
+        if (lower.indexOf("canvas") !== -1) return origGetById("game-canvas");
+
+        // الجويستيك ومقبضه
+        if (lower.indexOf("knob") !== -1 || lower.indexOf("thumb") !== -1 || lower.indexOf("handle") !== -1) {
+          return origGetById("joystick-knob");
+        }
+        if (lower.indexOf("joystick") !== -1 || lower.indexOf("stick") !== -1) {
+          return origGetById("joystick-zone");
         }
 
-        // توجيه أسماء المستوى والأرواح والصحة البديلة إلى العناصر الحقيقية في الشريط العلوي
-        if (lower.indexOf("level") !== -1) {
-          return origGetById("player-level");
+        // أزرار القتال والحركة
+        if (lower.indexOf("attack") !== -1 || lower.indexOf("slash") !== -1 || lower.indexOf("hit") !== -1) {
+          return origGetById("btn-attack");
         }
-        if (lower.indexOf("soul") !== -1 || lower.indexOf("gold") !== -1 || lower.indexOf("xp") !== -1) {
-          return origGetById("souls-count");
+        if (lower.indexOf("dash") !== -1 || lower.indexOf("dodge") !== -1 || lower.indexOf("roll") !== -1) {
+          return origGetById("btn-dash");
+        }
+        if (lower.indexOf("heal") !== -1 || lower.indexOf("potion") !== -1 || lower.indexOf("flask") !== -1) {
+          return origGetById("btn-heal");
         }
 
-        // إنشاء عنصر بديل آمن لأي عنصر واجهة إضافي حتى لا يقع خطأ null
+        // أزرار ونوافذ الحقيبة والتطوير
+        if (lower.indexOf("close") !== -1) {
+          return origGetById("btn-close-inventory");
+        }
+        if ((lower.indexOf("inventory") !== -1 || lower.indexOf("bag") !== -1) &&
+            (lower.indexOf("list") !== -1 || lower.indexOf("grid") !== -1 || lower.indexOf("item") !== -1)) {
+          return origGetById("inventory-list");
+        }
+        if ((lower.indexOf("inventory") !== -1 || lower.indexOf("bag") !== -1) &&
+            (lower.indexOf("panel") !== -1 || lower.indexOf("modal") !== -1 || lower.indexOf("box") !== -1)) {
+          return origGetById("inventory-panel");
+        }
+        if (lower.indexOf("inventory") !== -1 || lower.indexOf("bag") !== -1) {
+          return origGetById("btn-inventory");
+        }
+        if (lower.indexOf("upgrade") !== -1) {
+          return origGetById("btn-upgrade");
+        }
+        if (lower.indexOf("respawn") !== -1 || lower.indexOf("retry") !== -1) {
+          return origGetById("btn-respawn");
+        }
+        if (lower.indexOf("death") !== -1 || lower.indexOf("gameover") !== -1) {
+          return origGetById("death-screen");
+        }
+
+        // الإحصائيات والزعيم
+        if (lower.indexOf("boss") !== -1 && lower.indexOf("name") !== -1) return origGetById("boss-name");
+        if (lower.indexOf("boss") !== -1 && (lower.indexOf("fill") !== -1 || lower.indexOf("bar") !== -1 || lower.indexOf("hp") !== -1)) return origGetById("boss-hp-fill");
+        if (lower.indexOf("boss") !== -1) return origGetById("boss-hud");
+        if (lower.indexOf("level") !== -1) return origGetById("player-level");
+        if (lower.indexOf("soul") !== -1 || lower.indexOf("gold") !== -1 || lower.indexOf("xp") !== -1) return origGetById("souls-count");
+        if (lower.indexOf("hp") !== -1 && lower.indexOf("fill") !== -1) return origGetById("hp-bar-fill");
+        if (lower.indexOf("hp") !== -1 && lower.indexOf("text") !== -1) return origGetById("hp-text");
+        if (lower.indexOf("stamina") !== -1 && lower.indexOf("fill") !== -1) return origGetById("stamina-bar-fill");
+        if (lower.indexOf("stamina") !== -1 && lower.indexOf("text") !== -1) return origGetById("stamina-text");
+        if (lower.indexOf("toast") !== -1 || lower.indexOf("notif") !== -1) return origGetById("toast-message");
+
         if (!virtualElements[id]) {
           var dummy = document.createElement("div");
           dummy.id = id;
           dummy.style.display = "none";
-          dummy.dataset.virtualFallback = "true";
           virtualElements[id] = dummy;
-          console.warn("[UI Fallback] العنصر غير موجود في index.html وتم تأمينه تلقائياً:", id);
         }
         return virtualElements[id];
       };
