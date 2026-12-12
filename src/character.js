@@ -1,7 +1,7 @@
 // =========================================
 // src/character.js
-// نظام الهيكل العظمي التلقائي (22 مفصل) بمقياس دقيق (1.75m)
-// وتحميل فوري سريع مع حفظ في الكاش وحركة كاملة للمفاصل والشعر والسيف
+// نظام الهيكل العظمي التلقائي (22 مفصل) + رمش العينين + مشية أنمي متزنة
+// وقفزة أنمي متعددة المراحل (Anticipation -> Launch -> Landing) بدون تداخل
 // =========================================
 
 import * as THREE from "three";
@@ -16,12 +16,12 @@ const FALLBACK_PATHS = [
   "./makima.glb",
 ];
 
-const TARGET_HEIGHT = 1.75; // الطول الطبيعي الدقيق للشخصية بالأمتار
+const TARGET_HEIGHT = 1.75;
 const FRONT_Y_OFFSET = 0;
-const MAX_TEXTURE_SIZE = 512; // سرعة تحميل فائقة وحماية كاملة لذاكرة الآيباد
+const MAX_TEXTURE_SIZE = 512;
 
 // =========================================
-// 1. بناء الهيكل العظمي التلقائي وربط الأوزان بمقياس موحد (1.75m)
+// 1. بناء الهيكل العظمي التلقائي وربط الأوزان بدقة دون تداخل
 // =========================================
 function buildProceduralRigAndSkin(model) {
   model.updateMatrixWorld(true);
@@ -35,7 +35,6 @@ function buildProceduralRigAndSkin(model) {
 
   if (sourceMeshes.length === 0) return null;
 
-  // 1. حساب الصندوق المحيط الإجمالي للمجسم الخام قبل أي تحجيم
   const rawBox = new THREE.Box3();
   const tempBox = new THREE.Box3();
   const modelInv = model.matrixWorld.clone().invert();
@@ -64,8 +63,7 @@ function buildProceduralRigAndSkin(model) {
 
   if (preparedParts.length === 0 || rawBox.isEmpty()) return null;
 
-  // 2. تطبيق التحجيم (1.75m) والتوسيط (X=0, Z=0, Y_min=0) مباشرة على نقاط الهندسة
-  // هذا يمنع تضخم SkinnedMesh نهائياً ويجعل العظام والمجسم بنفس الإحداثيات بالضبط!
+  // تطبيق التحجيم (1.75m) والتوسيط مباشرة على نقاط الهندسة
   const rawSize = new THREE.Vector3();
   const rawCenter = new THREE.Vector3();
   rawBox.getSize(rawSize);
@@ -94,18 +92,16 @@ function buildProceduralRigAndSkin(model) {
     }
   }
 
-  // إعادة ضبط تحويل الحاوية الأم إلى (1, 1, 1) لأن الهندسة أصبحت بالمقياس النهائي
   model.position.set(0, 0, 0);
   model.rotation.set(0, FRONT_Y_OFFSET, 0);
   model.scale.set(1, 1, 1);
   model.updateMatrixWorld(true);
 
   const minY = 0;
-  const maxY = TARGET_HEIGHT;
   const H = TARGET_HEIGHT;
 
-  // اكتشاف ارتفاع منطقة الحوض/تفرع الأرجل
-  let crotchY = H * 0.48;
+  // اكتشاف ارتفاع تفرع الأرجل بدقة
+  let crotchY = H * 0.485;
   const sliceCount = 24;
   for (let s = 0; s < sliceCount; s++) {
     const y0 = H * (0.38 + (s / sliceCount) * 0.22);
@@ -127,7 +123,7 @@ function buildProceduralRigAndSkin(model) {
     }
   }
 
-  const hipY = Math.min(H * 0.54, crotchY + H * 0.032);
+  const hipY = Math.min(H * 0.545, crotchY + H * 0.032);
   const kneeY = (hipY - minY) * 0.52;
   const ankleY = H * 0.045;
 
@@ -150,10 +146,10 @@ function buildProceduralRigAndSkin(model) {
     }
   }
 
-  const hipX = countHipX > 0 ? THREE.MathUtils.clamp(sumHipX / countHipX, 0.065, 0.12) : 0.088;
-  const ankleX = countAnkleX > 0 ? THREE.MathUtils.clamp(sumAnkleX / countAnkleX, 0.065, 0.13) : 0.092;
+  const hipX = countHipX > 0 ? THREE.MathUtils.clamp(sumHipX / countHipX, 0.068, 0.12) : 0.09;
+  const ankleX = countAnkleX > 0 ? THREE.MathUtils.clamp(sumAnkleX / countAnkleX, 0.068, 0.13) : 0.094;
 
-  // اكتشاف ارتفاع الرقبة والكتفين والرأس
+  // اكتشاف الرقبة والكتفين والرأس
   let neckY = H * 0.825;
   let minNeckHalfW = Infinity;
 
@@ -181,7 +177,29 @@ function buildProceduralRigAndSkin(model) {
   const spineY = hipY + (shoulderY - hipY) * 0.34;
   const headY = neckY + H * 0.038;
 
-  // حدود الجذع الخلفية لعزل الشعر الخلفي
+  // قياس حدود الرأس الأمامية لوضع جفني العينين بدقة للرمش
+  let headFrontZ = 0.085;
+  let headHalfW = 0.075;
+  let maxHeadZ = -Infinity;
+  let sumHeadSideX = 0;
+  let countHeadSide = 0;
+
+  for (let i = 0; i < allPositions.length; i += 3) {
+    const ax = Math.abs(allPositions[i]);
+    const y = allPositions[i + 1];
+    const z = allPositions[i + 2];
+    if (y > neckY + H * 0.045 && y < neckY + H * 0.115 && ax < 0.11) {
+      if (z > maxHeadZ && z < 0.15) maxHeadZ = z;
+      if (z > 0.02 && ax > 0.045) {
+        sumHeadSideX += ax;
+        countHeadSide++;
+      }
+    }
+  }
+  if (maxHeadZ > 0.04) headFrontZ = maxHeadZ;
+  if (countHeadSide > 0) headHalfW = THREE.MathUtils.clamp(sumHeadSideX / countHeadSide, 0.055, 0.09);
+
+  // حدود الجذع الخلفية لعزل الضفيرة
   let torsoBackZ = -0.065;
   let minTorsoZ = 0;
   for (let i = 0; i < allPositions.length; i += 3) {
@@ -196,13 +214,12 @@ function buildProceduralRigAndSkin(model) {
   }
   if (minTorsoZ < -0.03) torsoBackZ = minTorsoZ;
 
-  // اكتشاف مفاصل الذراعين (الكتف، المرفق، المعصم)
+  // اكتشاف مفاصل الذراعين
   function detectArmChain(sideSign) {
     const innerX = 0.135;
     const shoulderPts = [];
     const tipPoint = new THREE.Vector3(sideSign * 0.45, shoulderY - H * 0.25, 0);
     let maxDist = 0;
-
     const shoulderOrigin = new THREE.Vector3(sideSign * 0.145, shoulderY, 0);
 
     for (let i = 0; i < allPositions.length; i += 3) {
@@ -245,7 +262,7 @@ function buildProceduralRigAndSkin(model) {
   const rightArm = detectArmChain(-1);
   const leftArm = detectArmChain(1);
 
-  // اكتشاف مفاصل الشعر الخلفي الثلاثة
+  // اكتشاف مفاصل الضفيرة
   let lowestHairY = chestY;
   for (let i = 0; i < allPositions.length; i += 3) {
     const ax = Math.abs(allPositions[i]);
@@ -312,6 +329,41 @@ function buildProceduralRigAndSkin(model) {
 
   const skeleton = new THREE.Skeleton(bones);
 
+  // إضافة جفني العينين إلى عظمة الرأس (head) لتنفيذ رمش طبيعي كل بضع ثوانٍ
+  const eyelidMat = new THREE.MeshBasicMaterial({
+    color: 0xf4c7b0, // لون البشرة متطابق مع وجه ماكيما
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const eyeOffsetX = headHalfW * 0.44;
+  const eyeLocalY = (neckY + H * 0.076) - headY;
+  const eyeLocalZ = (headFrontZ - 0.008) - 0.01;
+
+  const eyelidGeom = new THREE.SphereGeometry(
+    0.0145,
+    10,
+    8,
+    0,
+    Math.PI * 2,
+    0,
+    Math.PI * 0.52
+  );
+  eyelidGeom.scale(1.25, 0.72, 0.75);
+
+  const rightEyelid = new THREE.Mesh(eyelidGeom, eyelidMat);
+  rightEyelid.position.set(-eyeOffsetX, eyeLocalY, eyeLocalZ);
+  rightEyelid.rotation.x = Math.PI * 0.42;
+  rightEyelid.scale.y = 0.05; // مفتوحة في البداية
+  rightEyelid.visible = false;
+  head.add(rightEyelid);
+
+  const leftEyelid = new THREE.Mesh(eyelidGeom, eyelidMat);
+  leftEyelid.position.set(eyeOffsetX, eyeLocalY, eyeLocalZ);
+  leftEyelid.rotation.x = Math.PI * 0.42;
+  leftEyelid.scale.y = 0.05;
+  leftEyelid.visible = false;
+  head.add(leftEyelid);
+
   const _segAB = new THREE.Vector3();
   const _segAP = new THREE.Vector3();
   function distToSegment(p, a, b) {
@@ -374,7 +426,7 @@ function buildProceduralRigAndSkin(model) {
       };
 
       const isArmZone =
-        ax > 0.125 && y > hipY - H * 0.06 && y < neckY + H * 0.025;
+        ax > 0.128 && y > hipY - H * 0.06 && y < neckY + H * 0.025;
 
       if (isArmZone) {
         const isRight = x < 0;
@@ -384,9 +436,9 @@ function buildProceduralRigAndSkin(model) {
         const bFore = isRight ? "forearmR" : "forearmL";
         const bHand = isRight ? "handR" : "handL";
 
-        const shoulderBlend = smoothstep(0.125, 0.165, ax);
-        addWeight("chest", (1 - shoulderBlend) * 0.75);
-        addWeight(bShoulder, (1 - shoulderBlend) * 0.25 + shoulderBlend * 0.12);
+        const shoulderBlend = smoothstep(0.128, 0.168, ax);
+        addWeight("chest", (1 - shoulderBlend) * 0.78);
+        addWeight(bShoulder, (1 - shoulderBlend) * 0.22 + shoulderBlend * 0.12);
 
         const dUpper = distToSegment(vPos, arm.shoulderPos, arm.elbowPos);
         const dFore = distToSegment(vPos, arm.elbowPos, arm.wristPos);
@@ -400,7 +452,8 @@ function buildProceduralRigAndSkin(model) {
         addWeight(bUpper, shoulderBlend * (wU / armSum));
         addWeight(bFore, shoulderBlend * (wF / armSum));
         addWeight(bHand, shoulderBlend * (wH / armSum));
-      } else if (y < crotchY + H * 0.028) {
+      } else if (y < crotchY + H * 0.022) {
+        // فصل نظيف لكل ساق يمنع تشوه أو تداخل الركبة والبنطال
         const isRightLeg = x <= 0;
         const bThigh = isRightLeg ? "thighR" : "thighL";
         const bShin = isRightLeg ? "shinR" : "shinL";
@@ -411,9 +464,9 @@ function buildProceduralRigAndSkin(model) {
         const pAnkle = isRightLeg ? pAnkleR : pAnkleL;
         const pToe = isRightLeg ? pToeR : pToeL;
 
-        const hipBlend = smoothstep(crotchY + H * 0.028, crotchY - H * 0.045, y);
-        const centerSeamBlend = smoothstep(0.0, 0.035, ax);
-        const legFactor = hipBlend * (0.35 + 0.65 * centerSeamBlend);
+        // تداخل ناعم فقط في أعلى 6 سم عند الحوض، و100% للساق تحت ذلك لمنع أي شد أو تداخل
+        const hipBlend = smoothstep(crotchY + H * 0.022, crotchY - H * 0.035, y);
+        const legFactor = hipBlend;
 
         addWeight("hips", 1 - legFactor);
 
@@ -421,9 +474,9 @@ function buildProceduralRigAndSkin(model) {
         const dShin = distToSegment(vPos, pKnee, pAnkle);
         const dFoot = distToSegment(vPos, pAnkle, pToe);
 
-        const wT = Math.exp(-(dThigh * dThigh) / (0.068 * 0.068));
-        const wS = Math.exp(-(dShin * dShin) / (0.058 * 0.058));
-        const wFt = Math.exp(-(dFoot * dFoot) / (0.048 * 0.048));
+        const wT = Math.exp(-(dThigh * dThigh) / (0.062 * 0.062));
+        const wS = Math.exp(-(dShin * dShin) / (0.052 * 0.052));
+        const wFt = Math.exp(-(dFoot * dFoot) / (0.042 * 0.042));
         const legSum = wT + wS + wFt + 1e-6;
 
         addWeight(bThigh, legFactor * (wT / legSum));
@@ -509,86 +562,185 @@ function buildProceduralRigAndSkin(model) {
     skeleton,
     bones: boneMap,
     hips,
+    eyelids: { right: rightEyelid, left: leftEyelid },
     skinnedMeshes,
   };
 }
 
 // =========================================
-// 2. محرك الحركة الكاملة للمفاصل والشعر والسيف
+// 2. محرك الحركة: مشية متزنة + قفزة أنمي + رمش العينين + كومبو السيف
 // =========================================
-function createProceduralAnimator(rig, rootObj, swordGroup) {
-  const { bones, hips } = rig;
+function createProceduralAnimator(rig, rootObj, bodyPivotObj, swordGroup) {
+  const { bones, hips, eyelids } = rig;
   const baseHipsY = hips.position.y;
 
-  // ربط السيف مباشرة بعظمة اليد اليمنى (handR) ليمسكه بيده طوال الوقت
+  // ربط السيف بقبضة اليد اليمنى
   if (bones.handR && swordGroup) {
     swordGroup.position.set(0.01, -0.045, 0.025);
     swordGroup.rotation.set(Math.PI * 0.46, 0.08, 0.18);
     bones.handR.bone.add(swordGroup);
   }
 
+  // متغيرات المشي والسرعة
   let walkPhase = 0;
   let idleTime = 0;
   let moveBlend = 0;
   let dashBlend = 0;
   let speedSmooth = 0;
 
+  // متغيرات قفزة الأنمي (Anticipation -> Airborne -> Landing)
+  let jumpAnticipateTimer = 0;
+  let landingTimer = 0;
+  let airBlend = 0;
+  let verticalVel = 0;
+  let prevRootY = 0;
+  let wasAirborne = false;
+
+  // متغيرات الهجوم
   let attackTimer = 0;
   const attackDuration = 0.36;
   let comboIndex = 0;
 
-  let hairAngleX = 0.08;
+  // فيزياء الشعر
+  let hairAngleX = 0.07;
   let hairVelX = 0;
   let hairAngleZ = 0;
   let hairVelZ = 0;
+
+  // مؤقت رمش العينين كل 3 إلى 4.5 ثوانٍ
+  let blinkCooldown = 2.2;
+  let blinkTimer = 0;
+  const blinkDuration = 0.15;
+  let doubleBlinkQueued = false;
 
   const prevWorldPos = new THREE.Vector3();
   let hasPrevPos = false;
   let prevRotY = 0;
 
-  const RIGHT_ARM_RELAX_Z = 0.56;
-  const LEFT_ARM_RELAX_Z = -0.58;
+  // زوايا الذراعين المريحة لمنع تداخلها مع المعطف أو الساقين
+  const RIGHT_ARM_RELAX_Z = 0.54;
+  const LEFT_ARM_RELAX_Z = -0.56;
 
   function triggerAttack() {
     attackTimer = attackDuration;
     comboIndex = (comboIndex + 1) % 3;
   }
 
-  function update(dt, isMoving, isDashing) {
+  // دالة إضافية لبدء قفزة الأنمي (استعداد النزول للأسفل ثم القفز)
+  function triggerJump() {
+    jumpAnticipateTimer = 0.16;
+  }
+
+  function updateBlink(safeDt) {
+    if (!eyelids || !eyelids.right || !eyelids.left) return;
+
+    if (blinkTimer > 0) {
+      blinkTimer = Math.max(0, blinkTimer - safeDt);
+      const p = 1 - blinkTimer / blinkDuration;
+      // منحنى إغلاق سريع وفتح ناعم للجفن
+      const closeAmount = Math.sin(p * Math.PI);
+      const visible = closeAmount > 0.12;
+      eyelids.right.visible = visible;
+      eyelids.left.visible = visible;
+      const lidScale = 0.05 + closeAmount * 1.15;
+      eyelids.right.scale.y = lidScale;
+      eyelids.left.scale.y = lidScale;
+
+      if (blinkTimer === 0) {
+        eyelids.right.visible = false;
+        eyelids.left.visible = false;
+        if (doubleBlinkQueued) {
+          doubleBlinkQueued = false;
+          blinkTimer = blinkDuration;
+        }
+      }
+    } else {
+      blinkCooldown -= safeDt;
+      if (blinkCooldown <= 0) {
+        blinkTimer = blinkDuration;
+        doubleBlinkQueued = Math.random() < 0.28; // رمشة مزدوجة طبيعية أحياناً
+        blinkCooldown = 2.8 + Math.random() * 2.2; // كل 2.8 إلى 5 ثوانٍ
+      }
+    }
+  }
+
+  function update(dt, isMoving, isDashing, isJumpingArg = false) {
     const safeDt = Math.min(dt || 0.016, 0.05);
     idleTime += safeDt;
 
-    let worldSpeed = isMoving ? (isDashing ? 7.5 : 4.2) : 0;
+    updateBlink(safeDt);
+
+    // قياس السرعة والارتفاع الفعلي في المشهد
+    let worldSpeed = isMoving ? (isDashing ? 7.2 : 3.8) : 0;
     let turnRate = 0;
+    let currentY = 0;
 
     if (rootObj) {
       rootObj.updateMatrixWorld(true);
       const curPos = new THREE.Vector3();
       rootObj.getWorldPosition(curPos);
+      currentY = Math.max(curPos.y, bodyPivotObj ? bodyPivotObj.position.y : 0);
+
       if (hasPrevPos && safeDt > 0.0001) {
-        const measuredSpeed = curPos.distanceTo(prevWorldPos) / safeDt;
+        const horizDist = Math.hypot(curPos.x - prevWorldPos.x, curPos.z - prevWorldPos.z);
+        const measuredSpeed = horizDist / safeDt;
         if (measuredSpeed > 0.05 && measuredSpeed < 25) {
           worldSpeed = measuredSpeed;
         }
+
+        verticalVel = (currentY - prevRootY) / safeDt;
+
         let dRot = rootObj.rotation.y - prevRotY;
         while (dRot > Math.PI) dRot -= Math.PI * 2;
         while (dRot < -Math.PI) dRot += Math.PI * 2;
         turnRate = THREE.MathUtils.clamp(dRot / safeDt, -8, 8);
       }
       prevWorldPos.copy(curPos);
+      prevRootY = currentY;
       prevRotY = rootObj.rotation.y;
       hasPrevPos = true;
     }
 
+    // اكتشاف حالة القفز أو الطيران في الهواء تلقائياً
+    const isAirborne = isJumpingArg || currentY > 0.06 || verticalVel > 0.8;
+    if (isAirborne && !wasAirborne && jumpAnticipateTimer <= 0) {
+      // تشغيل استعداد سريع (Squash) عند لحظة القفز
+      jumpAnticipateTimer = 0.12;
+    }
+    if (!isAirborne && wasAirborne) {
+      // امتصاص الصدمة عند الهبوط على الأرض
+      landingTimer = 0.22;
+    }
+    wasAirborne = isAirborne;
+
+    if (jumpAnticipateTimer > 0) {
+      jumpAnticipateTimer = Math.max(0, jumpAnticipateTimer - safeDt);
+    }
+    if (landingTimer > 0) {
+      landingTimer = Math.max(0, landingTimer - safeDt);
+    }
+
+    const anticipateCurve =
+      jumpAnticipateTimer > 0 ? Math.sin((jumpAnticipateTimer / 0.14) * Math.PI) : 0;
+    const landingCurve =
+      landingTimer > 0 ? Math.sin((landingTimer / 0.22) * Math.PI) : 0;
+
+    airBlend = THREE.MathUtils.lerp(airBlend, isAirborne ? 1 : 0, 0.22);
     speedSmooth = THREE.MathUtils.lerp(speedSmooth, worldSpeed, 0.18);
-    moveBlend = THREE.MathUtils.lerp(moveBlend, isMoving ? 1 : 0, 0.16);
+    moveBlend = THREE.MathUtils.lerp(moveBlend, isMoving && !isAirborne ? 1 : 0, 0.16);
     dashBlend = THREE.MathUtils.lerp(dashBlend, isDashing ? 1 : 0, 0.2);
 
-    const strideFreq = isDashing ? 15.5 : 10.5 + Math.min(3.5, speedSmooth * 0.45);
+    // تردد خطوات متناغم تماماً مع سرعة المشي حتى لا تبدو سريعة أو متعرجة
+    const strideFreq = isDashing
+      ? 13.5
+      : THREE.MathUtils.clamp(7.8 + speedSmooth * 0.65, 7.8, 11.2);
+
     if (moveBlend > 0.02) {
       walkPhase += safeDt * strideFreq;
     } else {
-      walkPhase = THREE.MathUtils.lerp(walkPhase, Math.round(walkPhase / Math.PI) * Math.PI, 0.1);
+      // إيقاف الطور بنعومة عند الوقوف لتعود القدمين للثبات المتوازن
+      const nearestHalfPi = Math.round(walkPhase / Math.PI) * Math.PI;
+      walkPhase = THREE.MathUtils.lerp(walkPhase, nearestHalfPi, 0.12);
     }
 
     const s = Math.sin(walkPhase);
@@ -596,91 +748,165 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     const sOpp = Math.sin(walkPhase + Math.PI);
     const cOpp = Math.cos(walkPhase + Math.PI);
 
-    // أ) حركة الحوض والجذع والرأس
-    const breath = Math.sin(idleTime * 2.4);
-    const idleSway = Math.sin(idleTime * 1.15);
+    // =====================================
+    // أ) حركة الحوض والجذع (متناسقة مع المشي وقفزة الأنمي)
+    // =====================================
+    const breath = Math.sin(idleTime * 2.3);
+    const idleSway = Math.sin(idleTime * 1.1);
 
-    const stepCadenceDrop = Math.abs(s) * (0.048 + 0.028 * dashBlend) * moveBlend;
-    const idleFloat = breath * 0.008 * (1 - moveBlend);
-    hips.position.y = baseHipsY - stepCadenceDrop + idleFloat;
-    hips.position.x = (-c * 0.022 * moveBlend) + (idleSway * 0.012 * (1 - moveBlend));
+    // نزول الحوض عند استعداد القفز (Squash) وعند الهبوط (Landing)
+    const jumpSquatDrop = anticipateCurve * 0.11 + landingCurve * 0.095;
 
-    hips.rotation.y = s * (0.14 + 0.05 * dashBlend) * moveBlend;
-    hips.rotation.z = c * 0.055 * moveBlend + idleSway * 0.022 * (1 - moveBlend);
-    hips.rotation.x = 0.04 * moveBlend + 0.08 * dashBlend;
+    // في المشي الطبيعي: الحوض ينزل قليلاً عند ملامسة القدم للأرض (|c| قريب من 1) ويرتفع عند مرور الساق
+    const walkVerticalBob = (Math.cos(walkPhase * 2) * 0.5 + 0.5) * (0.026 + 0.016 * dashBlend) * moveBlend;
+    const idleFloat = breath * 0.006 * (1 - moveBlend) * (1 - airBlend);
 
-    const forwardLean = 0.12 * moveBlend + 0.28 * dashBlend;
-    bones.spine.bone.rotation.x = forwardLean * 0.5 + breath * 0.018 * (1 - moveBlend);
+    hips.position.y = baseHipsY - walkVerticalBob - jumpSquatDrop + idleFloat;
+    hips.position.x = (-c * 0.014 * moveBlend) + (idleSway * 0.008 * (1 - moveBlend) * (1 - airBlend));
+
+    // التفاف وميلان خفيف متزن بدون أي عرج جانبي مبالغ فيه
+    hips.rotation.y = s * (0.11 + 0.04 * dashBlend) * moveBlend;
+    hips.rotation.z = c * 0.028 * moveBlend + idleSway * 0.015 * (1 - moveBlend) * (1 - airBlend);
+    hips.rotation.x =
+      0.03 * moveBlend +
+      0.06 * dashBlend +
+      anticipateCurve * 0.16 +
+      landingCurve * 0.14 -
+      airBlend * 0.06;
+
+    // انحناء الجذع (Spine & Chest) مع مراعاة قوس الظهر في القفز والاندفاع
+    const forwardLean =
+      0.09 * moveBlend +
+      0.24 * dashBlend +
+      anticipateCurve * 0.28 +
+      landingCurve * 0.24 -
+      airBlend * 0.08;
+
+    bones.spine.bone.rotation.x = forwardLean * 0.5 + breath * 0.015 * (1 - moveBlend);
     bones.spine.bone.rotation.y = -hips.rotation.y * 0.65;
     bones.spine.bone.rotation.z = -hips.rotation.z * 0.5;
 
-    bones.chest.bone.rotation.x = forwardLean * 0.6 + breath * 0.028 * (1 - moveBlend);
+    bones.chest.bone.rotation.x = forwardLean * 0.55 + breath * 0.022 * (1 - moveBlend);
     bones.chest.bone.rotation.y = -hips.rotation.y * 0.75;
     bones.chest.bone.rotation.z = -hips.rotation.z * 0.45;
 
-    bones.neck.bone.rotation.x = -forwardLean * 0.55 - breath * 0.015 * (1 - moveBlend);
+    // الرقبة والرأس يحافظان على توازن النظرة للأمام
+    bones.neck.bone.rotation.x = -forwardLean * 0.55 - breath * 0.012 * (1 - moveBlend);
     bones.neck.bone.rotation.y = hips.rotation.y * 0.35 + turnRate * 0.04;
 
     bones.head.bone.rotation.x =
-      -forwardLean * 0.45 + Math.abs(c) * 0.035 * moveBlend + Math.sin(idleTime * 1.6) * 0.025 * (1 - moveBlend);
+      -forwardLean * 0.45 +
+      anticipateCurve * 0.12 +
+      (verticalVel > 0.4 ? -0.1 : verticalVel < -0.4 ? 0.12 : 0) * airBlend +
+      Math.sin(idleTime * 1.5) * 0.02 * (1 - moveBlend);
     bones.head.bone.rotation.y =
-      hips.rotation.y * 0.45 + Math.sin(idleTime * 0.85) * 0.06 * (1 - moveBlend) + turnRate * 0.06;
-    bones.head.bone.rotation.z = -c * 0.025 * moveBlend + Math.cos(idleTime * 1.1) * 0.025 * (1 - moveBlend);
+      hips.rotation.y * 0.45 + Math.sin(idleTime * 0.85) * 0.05 * (1 - moveBlend) + turnRate * 0.06;
+    bones.head.bone.rotation.z = -c * 0.02 * moveBlend + Math.cos(idleTime * 1.1) * 0.02 * (1 - moveBlend);
 
-    // ب) حركة الأرجل والركبتين والأقدام
-    const thighSwingAmp = (0.58 + 0.26 * dashBlend) * moveBlend;
-    const kneeBendAmp = (0.95 + 0.35 * dashBlend) * moveBlend;
+    // =====================================
+    // ب) حركة الأرجل والركبتين: مشية متزنة + قفزة أنمي ديناميكية
+    // =====================================
+    const thighSwingAmp = (0.46 + 0.22 * dashBlend) * moveBlend;
+    const kneeBendAmp = (0.76 + 0.32 * dashBlend) * moveBlend;
 
+    // زاوية انثناء الركبة أثناء النزول للاستعداد للقفز أو الهبوط
+    const squatKneeBend = (anticipateCurve * 0.75 + landingCurve * 0.65);
+    const squatThighBend = -(anticipateCurve * 0.42 + landingCurve * 0.36);
+
+    // الرجل اليمنى (R)
     const liftR = Math.max(0, s);
     const pushR = Math.max(0, -s);
-    bones.thighR.bone.rotation.x = -s * thighSwingAmp + 0.04 * (1 - moveBlend);
-    bones.thighR.bone.rotation.z = -0.025;
-    bones.shinR.bone.rotation.x =
-      liftR * kneeBendAmp + pushR * 0.16 * moveBlend + 0.05 * (1 - moveBlend);
-    bones.footR.bone.rotation.x =
-      -liftR * 0.28 * moveBlend + pushR * 0.32 * moveBlend - 0.04 * (1 - moveBlend);
+    const walkThighR = -s * thighSwingAmp + 0.02 * (1 - moveBlend);
+    const walkShinR = liftR * kneeBendAmp + pushR * 0.12 * moveBlend + 0.04 * (1 - moveBlend);
+    const walkFootR = -liftR * 0.22 * moveBlend + pushR * 0.24 * moveBlend - 0.02 * (1 - moveBlend);
 
+    // وضعية الرجل اليمنى في الهواء (قفزة أنمي: ركبة أمامية مرفوعة قليلاً)
+    const airThighR = verticalVel >= 0 ? -0.42 : -0.18;
+    const airShinR = verticalVel >= 0 ? 0.78 : 0.32;
+    const airFootR = 0.25;
+
+    bones.thighR.bone.rotation.x =
+      THREE.MathUtils.lerp(walkThighR, airThighR, airBlend) + squatThighBend;
+    bones.thighR.bone.rotation.z = -0.055; // تباعد طفيف يمنع تلامس الركبتين
+    bones.shinR.bone.rotation.x =
+      THREE.MathUtils.lerp(walkShinR, airShinR, airBlend) + squatKneeBend;
+    bones.footR.bone.rotation.x =
+      THREE.MathUtils.lerp(walkFootR, airFootR, airBlend) - squatThighBend * 0.7;
+
+    // الرجل اليسرى (L)
     const liftL = Math.max(0, sOpp);
     const pushL = Math.max(0, -sOpp);
-    bones.thighL.bone.rotation.x = -sOpp * thighSwingAmp + 0.04 * (1 - moveBlend);
-    bones.thighL.bone.rotation.z = 0.025;
-    bones.shinL.bone.rotation.x =
-      liftL * kneeBendAmp + pushL * 0.16 * moveBlend + 0.05 * (1 - moveBlend);
-    bones.footL.bone.rotation.x =
-      -liftL * 0.28 * moveBlend + pushL * 0.32 * moveBlend - 0.04 * (1 - moveBlend);
+    const walkThighL = -sOpp * thighSwingAmp + 0.02 * (1 - moveBlend);
+    const walkShinL = liftL * kneeBendAmp + pushL * 0.12 * moveBlend + 0.04 * (1 - moveBlend);
+    const walkFootL = -liftL * 0.22 * moveBlend + pushL * 0.24 * moveBlend - 0.02 * (1 - moveBlend);
 
-    // ج) حركة الذراعين واليدين وحمل السيف
-    const leftArmSwing = sOpp * (0.48 + 0.22 * dashBlend) * moveBlend;
-    bones.shoulderL.bone.rotation.z = -0.04 - breath * 0.02 * (1 - moveBlend);
+    // وضعية الرجل اليسرى في الهواء (قفزة أنمي: ممتدة للخلف بتوازن سينمائي)
+    const airThighL = verticalVel >= 0 ? 0.24 : 0.08;
+    const airShinL = verticalVel >= 0 ? 0.42 : 0.18;
+    const airFootL = 0.32;
+
+    bones.thighL.bone.rotation.x =
+      THREE.MathUtils.lerp(walkThighL, airThighL, airBlend) + squatThighBend;
+    bones.thighL.bone.rotation.z = 0.055; // تباعد طفيف يمنع تلامس الركبتين
+    bones.shinL.bone.rotation.x =
+      THREE.MathUtils.lerp(walkShinL, airShinL, airBlend) + squatKneeBend;
+    bones.footL.bone.rotation.x =
+      THREE.MathUtils.lerp(walkFootL, airFootL, airBlend) - squatThighBend * 0.7;
+
+    // =====================================
+    // ج) حركة الذراعين واليدين وحمل السيف (بدون تداخل مع الجسم)
+    // =====================================
+    const leftArmSwing = sOpp * (0.42 + 0.2 * dashBlend) * moveBlend;
+    bones.shoulderL.bone.rotation.z = -0.04 - breath * 0.015 * (1 - moveBlend);
     bones.upperArmL.bone.rotation.z =
-      LEFT_ARM_RELAX_Z - 0.08 * moveBlend - breath * 0.025 * (1 - moveBlend);
+      LEFT_ARM_RELAX_Z -
+      0.06 * moveBlend -
+      airBlend * 0.38 - // ترتفع الذراع اليسرى للخارج قليلاً في القفز للتوازن
+      breath * 0.02 * (1 - moveBlend);
     bones.upperArmL.bone.rotation.x =
-      leftArmSwing - 0.08 * moveBlend + 0.15 * dashBlend;
-    bones.upperArmL.bone.rotation.y = -leftArmSwing * 0.35;
+      leftArmSwing -
+      0.06 * moveBlend +
+      0.14 * dashBlend +
+      anticipateCurve * 0.35 -
+      airBlend * 0.22;
+    bones.upperArmL.bone.rotation.y = -leftArmSwing * 0.3;
 
     const leftElbowBend =
-      0.32 + Math.max(0, -leftArmSwing) * 0.55 + 0.25 * dashBlend + breath * 0.03 * (1 - moveBlend);
+      0.32 +
+      Math.max(0, -leftArmSwing) * 0.48 +
+      0.22 * dashBlend +
+      airBlend * 0.25 +
+      breath * 0.025 * (1 - moveBlend);
     bones.forearmL.bone.rotation.x = -leftElbowBend;
     bones.forearmL.bone.rotation.z = -0.18;
-    bones.handL.bone.rotation.x = 0.12;
-    bones.handL.bone.rotation.z = -0.1;
+    bones.handL.bone.rotation.x = 0.1;
+    bones.handL.bone.rotation.z = -0.08;
 
-    const rightArmSwing = s * (0.32 + 0.12 * dashBlend) * moveBlend;
-    bones.shoulderR.bone.rotation.z = 0.04 + breath * 0.02 * (1 - moveBlend);
+    // الذراع اليمنى (تمسك السيف بوضعية نظيفة بعيدة عن الساقين)
+    const rightArmSwing = s * (0.28 + 0.1 * dashBlend) * moveBlend;
+    bones.shoulderR.bone.rotation.z = 0.04 + breath * 0.015 * (1 - moveBlend);
     bones.upperArmR.bone.rotation.z =
-      RIGHT_ARM_RELAX_Z + 0.06 * moveBlend + breath * 0.02 * (1 - moveBlend);
+      RIGHT_ARM_RELAX_Z +
+      0.06 * moveBlend +
+      airBlend * 0.28 +
+      breath * 0.02 * (1 - moveBlend);
     bones.upperArmR.bone.rotation.x =
-      rightArmSwing - 0.14 * (1 - moveBlend) + 0.35 * dashBlend;
-    bones.upperArmR.bone.rotation.y = 0.16 + rightArmSwing * 0.25;
+      rightArmSwing -
+      0.14 * (1 - moveBlend) +
+      0.32 * dashBlend +
+      anticipateCurve * 0.28;
+    bones.upperArmR.bone.rotation.y = 0.18 + rightArmSwing * 0.22;
 
     bones.forearmR.bone.rotation.x =
-      -0.46 - Math.max(0, -rightArmSwing) * 0.35 - 0.15 * dashBlend;
-    bones.forearmR.bone.rotation.z = 0.22;
-    bones.handR.bone.rotation.x = -0.12 + Math.sin(idleTime * 2.0) * 0.03 * (1 - moveBlend);
+      -0.46 - Math.max(0, -rightArmSwing) * 0.3 - 0.14 * dashBlend;
+    bones.forearmR.bone.rotation.z = 0.24;
+    bones.handR.bone.rotation.x = -0.12 + Math.sin(idleTime * 2.0) * 0.025 * (1 - moveBlend);
     bones.handR.bone.rotation.y = 0.15;
     bones.handR.bone.rotation.z = 0.08;
 
-    // د) حركات الهجوم المتعددة بالسيف
+    // =====================================
+    // د) حركات الهجوم المتعددة بالسيف (مصححة بالكامل)
+    // =====================================
     if (attackTimer > 0) {
       attackTimer = Math.max(0, attackTimer - safeDt);
       const t = 1 - attackTimer / attackDuration;
@@ -724,7 +950,8 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
 
         bones.upperArmL.bone.rotation.x += -0.45 * windupCurve + 0.35 * strikeCurve;
       } else {
-        bones.hips.position.y -= 0.06 * strikeCurve;
+        // تم إصلاح الخطأ هنا: استخدام hips.position.y مباشرة
+        hips.position.y -= 0.055 * strikeCurve;
         bones.chest.bone.rotation.x += -0.28 * windupCurve + 0.42 * strikeCurve;
 
         bones.upperArmR.bone.rotation.z += -1.15 * windupCurve + 0.15 * strikeCurve;
@@ -738,21 +965,24 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
       }
     }
 
-    // هـ) فيزياء حركة الشعر المستقلة
+    // =====================================
+    // هـ) فيزياء حركة الضفيرة (تتفاعل مع المشي والقفز والالتفاف)
+    // =====================================
     const targetHairX =
       0.06 +
-      0.24 * moveBlend +
-      0.34 * dashBlend +
-      Math.abs(c) * 0.11 * moveBlend +
-      Math.sin(idleTime * 1.9) * 0.035 * (1 - moveBlend);
+      0.22 * moveBlend +
+      0.32 * dashBlend +
+      (verticalVel > 0.3 ? 0.38 : verticalVel < -0.3 ? -0.18 : 0) * airBlend +
+      Math.abs(c) * 0.08 * moveBlend +
+      Math.sin(idleTime * 1.9) * 0.03 * (1 - moveBlend);
 
     const targetHairZ =
       -turnRate * 0.075 -
-      hips.rotation.y * 0.45 +
-      Math.cos(idleTime * 1.4) * 0.035 * (1 - moveBlend);
+      hips.rotation.y * 0.4 +
+      Math.cos(idleTime * 1.4) * 0.03 * (1 - moveBlend);
 
     const stiffness = 36;
-    const damping = 7.2;
+    const damping = 7.4;
 
     const forceX = (targetHairX - hairAngleX) * stiffness - hairVelX * damping;
     hairVelX += forceX * safeDt;
@@ -762,7 +992,7 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     hairVelZ += forceZ * safeDt;
     hairAngleZ += hairVelZ * safeDt;
 
-    const waveTip = Math.sin(idleTime * 4.5 - walkPhase * 0.5) * 0.04 * (0.3 + 0.7 * moveBlend);
+    const waveTip = Math.sin(idleTime * 4.5 - walkPhase * 0.5) * 0.035 * (0.3 + 0.7 * moveBlend);
 
     bones.hairUpper.bone.rotation.x = hairAngleX * 0.32;
     bones.hairUpper.bone.rotation.z = hairAngleZ * 0.32;
@@ -776,6 +1006,7 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
 
   return {
     triggerAttack,
+    triggerJump,
     update,
   };
 }
@@ -1134,7 +1365,6 @@ export function createAnimeCharacter(scene, state) {
   }
 
   async function fetchCharacterFast() {
-    // محاولة المسار المباشر فوراً مع الاستفادة من كاش المتصفح للسرعة الفائقة
     try {
       const directRes = await fetch(DIRECT_MODEL_PATH, { cache: "default" });
       if (directRes.ok) {
@@ -1154,7 +1384,6 @@ export function createAnimeCharacter(scene, state) {
   }
 
   async function loadCharacterModel() {
-    // السماح لشاشة التحميل بالانتهاء فوراً وعدم حبس دخول اللاعب للماب
     const fill = document.getElementById("loading-bar-fill");
     const txt = document.getElementById("loading-text");
     if (fill) fill.style.width = "100%";
@@ -1199,10 +1428,8 @@ export function createAnimeCharacter(scene, state) {
           buffer = null;
           const model = gltf.scene;
 
-          // 1. حذف الخلفية والأرضية المدمجة
           removeBackdropAndFloorMeshes(model);
 
-          // 2. ضبط الخامات والألوان وتخفيف الصور للسرعة
           let meshCount = 0;
           model.traverse((obj) => {
             if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
@@ -1219,7 +1446,6 @@ export function createAnimeCharacter(scene, state) {
           loadedModel = model;
           modelContainer.add(loadedModel);
 
-          // 3. تركيب الهيكل العظمي ذي الـ 22 مفصلاً مع ضبط الطول الدقيق (1.75m)
           if (gltf.animations && gltf.animations.length > 0) {
             normalizeAndCenterModel(model);
             setupAnimations(gltf);
@@ -1228,7 +1454,7 @@ export function createAnimeCharacter(scene, state) {
             const rig = buildProceduralRigAndSkin(loadedModel);
             if (rig) {
               fallbackSwordMount.visible = false;
-              proceduralAnimator = createProceduralAnimator(rig, root, swordGroup);
+              proceduralAnimator = createProceduralAnimator(rig, root, bodyPivot, swordGroup);
             } else {
               normalizeAndCenterModel(model);
               fallbackSwordMount.visible = true;
@@ -1239,7 +1465,7 @@ export function createAnimeCharacter(scene, state) {
           dracoLoader.dispose();
 
           updatePill(
-            "تم تفعيل ماكيما بالحجم الطبيعي والمفاصل الكاملة",
+            "تم تفعيل ماكيما بالكامل (مفاصل متزنة + رمش + قفز أنمي)",
             false,
             2500
           );
@@ -1256,7 +1482,6 @@ export function createAnimeCharacter(scene, state) {
     }
   }
 
-  // تأخير 50ms بسيطة ليبدأ رسم المشهد والماب أولاً قبل فك ضغط المجسم
   setTimeout(loadCharacterModel, 50);
 
   function setBodyProportions(bustScale = 1.0, gluteScale = 1.0) {
@@ -1309,7 +1534,13 @@ export function createAnimeCharacter(scene, state) {
     }
   }
 
-  function updateAnimation(dt, isMoving, isDashing) {
+  function triggerJumpAnim() {
+    if (proceduralAnimator) {
+      proceduralAnimator.triggerJump();
+    }
+  }
+
+  function updateAnimation(dt, isMoving, isDashing, isJumping = false) {
     const safeDt = Math.min(dt || 0.016, 0.05);
 
     if (mixer) {
@@ -1327,7 +1558,7 @@ export function createAnimeCharacter(scene, state) {
     }
 
     if (proceduralAnimator) {
-      proceduralAnimator.update(safeDt, isMoving, isDashing);
+      proceduralAnimator.update(safeDt, isMoving, isDashing, isJumping);
       return;
     }
 
@@ -1366,6 +1597,7 @@ export function createAnimeCharacter(scene, state) {
     setBodyProportions,
     updateEquipmentVisuals,
     triggerAttackSwing,
+    triggerJumpAnim,
     updateAnimation,
   };
 }
