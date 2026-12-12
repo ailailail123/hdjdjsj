@@ -11,41 +11,55 @@ function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function getRealLoadedBytes() {
+function getNetworkResourcesStats() {
   try {
-    if (!window.performance || !window.performance.getEntriesByType) return 0;
+    if (!window.performance || !window.performance.getEntriesByType) {
+      return { count: 0, totalBytes: 0, lastName: "" };
+    }
     const entries = window.performance.getEntriesByType("resource");
-    let total = 0;
+    let totalBytes = 0;
+    let lastName = "";
+
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      total += e.transferSize || e.encodedBodySize || e.decodedBodySize || 0;
+      const bytes = e.transferSize || e.encodedBodySize || e.decodedBodySize || 0;
+      totalBytes += bytes;
+      if (e.name) {
+        const clean = e.name.split("/").pop()?.split("?")[0];
+        if (clean) lastName = clean;
+      }
     }
-    return total;
+
+    return {
+      count: entries.length,
+      totalBytes,
+      lastName
+    };
   } catch {
-    return 0;
+    return { count: 0, totalBytes: 0, lastName: "" };
   }
 }
 
-function formatDataSize(bytes) {
-  if (!bytes || bytes <= 0) return "جاري الحساب...";
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 class CrimsonBladeGame {
   constructor() {
     this.isPlaying = false;
-    this.isFullyLoaded = false;
+    this.isSystemReady = false;
     this.clock = new THREE.Clock();
     this.overviewTime = 0;
 
-    // عداد البيانات الحقيقي
-    this.loaderState = {
-      stagesDone: 0,
-      stagesTotal: 6,
-      assetsDone: 0,
+    this.loader = {
+      stepsDone: 0,
+      stepsTotal: 7,
+      assetsLoaded: 0,
       assetsTotal: 0,
-      currentLabel: "تهيئة محرك الرسوميات ثلاثي الأبعاد..."
+      characterStatus: "بانتظار بدء تحميل بيانات الشخصية...",
+      currentTask: "فحص ملفات النظام والبيانات..."
     };
 
     this.state = {
@@ -67,8 +81,8 @@ class CrimsonBladeGame {
       inventory: GAME_CONFIG.itemsCatalog.map((item) => ({ ...item }))
     };
 
-    this.setupLoadingUI();
-    this.setupLoadingManager();
+    this.setupStartGateAndCounter();
+    this.bindLoadingManager();
     this.boot();
   }
 
@@ -82,53 +96,61 @@ class CrimsonBladeGame {
 
     const buttons = document.querySelectorAll("button");
     for (const btn of buttons) {
-      if (/ابدأ|المغامرة|start|play/i.test(btn.textContent || "")) {
+      if (/ابدأ|أبدي|المغامرة|start|play/i.test(btn.textContent || "")) {
         return btn;
       }
     }
     return null;
   }
 
-  setupLoadingUI() {
+  setupStartGateAndCounter() {
     this.startBtn = this.findStartButton();
     this.startOverlay =
       document.getElementById("start-screen") ||
       document.getElementById("loading-screen") ||
       document.getElementById("intro-overlay") ||
-      (this.startBtn ? this.startBtn.closest("div[style], .modal, .card, section") : null);
+      (this.startBtn
+        ? this.startBtn.closest("div[style], .modal, .card, section")
+        : null);
 
-    // إنشاء عداد البيانات الحقيقي داخل بطاقة التحميل فوق الزر مباشرة
-    let counterBox = document.getElementById("real-data-counter-box");
-    if (!counterBox && this.startBtn && this.startBtn.parentElement) {
-      counterBox = document.createElement("div");
-      counterBox.id = "real-data-counter-box";
-      counterBox.dir = "rtl";
-      counterBox.style.cssText = [
+    let panel = document.getElementById("system-real-loader-panel");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "system-real-loader-panel";
+      panel.dir = "rtl";
+      panel.style.cssText = [
         "margin: 10px 0 14px 0",
-        "padding: 10px 12px",
-        "border-radius: 10px",
-        "background: rgba(15, 23, 42, 0.85)",
-        "border: 1px solid rgba(255, 42, 85, 0.45)",
+        "padding: 12px",
+        "border-radius: 12px",
+        "background: rgba(15, 23, 42, 0.92)",
+        "border: 1px solid rgba(255, 42, 85, 0.5)",
         "color: #f8fafc",
         "font-size: 13px",
         "line-height: 1.65",
-        "text-align: center"
+        "text-align: right"
       ].join(";");
-      this.startBtn.parentElement.insertBefore(counterBox, this.startBtn);
+
+      if (this.startBtn && this.startBtn.parentElement) {
+        this.startBtn.parentElement.insertBefore(panel, this.startBtn);
+      } else if (this.startOverlay) {
+        this.startOverlay.appendChild(panel);
+      } else {
+        document.body.appendChild(panel);
+      }
     }
-    this.counterBox = counterBox;
+    this.loaderPanel = panel;
 
-    // قفل زر البداية بشكل صارم حتى يكتمل التحميل 100%
+    // إخفاء زر البدء وقفل البدء كلياً حتى ينتهي تحميل جميع الملفات والشخصية
+    this.hideAndLockStartButton();
+
     if (this.startBtn) {
-      this.lockStartButton();
-
       this.startBtn.addEventListener(
         "click",
         (e) => {
-          if (!this.isFullyLoaded) {
+          if (!this.isSystemReady || !this.hasValidCharacter()) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            this.showToast("⏳ انتظر حتى يكتمل تحميل جميع البيانات 100%");
+            this.showToast("⏳ لم يكتمل تحميل جميع الملفات والشخصية بعد!");
             return;
           }
           e.preventDefault();
@@ -138,248 +160,262 @@ class CrimsonBladeGame {
       );
     }
 
-    this.refreshLoadingCounter();
+    this.updateLoaderUI();
   }
 
-  lockStartButton() {
+  hideAndLockStartButton() {
+    this.isSystemReady = false;
     if (!this.startBtn) return;
     this.startBtn.disabled = true;
     this.startBtn.setAttribute("disabled", "true");
-    this.startBtn.style.opacity = "0.45";
+    this.startBtn.style.display = "none";
+    this.startBtn.style.visibility = "hidden";
     this.startBtn.style.pointerEvents = "none";
-    this.startBtn.style.cursor = "not-allowed";
-    this.startBtn.style.filter = "grayscale(0.6)";
-    this.startBtn.textContent = "⏳ جاري تحميل البيانات...";
   }
 
-  unlockStartButton() {
+  revealAndUnlockStartButton() {
+    if (!this.hasValidCharacter()) return;
+    this.isSystemReady = true;
     if (!this.startBtn) return;
     this.startBtn.disabled = false;
     this.startBtn.removeAttribute("disabled");
-    this.startBtn.style.opacity = "1";
+    this.startBtn.style.display = "inline-flex";
+    this.startBtn.style.alignItems = "center";
+    this.startBtn.style.justifyContent = "center";
+    this.startBtn.style.visibility = "visible";
     this.startBtn.style.pointerEvents = "auto";
+    this.startBtn.style.opacity = "1";
     this.startBtn.style.cursor = "pointer";
-    this.startBtn.style.filter = "none";
     this.startBtn.textContent = "⚔️ ابدأ المغامرة";
   }
 
-  setupLoadingManager() {
-    THREE.DefaultLoadingManager.onStart = (_url, loaded, total) => {
-      this.loaderState.assetsDone = loaded;
-      this.loaderState.assetsTotal = Math.max(this.loaderState.assetsTotal, total);
-      this.refreshLoadingCounter();
+  bindLoadingManager() {
+    const prevOnStart = THREE.DefaultLoadingManager.onStart;
+    const prevOnProgress = THREE.DefaultLoadingManager.onProgress;
+    const prevOnLoad = THREE.DefaultLoadingManager.onLoad;
+
+    THREE.DefaultLoadingManager.onStart = (url, loaded, total) => {
+      this.loader.assetsLoaded = loaded;
+      this.loader.assetsTotal = Math.max(this.loader.assetsTotal, total);
+      this.updateLoaderUI();
+      if (typeof prevOnStart === "function") prevOnStart(url, loaded, total);
     };
 
     THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => {
-      this.loaderState.assetsDone = loaded;
-      this.loaderState.assetsTotal = Math.max(this.loaderState.assetsTotal, total);
-      const cleanName = String(url || "").split("/").pop()?.split("?")[0] || "ملف ثلاثي الأبعاد";
-      this.loaderState.currentLabel = `جاري تحميل: ${cleanName}`;
-      this.refreshLoadingCounter();
+      this.loader.assetsLoaded = loaded;
+      this.loader.assetsTotal = Math.max(this.loader.assetsTotal, total);
+      const file = String(url || "").split("/").pop()?.split("?")[0];
+      if (file) {
+        this.loader.currentTask = `تحميل ملف: ${file}`;
+      }
+      this.updateLoaderUI();
+      if (typeof prevOnProgress === "function") prevOnProgress(url, loaded, total);
     };
 
     THREE.DefaultLoadingManager.onLoad = () => {
-      this.loaderState.assetsDone = this.loaderState.assetsTotal;
-      this.refreshLoadingCounter();
+      this.loader.assetsLoaded = this.loader.assetsTotal;
+      this.updateLoaderUI();
+      if (typeof prevOnLoad === "function") prevOnLoad();
     };
   }
 
-  advanceStage(label) {
-    this.loaderState.stagesDone = Math.min(
-      this.loaderState.stagesTotal,
-      this.loaderState.stagesDone + 1
+  advanceStep(taskLabel) {
+    this.loader.stepsDone = Math.min(
+      this.loader.stepsTotal,
+      this.loader.stepsDone + 1
     );
-    if (label) this.loaderState.currentLabel = label;
-    this.refreshLoadingCounter();
+    if (taskLabel) this.loader.currentTask = taskLabel;
+    this.updateLoaderUI();
   }
 
-  refreshLoadingCounter() {
-    const sDone = this.loaderState.stagesDone;
-    const sTot = this.loaderState.stagesTotal;
-    const aDone = this.loaderState.assetsDone;
-    const aTot = this.loaderState.assetsTotal;
-
-    const totalUnits = sTot + aTot;
-    const doneUnits = sDone + aDone;
-    const pct = totalUnits > 0 ? Math.min(100, Math.round((doneUnits / totalUnits) * 100)) : 0;
-    const bytesText = formatDataSize(getRealLoadedBytes());
+  updateLoaderUI() {
+    const net = getNetworkResourcesStats();
+    const totalUnits = this.loader.stepsTotal + this.loader.assetsTotal;
+    const doneUnits = this.loader.stepsDone + this.loader.assetsLoaded;
+    const pct =
+      totalUnits > 0
+        ? clamp(Math.round((doneUnits / totalUnits) * 100), 0, 100)
+        : 0;
 
     const bar =
       document.getElementById("loading-bar") ||
       document.getElementById("progress-bar") ||
       document.querySelector(".progress-fill, .loading-fill");
     if (bar) {
-      bar.style.width = `${pct}%`;
+      bar.style.width = `${this.isSystemReady ? 100 : pct}%`;
     }
 
-    const statusText =
+    const statusEl =
       document.getElementById("loading-text") ||
       document.getElementById("loading-status");
-    if (statusText) {
-      statusText.textContent = this.isFullyLoaded
-        ? "✅ اكتمل تحميل جميع البيانات!"
-        : `جاري التحميل... ${pct}%`;
+    if (statusEl) {
+      statusEl.textContent = this.isSystemReady
+        ? "✅ اكتمل تحميل جميع الملفات والشخصية (100%)"
+        : `⏳ جاري تحميل الملفات والبيانات... ${pct}%`;
     }
 
-    if (this.counterBox) {
-      if (this.isFullyLoaded) {
-        this.counterBox.style.borderColor = "rgba(16, 185, 129, 0.7)";
-        this.counterBox.innerHTML = `
-          <div style="color:#34d399;font-weight:700;">✅ اكتمل تحميل جميع البيانات (${doneUnits} / ${totalUnits} — 100%)</div>
-          <div style="color:#cbd5e1;font-size:12px;">حجم البيانات المحمّلة: <b>${bytesText}</b> • ماكيما والقصر جاهزان</div>
-        `;
-      } else {
-        this.counterBox.innerHTML = `
-          <div style="color:#fda4af;font-weight:700;">📦 عدّاد البيانات الحقيقي: ${doneUnits} / ${totalUnits} (${pct}%)</div>
-          <div style="color:#e2e8f0;font-size:12px;">حجم البيانات: <b>${bytesText}</b></div>
-          <div style="color:#94a3b8;font-size:11px;margin-top:2px;">${this.loaderState.currentLabel}</div>
-        `;
-      }
+    if (this.loaderPanel) {
+      const displayPct = this.isSystemReady ? 100 : pct;
+      const borderColor = this.isSystemReady
+        ? "rgba(16, 185, 129, 0.75)"
+        : "rgba(255, 42, 85, 0.5)";
+
+      this.loaderPanel.style.borderColor = borderColor;
+      this.loaderPanel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;color:${
+          this.isSystemReady ? "#34d399" : "#fda4af"
+        };">
+          <span>${
+            this.isSystemReady
+              ? "✅ النظام مكتمل وجاهز للبدء"
+              : "⏳ قفل التحميل: لن يظهر زر البدء قبل اكتمال الكل"
+          }</span>
+          <span>${displayPct}%</span>
+        </div>
+        <div style="margin-top:6px;font-size:12px;color:#e2e8f0;">
+          • مراحل النظام والملفات: <b>${this.loader.stepsDone} / ${this.loader.stepsTotal}</b> | ملفات الشبكة المحمّلة: <b>${net.count}</b> (${formatBytes(
+        net.totalBytes
+      )})
+        </div>
+        <div style="font-size:12px;color:#cbd5e1;">
+          • حالة الشخصية: <b>${this.loader.characterStatus}</b>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
+          النشاط الحالي: ${this.loader.currentTask}
+        </div>
+      `;
     }
   }
 
-  async boot() {
-    // 1. إنشاء المشهد والكاميرا والمصيّر
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(
-      58,
-      Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
-      0.15,
-      140
-    );
-    this.camera.position.set(0, 10.5, 13.5);
-    this.camera.lookAt(0, 1.5, -5);
-
-    const existingCanvas = document.getElementById("game-canvas") || document.querySelector("canvas");
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: existingCanvas || undefined,
-      antialias: false,
-      powerPreference: "high-performance"
+  hasValidCharacter() {
+    const root = this.character?.root;
+    if (!root || !root.parent) return false;
+    let meshCount = 0;
+    root.traverse((obj) => {
+      if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    if (!existingCanvas) {
-      this.renderer.domElement.id = "game-canvas";
-      this.renderer.domElement.style.cssText =
-        "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;touch-action:none;";
-      document.body.prepend(this.renderer.domElement);
-    }
-
-    window.addEventListener("resize", () => this.handleResize());
-    this.advanceStage("بناء القاعة الملكية وقاعة العرش والأفخاخ...");
-
-    // 2. بناء القصر
-    this.world = createForestWorld(this.scene);
-    this.advanceStage("تهيئة الوحوش وأنظمة القتال...");
-
-    // 3. نظام الوحوش والقتال
-    this.monsters = new MonsterSystem(this);
-    this.combat = new CombatSystem(this);
-    this.advanceStage("تحميل وتجهيز نموذج ماكيما ثلاثي الأبعاد...");
-
-    // 4. تحميل ماكيما بشكل متزامن مع شاشة التحميل (وليس بالخلفية بعد التفعيل)
-    await this.initializeMakimaCharacter();
-    this.advanceStage("تهيئة نظام التحكم والواجهة...");
-
-    // 5. تهيئة اللاعب والواجهة
-    this.initializePlayerAndUI();
-    this.advanceStage("تجميع الشيدرات وتأكيد جاهزية المشهد...");
-
-    // 6. تجميع مسبق للشيدرات لتجنب التوقف أو الشاشة السوداء عند البداية
-    try {
-      this.renderer.compile(this.scene, this.camera);
-    } catch (err) {
-      console.warn("Shader precompile notice:", err);
-    }
-    this.advanceStage("اكتمل تحميل جميع البيانات!");
-
-    // تحديث الشريط الأخضر العلوي إن وجد
-    this.updateTopBanner("جاهز بالكامل — اضغط ابدأ المغامرة");
-
-    this.isFullyLoaded = true;
-    this.refreshLoadingCounter();
-    this.unlockStartButton();
-
-    // بدء حلقة الرسم للمعاينة العلوية أولاً
-    this.clock.getDelta();
-    this.animate = this.animate.bind(this);
-    requestAnimationFrame(this.animate);
-  }
-
-  updateTopBanner(text) {
-    const allEls = document.querySelectorAll("div, span, p");
-    for (const el of allEls) {
-      if (
-        el.children.length === 0 &&
-        /جاري تجهيز ماكيما|جاهز بالكامل/i.test(el.textContent || "")
-      ) {
-        el.textContent = text;
-      }
-    }
+    return meshCount > 0;
   }
 
   createFallbackMakima() {
     const root = new THREE.Group();
-    root.name = "MakimaRoot";
+    root.name = "MakimaCharacterRoot";
 
     const coatMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
     const shirtMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const tieMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
     const hairMat = new THREE.MeshLambertMaterial({ color: 0xd96b43 });
     const skinMat = new THREE.MeshLambertMaterial({ color: 0xfde2d2 });
 
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.15, 10), coatMat);
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.35, 1.15, 10),
+      coatMat
+    );
     body.position.y = 0.85;
     root.add(body);
 
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.24), shirtMat);
+    const chest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.42, 0.24),
+      shirtMat
+    );
     chest.position.set(0, 1.18, 0.04);
     root.add(chest);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), skinMat);
+    const tie = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07, 0.36, 0.05),
+      tieMat
+    );
+    tie.position.set(0, 1.14, 0.17);
+    root.add(tie);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 12, 12),
+      skinMat
+    );
     head.position.y = 1.66;
     root.add(head);
 
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), hairMat);
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 12, 12),
+      hairMat
+    );
     hair.position.set(0, 1.7, -0.04);
     root.add(hair);
 
-    const braid = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.95, 8), hairMat);
+    const braid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.03, 0.95, 8),
+      hairMat
+    );
     braid.position.set(0, 1.15, -0.24);
     root.add(braid);
 
     return { root };
   }
 
-  async initializeMakimaCharacter() {
+  async loadCharacterSystem() {
+    this.loader.characterStatus = "جاري فحص وحدة الشخصية...";
+    this.updateLoaderUI();
+
     const CharClass =
       CharacterModule.Character ||
       CharacterModule.MakimaCharacter ||
+      CharacterModule.PlayerCharacter ||
       CharacterModule.default;
+
+    let instance = null;
 
     if (typeof CharClass === "function") {
       try {
-        this.character = new CharClass(this.scene, this);
-        if (typeof this.character.load === "function") {
+        instance = new CharClass(this.scene, this);
+        const asyncFn =
+          instance.load ||
+          instance.init ||
+          instance.build ||
+          instance.loadModel ||
+          instance.ready;
+
+        if (typeof asyncFn === "function") {
+          this.loader.characterStatus = "جاري تحميل مجسم وبيانات الشخصية...";
+          this.updateLoaderUI();
           await Promise.race([
-            this.character.load(),
-            new Promise((resolve) => setTimeout(resolve, 9000))
+            Promise.resolve(asyncFn.call(instance)),
+            new Promise((resolve) => setTimeout(resolve, 10000))
           ]);
-        } else if (this.character.readyPromise) {
+        } else if (instance.readyPromise) {
+          this.loader.characterStatus = "بانتظار اكتمال وعد تحميل الشخصية...";
+          this.updateLoaderUI();
           await Promise.race([
-            this.character.readyPromise,
-            new Promise((resolve) => setTimeout(resolve, 9000))
+            Promise.resolve(instance.readyPromise),
+            new Promise((resolve) => setTimeout(resolve, 10000))
           ]);
         }
       } catch (err) {
-        console.warn("Character load fallback:", err);
+        console.warn("Character module load fallback:", err);
       }
     } else if (typeof CharacterModule.createCharacter === "function") {
-      this.character = await CharacterModule.createCharacter(this.scene, this);
+      try {
+        instance = await Promise.race([
+          Promise.resolve(CharacterModule.createCharacter(this.scene, this)),
+          new Promise((resolve) => setTimeout(resolve, 10000))
+        ]);
+      } catch (err) {
+        console.warn("createCharacter fallback:", err);
+      }
     }
 
-    if (!this.character || !this.character.root) {
+    // استخراج الجذر أو المجسم بأي مسمى قد يستخدمه character.js
+    const candidateRoot =
+      instance?.root ||
+      instance?.group ||
+      instance?.mesh ||
+      instance?.model ||
+      instance?.characterGroup ||
+      (instance?.isObject3D ? instance : null);
+
+    if (instance && candidateRoot) {
+      instance.root = candidateRoot;
+      this.character = instance;
+    } else {
       this.character = this.createFallbackMakima();
     }
 
@@ -387,10 +423,29 @@ class CrimsonBladeGame {
       this.scene.add(this.character.root);
     }
 
+    // التحقق من وجود مجسمات فعلية داخل الشخصية؛ وإن كانت فارغة ندمج المجسم الاحتياطي بداخلها
+    let hasMeshes = false;
+    this.character.root.traverse((obj) => {
+      if (obj.isMesh || obj.isSkinnedMesh) {
+        obj.visible = true;
+        hasMeshes = true;
+      }
+    });
+
+    if (!hasMeshes) {
+      const fallback = this.createFallbackMakima();
+      while (fallback.root.children.length > 0) {
+        this.character.root.add(fallback.root.children[0]);
+      }
+    }
+
+    this.character.root.visible = true;
     const sp = GAME_CONFIG.player.spawnPos;
     this.character.root.position.set(sp.x, 0, sp.z);
-    // توجيه ماكيما شمالاً نحو عمق القاعة (-Z)
     this.character.root.rotation.y = Math.PI;
+
+    this.loader.characterStatus = "تم تحميل وتجهيز الشخصية بنجاح";
+    this.updateLoaderUI();
   }
 
   initializePlayerAndUI() {
@@ -419,17 +474,95 @@ class CrimsonBladeGame {
         console.warn("UIManager init notice:", err);
       }
     }
+
+    // إعادة إخفاء زر البدء بعد تهيئة الواجهة لضمان عدم ظهوره قبل 100%
+    this.hideAndLockStartButton();
+  }
+
+  async boot() {
+    this.hideAndLockStartButton();
+
+    // 1. إنشاء المشهد والكاميرا والمصيّر
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(
+      58,
+      Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+      0.15,
+      140
+    );
+    this.camera.position.set(0, 10.5, 13.5);
+    this.camera.lookAt(0, 1.5, -5);
+
+    const existingCanvas =
+      document.getElementById("game-canvas") || document.querySelector("canvas");
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: existingCanvas || undefined,
+      antialias: false,
+      powerPreference: "high-performance"
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    if (!existingCanvas) {
+      this.renderer.domElement.id = "game-canvas";
+      this.renderer.domElement.style.cssText =
+        "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;touch-action:none;";
+      document.body.prepend(this.renderer.domElement);
+    }
+
+    window.addEventListener("resize", () => this.handleResize());
+    this.advanceStep("بناء غرف القصر والأفخاخ...");
+
+    // 2. بناء القصر
+    this.world = createForestWorld(this.scene);
+    this.advanceStep("تحميل بيانات الوحوش ونظام القتال...");
+
+    // 3. نظام الوحوش والقتال
+    this.monsters = new MonsterSystem(this);
+    this.combat = new CombatSystem(this);
+    this.advanceStep("تحميل بيانات الشخصية وتجهيز مجسمها...");
+
+    // 4. تحميل الشخصية وتأكيد جاهزيتها قبل السماح بالبدء
+    await this.loadCharacterSystem();
+    this.advanceStep("تجهيز وحدة التحكم والواجهة...");
+
+    // 5. تهيئة اللاعب والواجهة
+    this.initializePlayerAndUI();
+    this.advanceStep("تجميع شيدرات المشهد ثلاثي الأبعاد...");
+
+    // 6. تجميع الشيدرات مسبقاً
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch (err) {
+      console.warn("Shader precompile notice:", err);
+    }
+    this.advanceStep("تأكيد جاهزية جميع الملفات والشخصية...");
+
+    // 7. فحص نهائي: لا يُفتح زر البدء إلا إذا كانت الشخصية صالحة ومرئية
+    this.revealAndUnlockStartButton();
+    this.updateLoaderUI();
+
+    this.clock.getDelta();
+    this.animate = this.animate.bind(this);
+    requestAnimationFrame(this.animate);
   }
 
   startGame() {
-    if (!this.isFullyLoaded) return;
+    if (!this.isSystemReady || !this.hasValidCharacter()) {
+      this.showToast("⏳ جاري إكمال تحميل الشخصية والملفات...");
+      return;
+    }
 
     this.isPlaying = true;
-    // تصفير فرق الوقت لمنع قفزة الجاذبية في الإطار الأول
     this.clock.getDelta();
 
-    // إخفاء شاشة البداية وأي طبقة تعتيم قد تحجب المشهد
-    const overlayIds = ["start-screen", "loading-screen", "intro-overlay", "fade-overlay"];
+    const overlayIds = [
+      "start-screen",
+      "loading-screen",
+      "intro-overlay",
+      "fade-overlay"
+    ];
     for (const id of overlayIds) {
       const el = document.getElementById(id);
       if (el) {
@@ -443,26 +576,27 @@ class CrimsonBladeGame {
       this.startOverlay.style.pointerEvents = "none";
     }
 
-    // إظهار الكانفاس وتحديث أبعاده فوراً على الآيباد
     const canvas = this.renderer.domElement;
     canvas.style.display = "block";
     canvas.style.visibility = "visible";
     canvas.style.opacity = "1";
     this.handleResize();
 
-    // وضع اللاعب والكاميرا بأمان تام داخل القاعة بعيداً عن الجدار الجنوبي (Z = 18.5)
-    const root = this.character?.root;
-    if (root) {
-      const sp = GAME_CONFIG.player.spawnPos;
-      if (!Number.isFinite(root.position.x) || !Number.isFinite(root.position.z)) {
-        root.position.set(sp.x, 0, sp.z);
-      }
-      root.position.y = Math.max(0, root.position.y);
-      root.visible = true;
-      this.placeFollowCameraImmediately(root);
+    const root = this.character.root;
+    const sp = GAME_CONFIG.player.spawnPos;
+    if (
+      !Number.isFinite(root.position.x) ||
+      !Number.isFinite(root.position.z)
+    ) {
+      root.position.set(sp.x, 0, sp.z);
     }
+    root.position.y = Math.max(0, root.position.y);
+    root.visible = true;
+    root.traverse((obj) => {
+      if (obj.isMesh || obj.isSkinnedMesh) obj.visible = true;
+    });
 
-    // رسم إطار فوري قبل انتظار الإطار القادم
+    this.placeFollowCameraImmediately(root);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -471,16 +605,15 @@ class CrimsonBladeGame {
     const forwardX = Math.sin(yaw);
     const forwardZ = Math.cos(yaw);
 
-    // وضع الكاميرا خلف ماكيما بمسافة 5.4 متر وارتفاع 3.9 متر مع حصرها داخل جدران القصر
-    const camX = clamp(root.position.x - forwardX * 5.4, -15.2, 15.2);
-    const camY = clamp(root.position.y + 3.9, 1.3, 12.0);
-    const camZ = clamp(root.position.z - forwardZ * 5.4, -65.5, 16.2);
+    const camX = clamp(root.position.x - forwardX * 5.2, -15.2, 15.2);
+    const camY = clamp(root.position.y + 3.8, 1.3, 12.0);
+    const camZ = clamp(root.position.z - forwardZ * 5.2, -65.5, 16.0);
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(
-      root.position.x + forwardX * 3.5,
-      root.position.y + 1.55,
-      root.position.z + forwardZ * 3.5
+      root.position.x + forwardX * 2.5,
+      root.position.y + 1.45,
+      root.position.z + forwardZ * 2.5
     );
   }
 
@@ -498,6 +631,7 @@ class CrimsonBladeGame {
       root.position.x = clamp(root.position.x, -16.0, 16.0);
       root.position.y = clamp(root.position.y, 0, 11.5);
       root.position.z = clamp(root.position.z, -66.5, 16.5);
+      root.visible = true;
     }
 
     if (
@@ -509,10 +643,9 @@ class CrimsonBladeGame {
       return;
     }
 
-    // منع الكاميرا نهائياً من الخروج خلف الجدار الجنوبي (18.5) أو تحت الأرضية (0)
     this.camera.position.x = clamp(this.camera.position.x, -15.4, 15.4);
     this.camera.position.y = clamp(this.camera.position.y, 1.15, 12.2);
-    this.camera.position.z = clamp(this.camera.position.z, -65.5, 16.3);
+    this.camera.position.z = clamp(this.camera.position.z, -65.5, 16.2);
   }
 
   handleResize() {
@@ -553,8 +686,13 @@ class CrimsonBladeGame {
   }
 
   damagePlayer(rawDamage) {
-    const def = GAME_CONFIG.player.baseDefense + (this.state.level - 1) * GAME_CONFIG.progression.defensePerLevel;
-    const finalDmg = Math.max(2, Math.round((Number(rawDamage) || 10) - def * 0.45));
+    const def =
+      GAME_CONFIG.player.baseDefense +
+      (this.state.level - 1) * GAME_CONFIG.progression.defensePerLevel;
+    const finalDmg = Math.max(
+      2,
+      Math.round((Number(rawDamage) || 10) - def * 0.45)
+    );
     this.state.hp = Math.max(0, this.state.hp - finalDmg);
     this.ui?.updateHUD?.();
 
@@ -595,11 +733,9 @@ class CrimsonBladeGame {
   animate() {
     requestAnimationFrame(this.animate);
 
-    // حصر dt بحد أقصى 0.05 ثانية لمنع القفزات الفيزيائية أو الشاشة السوداء
     const dt = clamp(this.clock.getDelta(), 0.001, 0.05);
 
     if (!this.isPlaying) {
-      // كاميرا استعراضية آمنة من أعلى القاعة قبل بدء اللعب
       this.overviewTime += dt * 0.35;
       this.camera.position.set(
         Math.sin(this.overviewTime) * 6.5,
@@ -612,9 +748,14 @@ class CrimsonBladeGame {
       return;
     }
 
-    // استعادة تدريجية للصحة والطاقة
-    this.state.hp = Math.min(this.state.maxHp, this.state.hp + GAME_CONFIG.player.hpRegen * dt);
-    this.state.mp = Math.min(this.state.maxMp, this.state.mp + GAME_CONFIG.player.mpRegen * dt);
+    this.state.hp = Math.min(
+      this.state.maxHp,
+      this.state.hp + GAME_CONFIG.player.hpRegen * dt
+    );
+    this.state.mp = Math.min(
+      this.state.maxMp,
+      this.state.mp + GAME_CONFIG.player.mpRegen * dt
+    );
 
     if (typeof this.player?.update === "function") {
       this.player.update(dt);
@@ -630,7 +771,6 @@ class CrimsonBladeGame {
     this.combat?.update?.(dt);
     this.ui?.updateHUD?.();
 
-    // حماية إلزامية للكاميرا واللاعب في كل إطار
     this.enforceSafeCameraAndPlayer();
 
     this.renderer.render(this.scene, this.camera);
