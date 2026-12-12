@@ -1,8 +1,3 @@
-// =========================================
-// src/monsters.js
-// وحوش الغابة (مستوى 1)، الذكاء الاصطناعي، والـ XP
-// =========================================
-
 import * as THREE from "three";
 import { GAME_CONFIG } from "./config.js";
 
@@ -10,245 +5,611 @@ export class MonsterSystem {
   constructor(game) {
     this.game = game;
     this.monsters = [];
-    this.spawnMonsters();
+    this.room1Cleared = false;
+    this.room2Cleared = false;
+    this.waveResetTimer = 0;
+    this.trapHitCooldown = 0;
+
+    this.spawnPalaceWaves();
   }
 
-  createMonsterMesh(index) {
-    const tpl = GAME_CONFIG.monsterTemplate;
-    const group = new THREE.Group();
+  // بناء مجسم الذئب المتحول المرعب (المستوى 1 - الغرفة الأولى)
+  createWerewolfMesh() {
+    const root = new THREE.Group();
 
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x2a1f3d,
-      roughness: 0.72,
-      metalness: 0.15,
+    const furMat = new THREE.MeshStandardMaterial({
+      color: 0x26202b,
+      roughness: 0.82,
+      metalness: 0.15
+    });
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2632,
+      roughness: 0.65,
+      metalness: 0.2
+    });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+    const fangMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const clawMat = new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      roughness: 0.2,
+      metalness: 0.9,
+      emissive: 0x4c0519,
+      emissiveIntensity: 0.35
     });
 
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: 0xef4444,
-      emissive: 0xdc2626,
-      emissiveIntensity: 0.85,
-    });
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.y = 1.15;
+    root.add(bodyPivot);
 
-    // جسم الوحش الظلي
+    // الجذع العضلي المحدّب
     const torso = new THREE.Mesh(
-      new THREE.ConeGeometry(0.58, 1.55, 8),
-      bodyMat
+      new THREE.CylinderGeometry(0.54, 0.36, 1.25, 10),
+      furMat
     );
-    torso.position.y = 0.85;
-    torso.castShadow = true;
-    group.add(torso);
+    torso.rotation.x = 0.38;
+    torso.position.set(0, 0.25, 0.08);
+    bodyPivot.add(torso);
 
-    const head = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.36, 0),
-      bodyMat
+    // أشواك العمود الفقري المرعبة
+    const spineGeo = new THREE.ConeGeometry(0.09, 0.36, 5);
+    for (let i = 0; i < 4; i++) {
+      const spike = new THREE.Mesh(spineGeo, clawMat);
+      spike.position.set(0, 0.68 - i * 0.22, -0.26 - i * 0.06);
+      spike.rotation.x = -0.85;
+      bodyPivot.add(spike);
+    }
+
+    // الرأس والخطم والأنياب
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.78, 0.46);
+    bodyPivot.add(headGroup);
+
+    const cranium = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.42, 0.48),
+      furMat
     );
-    head.position.y = 1.72;
-    head.castShadow = true;
-    group.add(head);
+    headGroup.add(cranium);
 
-    // عيون متوهجة
-    const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
-    leftEye.position.set(0.12, 1.75, 0.3);
-    group.add(leftEye);
-
-    const rightEye = leftEye.clone();
-    rightEye.position.x = -0.12;
-    group.add(rightEye);
-
-    // مخالب/قرون بسيطة
-    const hornMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.4,
-      metalness: 0.6,
-    });
-    const leftHorn = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 6), hornMat);
-    leftHorn.position.set(0.22, 2.02, 0.02);
-    leftHorn.rotation.z = -0.35;
-    group.add(leftHorn);
-
-    const rightHorn = leftHorn.clone();
-    rightHorn.position.x = -0.22;
-    rightHorn.rotation.z = 0.35;
-    group.add(rightHorn);
-
-    // شريط صحة صغير فوق الوحش
-    const hpBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.1, 0.13),
-      new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+    const snout = new THREE.Mesh(
+      new THREE.ConeGeometry(0.2, 0.52, 6),
+      skinMat
     );
-    hpBg.position.y = 2.38;
-    group.add(hpBg);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, -0.04, 0.42);
+    headGroup.add(snout);
 
-    const hpFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.04, 0.085),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+    // أذنان حادتان
+    const earGeo = new THREE.ConeGeometry(0.09, 0.32, 5);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(earGeo, furMat);
+      ear.position.set(side * 0.17, 0.3, -0.05);
+      ear.rotation.z = -side * 0.22;
+      headGroup.add(ear);
+
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 8, 8),
+        eyeMat
+      );
+      eye.position.set(side * 0.13, 0.07, 0.24);
+      headGroup.add(eye);
+
+      const fang = new THREE.Mesh(
+        new THREE.ConeGeometry(0.028, 0.14, 5),
+        fangMat
+      );
+      fang.rotation.x = Math.PI;
+      fang.position.set(side * 0.08, -0.14, 0.48);
+      headGroup.add(fang);
+    }
+
+    // الذراعان الطويلتان والمخالب
+    function buildArm(side) {
+      const armPivot = new THREE.Group();
+      armPivot.position.set(side * 0.62, 0.62, 0.18);
+
+      const upper = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.12, 0.72, 8),
+        furMat
+      );
+      upper.position.y = -0.32;
+      upper.rotation.z = side * 0.18;
+      armPivot.add(upper);
+
+      const forearm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.1, 0.7, 8),
+        skinMat
+      );
+      forearm.position.set(side * 0.08, -0.82, 0.16);
+      forearm.rotation.x = -0.45;
+      armPivot.add(forearm);
+
+      for (let c = -1; c <= 1; c++) {
+        const claw = new THREE.Mesh(
+          new THREE.ConeGeometry(0.032, 0.28, 5),
+          clawMat
+        );
+        claw.position.set(side * 0.08 + c * 0.055, -1.16, 0.32);
+        claw.rotation.x = Math.PI * 0.78;
+        armPivot.add(claw);
+      }
+
+      bodyPivot.add(armPivot);
+      return armPivot;
+    }
+
+    const leftArm = buildArm(-1);
+    const rightArm = buildArm(1);
+
+    // الساقان الخلفيتان
+    function buildLeg(side) {
+      const legPivot = new THREE.Group();
+      legPivot.position.set(side * 0.28, -0.28, -0.05);
+
+      const leg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.11, 0.92, 8),
+        furMat
+      );
+      leg.position.y = -0.45;
+      legPivot.add(leg);
+
+      bodyPivot.add(legPivot);
+      return legPivot;
+    }
+
+    const leftLeg = buildLeg(-1);
+    const rightLeg = buildLeg(1);
+
+    // ذيل الذئب
+    const tail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.11, 0.75, 6),
+      furMat
     );
-    hpFill.position.set(0, 2.38, 0.01);
-    group.add(hpFill);
+    tail.position.set(0, -0.22, -0.42);
+    tail.rotation.x = -2.1;
+    bodyPivot.add(tail);
 
     return {
-      id: `monster_${index + 1}`,
-      name: `${tpl.name} #${index + 1}`,
-      level: tpl.level,
-      mesh: group,
-      hpFill,
-      maxHp: tpl.maxHp,
-      hp: tpl.maxHp,
-      atk: tpl.atk,
-      moveSpeed: tpl.moveSpeed,
-      aggroRange: tpl.aggroRange,
-      attackRange: tpl.attackRange,
-      attackCooldownMax: tpl.attackCooldown,
-      attackCooldown: 0,
-      xpReward: tpl.xpReward,
-      respawnDelay: tpl.respawnDelay,
-      respawnTimer: 0,
-      isAlive: true,
-      homePos: new THREE.Vector3(),
-      hitFlashTimer: 0,
-      bodyMat,
+      root,
+      bodyPivot,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      tail,
+      materials: [furMat, skinMat]
     };
   }
 
-  spawnMonsters() {
-    const count = GAME_CONFIG.monsterTemplate.count;
-    for (let i = 0; i < count; i++) {
-      const m = this.createMonsterMesh(i);
-      const angle = (i / count) * Math.PI * 2 + 0.35;
-      const radius = 8.5 + (i % 3) * 3.8;
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+  // بناء مجسم الخفاش الشيطاني العملاق (المستوى 2 - الغرفة الثانية)
+  createGiantBatMesh() {
+    const root = new THREE.Group();
 
-      m.homePos.set(x, 0, z);
-      m.mesh.position.copy(m.homePos);
-      this.game.scene.add(m.mesh);
-      this.monsters.push(m);
-    }
-  }
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x1e132b,
+      roughness: 0.7,
+      metalness: 0.25
+    });
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: 0x4c1d4b,
+      roughness: 0.55,
+      metalness: 0.15,
+      side: THREE.DoubleSide
+    });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+    const fangMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  applyDamageInCone(center, forward, range, damageAmount) {
-    let anyHit = false;
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.y = 1.65;
+    root.add(bodyPivot);
 
-    for (const m of this.monsters) {
-      if (!m.isAlive) continue;
+    // جسم الخفاش العملاق
+    const torso = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 12, 10),
+      bodyMat
+    );
+    torso.scale.set(0.95, 1.35, 0.85);
+    bodyPivot.add(torso);
 
-      const toMonster = new THREE.Vector3(
-        m.mesh.position.x - center.x,
-        0,
-        m.mesh.position.z - center.z
+    // الرأس والأذنان الضخمتان والأنياب
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 10, 10),
+      bodyMat
+    );
+    head.position.set(0, 0.58, 0.14);
+    bodyPivot.add(head);
+
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 0.48, 5),
+        bodyMat
       );
+      ear.position.set(side * 0.18, 0.92, 0.12);
+      ear.rotation.z = -side * 0.25;
+      bodyPivot.add(ear);
+
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05, 8, 8),
+        eyeMat
+      );
+      eye.position.set(side * 0.12, 0.62, 0.38);
+      bodyPivot.add(eye);
+
+      const fang = new THREE.Mesh(
+        new THREE.ConeGeometry(0.03, 0.15, 5),
+        fangMat
+      );
+      fang.rotation.x = Math.PI;
+      fang.position.set(side * 0.08, 0.42, 0.38);
+      bodyPivot.add(fang);
+
+      // مخالب الأرجل السفلية
+      const talon = new THREE.Mesh(
+        new THREE.ConeGeometry(0.06, 0.35, 5),
+        fangMat
+      );
+      talon.rotation.x = Math.PI;
+      talon.position.set(side * 0.18, -0.65, 0.05);
+      bodyPivot.add(talon);
+    }
+
+    // الأجنحة الجلدية العريضة القابلة للخفقان
+    function buildWing(side) {
+      const wingPivot = new THREE.Group();
+      wingPivot.position.set(side * 0.35, 0.28, -0.05);
+
+      const innerMembrane = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.78, 0.04),
+        wingMat
+      );
+      innerMembrane.position.set(side * 0.48, 0.05, -0.05);
+      wingPivot.add(innerMembrane);
+
+      const outerTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.45, 1.05, 4),
+        wingMat
+      );
+      outerTip.rotation.z = -side * (Math.PI / 2);
+      outerTip.scale.set(1.0, 1.0, 0.08);
+      outerTip.position.set(side * 1.38, 0.12, -0.05);
+      wingPivot.add(outerTip);
+
+      const boneSpar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.025, 1.55, 6),
+        bodyMat
+      );
+      boneSpar.rotation.z = -side * (Math.PI / 2);
+      boneSpar.position.set(side * 0.75, 0.38, 0);
+      wingPivot.add(boneSpar);
+
+      bodyPivot.add(wingPivot);
+      return wingPivot;
+    }
+
+    const leftWing = buildWing(-1);
+    const rightWing = buildWing(1);
+
+    return {
+      root,
+      bodyPivot,
+      leftWing,
+      rightWing,
+      materials: [bodyMat, wingMat]
+    };
+  }
+
+  // شريط صحة ثلاثي الأبعاد فوق كل وحش
+  createHealthBarSprite(heightOffset = 2.75) {
+    const group = new THREE.Group();
+    group.position.y = heightOffset;
+
+    const bg = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 0.18),
+      new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        side: THREE.DoubleSide
+      })
+    );
+    group.add(bg);
+
+    const fill = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.42, 0.12),
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        side: THREE.DoubleSide
+      })
+    );
+    fill.position.z = 0.01;
+    group.add(fill);
+
+    return { group, fill };
+  }
+
+  spawnMonsterEntity(type, room, x, z) {
+    const cfg =
+      type === "werewolf"
+        ? GAME_CONFIG.palace.room1.werewolf
+        : GAME_CONFIG.palace.room2.giantBat;
+
+    const rig =
+      type === "werewolf"
+        ? this.createWerewolfMesh()
+        : this.createGiantBatMesh();
+
+    rig.root.position.set(x, 0, z);
+    const hpBar = this.createHealthBarSprite(type === "werewolf" ? 2.7 : 2.95);
+    rig.root.add(hpBar.group);
+
+    this.game.scene.add(rig.root);
+
+    const monster = {
+      type,
+      room,
+      name: cfg.name,
+      level: cfg.level,
+      hp: cfg.maxHp,
+      maxHp: cfg.maxHp,
+      attack: cfg.attack,
+      speed: cfg.speed,
+      aggroRange: cfg.aggroRange,
+      attackRange: cfg.attackRange,
+      attackCooldown: cfg.attackCooldown,
+      xpReward: cfg.xpReward,
+      radius: type === "werewolf" ? 0.85 : 0.9,
+      alive: true,
+      active: room === 1, // وحوش الغرفة 2 تنتظر فتح البوابة
+      cooldownTimer: 0.4 + Math.random() * 0.5,
+      attackAnimTimer: 0,
+      hitFlashTimer: 0,
+      animPhase: Math.random() * Math.PI * 2,
+      spawnPos: new THREE.Vector3(x, 0, z),
+      mesh: rig.root,
+      rig,
+      hpBar
+    };
+
+    this.monsters.push(monster);
+    return monster;
+  }
+
+  spawnPalaceWaves() {
+    // إزالة أي وحوش سابقة من المشهد
+    for (const m of this.monsters) {
+      if (m.mesh) this.game.scene.remove(m.mesh);
+    }
+    this.monsters.length = 0;
+
+    this.room1Cleared = false;
+    this.room2Cleared = false;
+    this.waveResetTimer = 0;
+    this.game.world?.setGateOpen?.(false);
+
+    // الغرفة الأولى: 3 ذئاب متحولة مرعبة (المستوى 1)
+    const r1Spawns = [
+      { x: -5.5, z: -7.5 },
+      { x: 5.5, z: -10.5 },
+      { x: 0.0, z: -17.5 }
+    ];
+    for (const s of r1Spawns) {
+      this.spawnMonsterEntity("werewolf", 1, s.x, s.z);
+    }
+
+    // الغرفة الثانية: 3 خفافيش شيطانية عملاقة (المستوى 2)
+    const r2Spawns = [
+      { x: -6.5, z: -34.0 },
+      { x: 6.5, z: -43.0 },
+      { x: 0.0, z: -55.0 }
+    ];
+    for (const s of r2Spawns) {
+      this.spawnMonsterEntity("giant_bat", 2, s.x, s.z);
+    }
+  }
+
+  // استلام الضرر من اللاعب (متوافق مع CombatSystem)
+  applyDamageInCone(center, forward, range, damageAmount, minDot = 0.25, knockback = 1.6) {
+    if (!center || !forward) return 0;
+
+    let hitCount = 0;
+    const toMonster = new THREE.Vector3();
+
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (!m.alive || !m.active) continue;
+
+      toMonster.subVectors(m.mesh.position, center);
+      toMonster.y = 0;
       const dist = toMonster.length();
-      if (dist > range + 0.65) continue;
 
-      if (dist > 0.0001) {
-        toMonster.normalize();
-        const dot = forward.dot(toMonster);
-        // زاوية هجوم أمامية واسعة ومريحة
-        if (dot < -0.15 && dist > 1.35) continue;
-      }
+      if (dist <= range + m.radius) {
+        if (dist > 0.001) {
+          toMonster.divideScalar(dist);
+          const dot = forward.x * toMonster.x + forward.z * toMonster.z;
+          if (dot < minDot && dist > 1.35) continue;
+        }
 
-      m.hp = Math.max(0, m.hp - damageAmount);
-      m.hitFlashTimer = 0.14;
-      anyHit = true;
+        const dmg = Math.max(1, Math.round(Number(damageAmount) || 15));
+        m.hp = Math.max(0, m.hp - dmg);
+        m.hitFlashTimer = 0.16;
+        hitCount++;
 
-      // دفع خفيف للخلف (Knockback)
-      if (dist > 0.001) {
-        m.mesh.position.addScaledVector(toMonster, 0.32);
-        this.game.world.resolveCollisions(m.mesh.position, 0.55);
-      }
+        // دفع الوحش للخلف مع احترام جدران القصر
+        if (dist > 0.001) {
+          m.mesh.position.x += toMonster.x * knockback;
+          m.mesh.position.z += toMonster.z * knockback;
+          this.game.world?.resolveCollisions?.(m.mesh.position, m.radius);
+        }
 
-      // تحديث شريط صحة الوحش
-      const ratio = m.maxHp > 0 ? m.hp / m.maxHp : 0;
-      m.hpFill.scale.x = Math.max(0.001, ratio);
-      m.hpFill.position.x = -(1 - ratio) * 0.52;
+        // تحديث شريط صحة الوحش
+        const ratio = Math.max(0, m.hp / m.maxHp);
+        m.hpBar.fill.scale.x = Math.max(0.001, ratio);
+        m.hpBar.fill.position.x = -(1 - ratio) * 0.71;
 
-      if (m.hp <= 0) {
-        this.handleMonsterDeath(m);
+        if (m.hp <= 0) {
+          m.alive = false;
+          m.mesh.visible = false;
+          this.game.gainXp?.(m.xpReward);
+          if (this.game.state && typeof this.game.state.souls === "number") {
+            this.game.state.souls += m.level * 5;
+          }
+          this.checkRoomProgression();
+        }
       }
     }
 
-    return anyHit;
+    return hitCount;
   }
 
-  handleMonsterDeath(m) {
-    m.isAlive = false;
-    m.mesh.visible = false;
-    m.respawnTimer = m.respawnDelay;
+  checkRoomProgression() {
+    if (!this.room1Cleared) {
+      const r1Alive = this.monsters.some((m) => m.room === 1 && m.alive);
+      if (!r1Alive) {
+        this.room1Cleared = true;
+        this.game.world?.setGateOpen?.(true);
+        for (const m of this.monsters) {
+          if (m.room === 2) m.active = true;
+        }
+        this.game.showToast?.(
+          "⚔️ تم القضاء على الذئاب المتحولة! فُتحت بوابة القاعة الثانية!"
+        );
+      }
+    }
 
-    this.game.ui.showToast(`⚔️ هزمت ${m.name} (+${m.xpReward} XP)`);
-    this.game.gainXp(m.xpReward);
-  }
-
-  respawnMonster(m) {
-    m.isAlive = true;
-    m.hp = m.maxHp;
-    m.attackCooldown = 0.6;
-    m.mesh.position.copy(m.homePos);
-    m.hpFill.scale.x = 1;
-    m.hpFill.position.x = 0;
-    m.mesh.visible = true;
+    if (this.room1Cleared && !this.room2Cleared) {
+      const r2Alive = this.monsters.some((m) => m.room === 2 && m.alive);
+      if (!r2Alive) {
+        this.room2Cleared = true;
+        this.waveResetTimer = GAME_CONFIG.palace.traps.respawnWaveDelay;
+        this.game.showToast?.(
+          "🏆 تم تطهير قاعات القصر بالكامل! ستعود الوحوش بعد قليل."
+        );
+      }
+    }
   }
 
   update(dt) {
-    const playerPos = this.game.character.root.position;
+    const playerRoot = this.game.character?.root;
+    const playerPos = playerRoot ? playerRoot.position : null;
 
-    for (const m of this.monsters) {
-      if (!m.isAlive) {
-        m.respawnTimer -= dt;
-        if (m.respawnTimer <= 0) {
-          this.respawnMonster(m);
-        }
-        continue;
-      }
+    // 1. تحديث الأفخاخ التفاعلية وإلحاق الضرر عند الاصطدام بها
+    if (this.trapHitCooldown > 0) {
+      this.trapHitCooldown = Math.max(0, this.trapHitCooldown - dt);
+    }
 
-      if (m.attackCooldown > 0) {
-        m.attackCooldown = Math.max(0, m.attackCooldown - dt);
-      }
+    if (this.game.world?.updateTraps) {
+      this.game.world.updateTraps(dt, playerPos, (dmg, label, trapX, trapZ) => {
+        if (this.trapHitCooldown > 0) return;
+        this.trapHitCooldown = 1.05;
+        this.game.damagePlayer?.(dmg);
+        this.game.showToast?.(`⚠️ أصابك ${label}! (-${dmg})`);
 
-      // وميض عند تلقي الضربة
-      if (m.hitFlashTimer > 0) {
-        m.hitFlashTimer = Math.max(0, m.hitFlashTimer - dt);
-        m.bodyMat.emissive.setHex(0xffffff);
-        m.bodyMat.emissiveIntensity = 0.55;
-      } else {
-        m.bodyMat.emissive.setHex(0x000000);
-        m.bodyMat.emissiveIntensity = 0;
-      }
-
-      // توجيه شريط الصحة نحو الكاميرا
-      m.hpFill.parent.children.forEach((child) => {
-        if (child.geometry && child.geometry.type === "PlaneGeometry") {
-          child.lookAt(this.game.camera.position);
+        if (playerPos) {
+          const pushZ = playerPos.z >= trapZ ? 1.1 : -1.1;
+          playerPos.z += pushZ;
+          this.game.world?.resolveCollisions?.(playerPos, 0.55);
         }
       });
+    }
+
+    // 2. إعادة إحياء الموجات بعد تطهير الغرفتين
+    if (this.room2Cleared && this.waveResetTimer > 0) {
+      this.waveResetTimer -= dt;
+      if (this.waveResetTimer <= 0) {
+        this.spawnPalaceWaves();
+        this.game.showToast?.("🌑 عادت الوحوش إلى غرف القصر!");
+      }
+      return;
+    }
+
+    // 3. تحديث الذكاء الاصطناعي وحركة كل وحش
+    const camPos = this.game.camera?.position;
+
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (!m.alive) continue;
+
+      m.animPhase += dt * (m.type === "werewolf" ? 8.5 : 10.5);
+
+      // توجيه شريط الصحة نحو الكاميرا دائماً
+      if (camPos) {
+        m.hpBar.group.lookAt(camPos);
+      }
+
+      // وميض أحمر عند تلقي ضربة من اللاعب
+      if (m.hitFlashTimer > 0) {
+        m.hitFlashTimer -= dt;
+        for (const mat of m.rig.materials) {
+          mat.emissive?.setHex(0x991b1b);
+          mat.emissiveIntensity = 0.75;
+        }
+      } else {
+        for (const mat of m.rig.materials) {
+          mat.emissive?.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+        }
+      }
+
+      if (m.cooldownTimer > 0) {
+        m.cooldownTimer = Math.max(0, m.cooldownTimer - dt);
+      }
+      if (m.attackAnimTimer > 0) {
+        m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
+      }
+
+      // حركة خفقان الأجنحة المستمرة للخفاش العملاق حتى قبل تفعيله
+      if (m.type === "giant_bat") {
+        const flap = Math.sin(m.animPhase) * 0.68;
+        m.rig.leftWing.rotation.z = flap;
+        m.rig.rightWing.rotation.z = -flap;
+        m.rig.bodyPivot.position.y = 1.65 + Math.cos(m.animPhase * 0.5) * 0.16;
+      }
+
+      if (!m.active || !playerPos) continue;
 
       const dx = playerPos.x - m.mesh.position.x;
       const dz = playerPos.z - m.mesh.position.z;
       const dist = Math.hypot(dx, dz);
 
       if (dist <= m.aggroRange && dist > 0.001) {
-        const dirX = dx / dist;
-        const dirZ = dz / dist;
-        m.mesh.rotation.y = Math.atan2(dirX, dirZ);
+        // الالتفاف نحو اللاعب
+        const targetYaw = Math.atan2(dx, dz);
+        m.mesh.rotation.y = targetYaw;
 
         if (dist > m.attackRange) {
-          m.mesh.position.x += dirX * m.moveSpeed * dt;
-          m.mesh.position.z += dirZ * m.moveSpeed * dt;
-          this.game.world.resolveCollisions(m.mesh.position, 0.55);
-        } else if (m.attackCooldown <= 0) {
-          m.attackCooldown = m.attackCooldownMax;
-          this.game.damagePlayer(m.atk);
+          // المطاردة نحو موقع اللاعب
+          const nx = dx / dist;
+          const nz = dz / dist;
+          m.mesh.position.x += nx * m.speed * dt;
+          m.mesh.position.z += nz * m.speed * dt;
+          this.game.world?.resolveCollisions?.(m.mesh.position, m.radius);
+
+          if (m.type === "werewolf") {
+            const stride = Math.sin(m.animPhase) * 0.55;
+            m.rig.leftLeg.rotation.x = stride;
+            m.rig.rightLeg.rotation.x = -stride;
+            m.rig.leftArm.rotation.x = -stride * 0.65;
+            m.rig.rightArm.rotation.x = stride * 0.65;
+            m.rig.bodyPivot.position.y = 1.15 + Math.abs(Math.cos(m.animPhase)) * 0.09;
+          }
+        } else if (m.cooldownTimer <= 0) {
+          // تنفيذ الهجوم وإلحاق الضرر باللاعب
+          m.cooldownTimer = m.attackCooldown;
+          m.attackAnimTimer = 0.35;
+          this.game.damagePlayer?.(m.attack);
         }
-      } else {
-        // عودة هادئة نحو نقطة التمركز إذا ابتعد اللاعب
-        const hdx = m.homePos.x - m.mesh.position.x;
-        const hdz = m.homePos.z - m.mesh.position.z;
-        const hdist = Math.hypot(hdx, hdz);
-        if (hdist > 0.3) {
-          m.mesh.position.x += (hdx / hdist) * (m.moveSpeed * 0.6) * dt;
-          m.mesh.position.z += (hdz / hdist) * (m.moveSpeed * 0.6) * dt;
-          m.mesh.rotation.y = Math.atan2(hdx, hdz);
+      }
+
+      // حركة ضربة الهجوم
+      if (m.attackAnimTimer > 0) {
+        const slash = Math.sin((m.attackAnimTimer / 0.35) * Math.PI);
+        if (m.type === "werewolf") {
+          m.rig.leftArm.rotation.x = -1.35 * slash;
+          m.rig.rightArm.rotation.x = -1.35 * slash;
+          m.rig.bodyPivot.position.z = 0.35 * slash;
+        } else {
+          m.rig.bodyPivot.position.z = 0.45 * slash;
+          m.rig.bodyPivot.position.y = 1.65 - 0.45 * slash;
         }
+      } else if (m.type === "werewolf") {
+        m.rig.bodyPivot.position.z = 0;
       }
     }
   }
