@@ -16,10 +16,9 @@ export class CombatSystem {
     this.cameraKickTimer = 0;
     this.cameraKickDir = new THREE.Vector3();
 
-    // حالة حركة جسد ماكيما الموحدة لجميع القدرات الثلاث
     this.skillPose = {
       active: false,
-      skillIndex: 0, // 0: بانغ، 1: أغلال السيطرة، 2: طقس السحق
+      skillIndex: 0,
       timer: 0,
       fired: false,
       windupDuration: 0.16,
@@ -32,115 +31,102 @@ export class CombatSystem {
 
     this.rigCache = null;
 
-    // رسوميات إجرائية عالية الدقة واللمعان
-    this.radialGlowTex = this.createRadialGlowTexture();
-    this.craterTex = this.createCraterTexture();
-    this.ritualSealTex = this.createRitualSealTexture();
+    // تحميل كسول للخامات لمنع استهلاك الذاكرة لحظة فتح الصفحة
+    this._radialGlowTex = null;
+    this._craterTex = null;
+    this._ritualSealTex = null;
   }
 
-  createRadialGlowTexture() {
+  getRadialGlowTex() {
+    if (this._radialGlowTex) return this._radialGlowTex;
     const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 128;
+    canvas.width = 64;
+    canvas.height = 64;
     const ctx = canvas.getContext("2d");
 
-    const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
     grad.addColorStop(0.0, "rgba(255, 250, 252, 1.0)");
-    grad.addColorStop(0.22, "rgba(255, 45, 95, 0.95)");
-    grad.addColorStop(0.55, "rgba(220, 10, 55, 0.45)");
+    grad.addColorStop(0.25, "rgba(255, 45, 95, 0.95)");
+    grad.addColorStop(0.6, "rgba(220, 10, 55, 0.45)");
     grad.addColorStop(1.0, "rgba(120, 0, 20, 0.0)");
 
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(0, 0, 64, 64);
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.needsUpdate = true;
-    return tex;
+    this._radialGlowTex = new THREE.CanvasTexture(canvas);
+    return this._radialGlowTex;
   }
 
-  createCraterTexture() {
+  getCraterTex() {
+    if (this._craterTex) return this._craterTex;
     const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 128;
+    canvas.width = 96;
+    canvas.height = 96;
     const ctx = canvas.getContext("2d");
 
-    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+    const grad = ctx.createRadialGradient(48, 48, 3, 48, 48, 46);
     grad.addColorStop(0.0, "rgba(255, 30, 75, 0.95)");
     grad.addColorStop(0.35, "rgba(35, 8, 18, 0.9)");
     grad.addColorStop(0.75, "rgba(18, 6, 12, 0.55)");
     grad.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(0, 0, 96, 96);
 
     ctx.strokeStyle = "rgba(255, 60, 110, 0.95)";
-    ctx.lineWidth = 2.4;
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * Math.PI * 2 + 0.15;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(64 + Math.cos(angle) * 8, 64 + Math.sin(angle) * 8);
-      const jitter = (i % 2 === 0 ? 1 : -1) * 0.18;
-      ctx.lineTo(
-        64 + Math.cos(angle + jitter) * 30,
-        64 + Math.sin(angle + jitter) * 30
-      );
-      ctx.lineTo(64 + Math.cos(angle) * 56, 64 + Math.sin(angle) * 56);
+      ctx.moveTo(48 + Math.cos(angle) * 6, 48 + Math.sin(angle) * 6);
+      ctx.lineTo(48 + Math.cos(angle) * 42, 48 + Math.sin(angle) * 42);
       ctx.stroke();
     }
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.needsUpdate = true;
-    return tex;
+    this._craterTex = new THREE.CanvasTexture(canvas);
+    return this._craterTex;
   }
 
-  // رسم ماندالا وختم طقس السيطرة القرمزي
-  createRitualSealTexture() {
+  getRitualSealTex() {
+    if (this._ritualSealTex) return this._ritualSealTex;
     const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = 128;
+    canvas.height = 128;
     const ctx = canvas.getContext("2d");
 
-    ctx.clearRect(0, 0, 256, 256);
     ctx.strokeStyle = "rgba(255, 35, 85, 0.95)";
-    ctx.shadowColor = "rgba(255, 20, 65, 1.0)";
-    ctx.shadowBlur = 10;
-
-    // حلقات خارجية مزدوجة
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(128, 128, 116, 0, Math.PI * 2);
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(128, 128, 102, 0, Math.PI * 2);
+    ctx.arc(64, 64, 50, 0, Math.PI * 2);
     ctx.stroke();
 
-    // نجمة هندسية ثمانية متداخلة
     for (let sq = 0; sq < 2; sq++) {
       ctx.beginPath();
       for (let i = 0; i <= 4; i++) {
         const a = (i * Math.PI) / 2 + (sq * Math.PI) / 4;
-        const px = 128 + Math.cos(a) * 98;
-        const py = 128 + Math.sin(a) * 98;
+        const px = 64 + Math.cos(a) * 48;
+        const py = 64 + Math.sin(a) * 48;
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
     }
 
-    // عين قرمزية في المركز
     ctx.beginPath();
-    ctx.arc(128, 128, 28, 0, Math.PI * 2);
+    ctx.arc(64, 64, 15, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = "rgba(255, 230, 238, 0.95)";
     ctx.beginPath();
-    ctx.arc(128, 128, 9, 0, Math.PI * 2);
+    ctx.arc(64, 64, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.needsUpdate = true;
-    return tex;
+    this._ritualSealTex = new THREE.CanvasTexture(canvas);
+    return this._ritualSealTex;
   }
 
   getCharacterRig() {
@@ -246,7 +232,6 @@ export class CombatSystem {
     return Math.round(baseAtk * skill.damageMultiplier * levelScale);
   }
 
-  // الهجوم الأساسي بالسيف
   triggerBasicAttack() {
     if (this.cooldowns.basic > 0 || this.skillPose.active) return false;
     this.cooldowns.basic = 0.36;
@@ -274,7 +259,7 @@ export class CombatSystem {
       depthWrite: false
     });
     const slashMesh = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 2.35, 20, 1, -Math.PI * 0.45, Math.PI * 0.9),
+      new THREE.RingGeometry(1.1, 2.35, 16, 1, -Math.PI * 0.45, Math.PI * 0.9),
       slashMat
     );
     slashMesh.position.set(
@@ -300,7 +285,6 @@ export class CombatSystem {
     return this.triggerBasicAttack();
   }
 
-  // تفعيل أي قدرة من قدرات ماكيما الثلاث
   triggerSkill(skillInput) {
     if (this.skillPose.active) return false;
 
@@ -341,9 +325,6 @@ export class CombatSystem {
     return this.startMakimaSkillSequence(idx, skill);
   }
 
-  // =========================================================================
-  // تهيئة تسلسل الحركة والـ 5 طبقات لكل قدرة من قدرات ماكيما الثلاث
-  // =========================================================================
   startMakimaSkillSequence(idx, skill) {
     const root = this.game.character?.root;
     if (!root) return false;
@@ -351,9 +332,9 @@ export class CombatSystem {
     this.cleanupSkillCharge();
 
     const timings = [
-      { windup: 0.16, fire: 0.2, recovery: 0.28 }, // القدرة 1: بانغ
-      { windup: 0.22, fire: 0.26, recovery: 0.28 }, // القدرة 2: أغلال السيطرة
-      { windup: 0.28, fire: 0.24, recovery: 0.32 } // القدرة 3: طقس السحق
+      { windup: 0.16, fire: 0.2, recovery: 0.28 },
+      { windup: 0.22, fire: 0.26, recovery: 0.28 },
+      { windup: 0.28, fire: 0.24, recovery: 0.32 }
     ][idx];
 
     this.skillPose.active = true;
@@ -369,7 +350,6 @@ export class CombatSystem {
     const chargeGroup = new THREE.Group();
 
     if (idx === 0) {
-      // شحنة إصبع «بانغ!»
       const muzzlePos = new THREE.Vector3(
         root.position.x + forward.x * 0.95 - forward.z * 0.22,
         1.36,
@@ -378,7 +358,7 @@ export class CombatSystem {
       chargeGroup.position.copy(muzzlePos);
 
       const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 12, 12),
+        new THREE.SphereGeometry(0.14, 10, 10),
         new THREE.MeshBasicMaterial({
           color: 0xfff0f5,
           transparent: true,
@@ -390,7 +370,7 @@ export class CombatSystem {
       chargeGroup.add(orb);
 
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.28, 0.44, 20),
+        new THREE.RingGeometry(0.28, 0.44, 16),
         new THREE.MeshBasicMaterial({
           color: 0xff1e42,
           transparent: true,
@@ -403,7 +383,6 @@ export class CombatSystem {
       ring.lookAt(forward.x, 0, forward.z);
       chargeGroup.add(ring);
     } else if (idx === 1) {
-      // هالة السيطرة القرمزية خلف كتفي ماكيما عند فتح ذراعيها
       chargeGroup.position.set(
         root.position.x - forward.x * 0.35,
         1.45,
@@ -418,7 +397,7 @@ export class CombatSystem {
       const halo = new THREE.Mesh(
         new THREE.PlaneGeometry(2.3, 2.3),
         new THREE.MeshBasicMaterial({
-          map: this.ritualSealTex,
+          map: this.getRitualSealTex(),
           transparent: true,
           opacity: 0.95,
           side: THREE.DoubleSide,
@@ -428,13 +407,12 @@ export class CombatSystem {
       );
       chargeGroup.add(halo);
     } else if (idx === 2) {
-      // دائرة ارتفاع تحت قدمي ماكيما أثناء ختم اليدين
       chargeGroup.position.set(root.position.x, 0.08, root.position.z);
 
       const levSeal = new THREE.Mesh(
         new THREE.PlaneGeometry(2.8, 2.8),
         new THREE.MeshBasicMaterial({
-          map: this.ritualSealTex,
+          map: this.getRitualSealTex(),
           transparent: true,
           opacity: 0.95,
           side: THREE.DoubleSide,
@@ -530,9 +508,6 @@ export class CombatSystem {
     return bestDist;
   }
 
-  // =========================================================================
-  // تنفيذ القدرة 1: طلقة الفراغ — بانغ! (اختراق الصدر + فجوة انفجار دائمة في القصر)
-  // =========================================================================
   executeMakimaBangBlast() {
     const root = this.game.character?.root;
     const skill = this.skillPose.skill;
@@ -555,12 +530,10 @@ export class CombatSystem {
     const endPoint = origin.clone().addScaledVector(forward, beamLength);
     const midPoint = origin.clone().addScaledVector(forward, beamLength * 0.5);
 
-    // 1. ارتداد ماكيما للخلف مع احترام جدران القصر
     root.position.x -= forward.x * 0.34;
     root.position.z -= forward.z * 0.34;
     this.game.world?.resolveCollisions?.(root.position, 0.55);
 
-    // 2. الشعاع القرمزي المتوهج ثلاثي الطبقات + 5 حلقات صدمة صوتية
     const beamGroup = new THREE.Group();
     beamGroup.position.copy(midPoint);
     beamGroup.lookAt(endPoint);
@@ -573,7 +546,7 @@ export class CombatSystem {
       depthWrite: false
     });
     const coreMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.18, beamLength, 12, 1, true),
+      new THREE.CylinderGeometry(0.14, 0.18, beamLength, 10, 1, true),
       coreMat
     );
     coreMesh.rotation.x = Math.PI / 2;
@@ -587,7 +560,7 @@ export class CombatSystem {
       depthWrite: false
     });
     const innerAura = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.52, beamLength, 14, 1, true),
+      new THREE.CylinderGeometry(0.38, 0.52, beamLength, 12, 1, true),
       innerAuraMat
     );
     innerAura.rotation.x = Math.PI / 2;
@@ -601,7 +574,7 @@ export class CombatSystem {
       depthWrite: false
     });
     const outerAura = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.75, 1.05, beamLength, 14, 1, true),
+      new THREE.CylinderGeometry(0.75, 1.05, beamLength, 12, 1, true),
       outerAuraMat
     );
     outerAura.rotation.x = Math.PI / 2;
@@ -621,7 +594,7 @@ export class CombatSystem {
         depthWrite: false
       });
       const rMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(0.45 + i * 0.14, 0.055, 8, 24),
+        new THREE.TorusGeometry(0.45 + i * 0.14, 0.055, 6, 18),
         rMat
       );
       rMesh.position.copy(origin).addScaledVector(forward, beamLength * frac);
@@ -630,7 +603,6 @@ export class CombatSystem {
       sonicRings.push({ mesh: rMesh, mat: rMat, index: i });
     }
 
-    // 3. تدمير فيزيائي دائم مدمج في جدار/عمود القصر + أخدود احتراق وشظايا متطايرة
     this.game.world?.addPersistentDamage?.("bang_breach", endPoint, forward);
 
     const scorchMat = new THREE.MeshBasicMaterial({
@@ -651,7 +623,7 @@ export class CombatSystem {
 
     const debrisParticles = [];
     const shardGeo = new THREE.OctahedronGeometry(0.16, 0);
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 16; i++) {
       const pMat = new THREE.MeshBasicMaterial({
         color: i % 2 === 0 ? 0xff1e42 : 0x3b2f45,
         transparent: true,
@@ -674,7 +646,6 @@ export class CombatSystem {
       this.game.scene.add(shard);
     }
 
-    // 4. اختراق الوحوش من المنتصف
     const bangDamage = this.getScaledSkillDamage(skill);
     let piercedCount = 0;
     if (this.game.monsters?.applyPiercingLineDamage) {
@@ -689,11 +660,6 @@ export class CombatSystem {
         }
       );
     }
-
-    // 5. إضاءة قرمزية خاطفة + ارتداد الكاميرا + Hit-Stop
-    const muzzleLight = new THREE.PointLight(0xff1e42, 6.5, 24);
-    muzzleLight.position.copy(origin);
-    this.game.scene.add(muzzleLight);
 
     const impactLight = new THREE.PointLight(0xff0a3c, 7.5, 28);
     impactLight.position.copy(endPoint);
@@ -713,14 +679,10 @@ export class CombatSystem {
       floorScorch,
       scorchMat,
       debrisParticles,
-      muzzleLight,
       impactLight
     });
   }
 
-  // =========================================================================
-  // تنفيذ القدرة 2: أغلال السيطرة القرمزية (سلاسل متوهجة + عصر وتقييد الوحوش + شقوق سلاسل دائمة)
-  // =========================================================================
   executeChainsOfControl() {
     const root = this.game.character?.root;
     const skill = this.skillPose.skill;
@@ -735,12 +697,11 @@ export class CombatSystem {
       root.position.z + forward.z * 2.2
     );
 
-    // 1. موجة حلقات سيطرة متداخلة على الأرض + هالة قرمزية حول ماكيما
     const auraGroup = new THREE.Group();
     auraGroup.position.set(root.position.x, 0.12, root.position.z);
 
     const sealMat = new THREE.MeshBasicMaterial({
-      map: this.ritualSealTex,
+      map: this.getRitualSealTex(),
       transparent: true,
       opacity: 0.95,
       side: THREE.DoubleSide,
@@ -755,7 +716,6 @@ export class CombatSystem {
     auraGroup.add(groundSeal);
     this.game.scene.add(auraGroup);
 
-    // 2. بناء 12 سلسلة قرمزية متوهجة تندفع من ظهر ماكيما وتضرب القاعة والوحوش
     const chains = [];
     const chainOrigin = new THREE.Vector3(
       root.position.x - forward.x * 0.3,
@@ -784,7 +744,7 @@ export class CombatSystem {
       );
     }
 
-    const totalChains = 12;
+    const totalChains = 10;
     for (let i = 0; i < totalChains; i++) {
       let targetPt;
       if (boundTargets.length > 0 && i < boundTargets.length * 2) {
@@ -821,9 +781,8 @@ export class CombatSystem {
       coreRod.rotation.x = Math.PI / 2;
       chainObj.add(coreRod);
 
-      // حلقات السلسلة المتشابكة على طول المسار
-      const linkCount = Math.max(4, Math.floor(span / 0.45));
-      const linkGeo = new THREE.TorusGeometry(0.14, 0.035, 6, 10);
+      const linkCount = Math.max(4, Math.floor(span / 0.55));
+      const linkGeo = new THREE.TorusGeometry(0.14, 0.035, 5, 8);
       for (let k = 0; k < linkCount; k++) {
         const link = new THREE.Mesh(linkGeo, coreLineMat);
         link.position.z = -span * 0.5 + (k + 0.5) * (span / linkCount);
@@ -835,7 +794,6 @@ export class CombatSystem {
       chains.push({ group: chainObj, mat: coreLineMat });
     }
 
-    // 3. تدمير فيزيائي دائم في مبنى القصر (شقوق سلاسل قطرية + حلقات مغروسة في الحجر)
     const slashSpot1 = new THREE.Vector3(
       root.position.x + forward.x * 3.8 - forward.z * 2.4,
       0,
@@ -849,16 +807,11 @@ export class CombatSystem {
     this.game.world?.addPersistentDamage?.("chain_slash", slashSpot1, forward);
     this.game.world?.addPersistentDamage?.("chain_slash", slashSpot2, forward);
 
-    // 4. إضاءة قرمزية ساطعة + اهتزاز الكاميرا
     const light = new THREE.PointLight(0xff1e42, 7.0, 24);
     light.position.set(root.position.x, 2.2, root.position.z);
     this.game.scene.add(light);
 
-    this.triggerCameraFeedback(
-      forward.clone(),
-      0.26,
-      boundTargets.length > 0
-    );
+    this.triggerCameraFeedback(forward.clone(), 0.26, boundTargets.length > 0);
 
     this.effects.push({
       type: "chains_control",
@@ -871,9 +824,6 @@ export class CombatSystem {
     });
   }
 
-  // =========================================================================
-  // تنفيذ القدرة 3: طقس السحق السماوي (دوائر سحرية في السقف + تسطيح الوحوش + خسف أرضي دائم)
-  // =========================================================================
   executeRitualCrush() {
     const root = this.game.character?.root;
     const skill = this.skillPose.skill;
@@ -888,12 +838,11 @@ export class CombatSystem {
       root.position.z + forward.z * 5.2
     );
 
-    // 1. دوائر سحرية عملاقة دوّارة في السقف + أعمدة جاذبية قرمزية هابطة
     const skyGroup = new THREE.Group();
     skyGroup.position.set(targetCenter.x, 9.5, targetCenter.z);
 
     const mandalaMat = new THREE.MeshBasicMaterial({
-      map: this.ritualSealTex,
+      map: this.getRitualSealTex(),
       transparent: true,
       opacity: 0.98,
       side: THREE.DoubleSide,
@@ -916,7 +865,6 @@ export class CombatSystem {
     skyGroup.add(innerMandala);
     this.game.scene.add(skyGroup);
 
-    // عمود الجاذبية الساحق الهابط من السقف إلى الأرض
     const pillarMat = new THREE.MeshBasicMaterial({
       color: 0xff0f43,
       transparent: true,
@@ -925,13 +873,19 @@ export class CombatSystem {
       depthWrite: false
     });
     const gravityBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(skill.range * 0.85, skill.range * 0.95, 9.6, 20, 1, true),
+      new THREE.CylinderGeometry(
+        skill.range * 0.85,
+        skill.range * 0.95,
+        9.6,
+        16,
+        1,
+        true
+      ),
       pillarMat
     );
     gravityBeam.position.set(targetCenter.x, 4.8, targetCenter.z);
     this.game.scene.add(gravityBeam);
 
-    // 3 موجات صدمة أرضية قرمزية متوسعة
     const shockRings = [];
     for (let i = 0; i < 3; i++) {
       const sMat = new THREE.MeshBasicMaterial({
@@ -943,7 +897,7 @@ export class CombatSystem {
         depthWrite: false
       });
       const sRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.8 + i * 0.6, 1.35 + i * 0.6, 28),
+        new THREE.RingGeometry(0.8 + i * 0.6, 1.35 + i * 0.6, 20),
         sMat
       );
       sRing.position.set(targetCenter.x, 0.14 + i * 0.04, targetCenter.z);
@@ -952,17 +906,15 @@ export class CombatSystem {
       shockRings.push({ mesh: sRing, mat: sMat, idx: i });
     }
 
-    // 2. تدمير فيزيائي دائم مدمج في أرضية القصر (فوهة خسف وألواح رخام محطمة مرتفعة)
     this.game.world?.addPersistentDamage?.(
       "ritual_crush",
       targetCenter,
       forward
     );
 
-    // شظايا رخامية متطايرة للأعلى من قوة السحق
     const rockDebris = [];
     const slabGeo = new THREE.BoxGeometry(0.32, 0.14, 0.28);
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 14; i++) {
       const dMat = new THREE.MeshBasicMaterial({
         color: i % 3 === 0 ? 0xff1e42 : 0x4b3f5c,
         transparent: true,
@@ -987,7 +939,6 @@ export class CombatSystem {
       this.game.scene.add(slab);
     }
 
-    // 3. سحق وتسطيح الوحوش داخل المنطقة
     const crushDamage = this.getScaledSkillDamage(skill);
     let crushedCount = 0;
     if (this.game.monsters?.applyRitualCrush) {
@@ -1002,12 +953,15 @@ export class CombatSystem {
       );
     }
 
-    // 4. إضاءة قرمزية علوية قوية + ارتداد الكاميرا
     const crushLight = new THREE.PointLight(0xff0a3c, 8.5, 32);
     crushLight.position.set(targetCenter.x, 3.5, targetCenter.z);
     this.game.scene.add(crushLight);
 
-    this.triggerCameraFeedback(new THREE.Vector3(0, -1, 0), 0.34, crushedCount > 0);
+    this.triggerCameraFeedback(
+      new THREE.Vector3(0, -1, 0),
+      0.34,
+      crushedCount > 0
+    );
 
     this.effects.push({
       type: "ritual_crush",
@@ -1047,10 +1001,9 @@ export class CombatSystem {
     }
   }
 
-  // إفكت 1: ثقب صدر الوحش وانفجار الطاقة من ظهره
   spawnMonsterPierceBurst(hitCenter, forward, killed) {
     const woundMat = new THREE.SpriteMaterial({
-      map: this.radialGlowTex,
+      map: this.getRadialGlowTex(),
       color: 0xff1e42,
       transparent: true,
       opacity: 1.0,
@@ -1074,7 +1027,7 @@ export class CombatSystem {
       new THREE.ConeGeometry(
         killed ? 1.35 : 0.95,
         killed ? 3.2 : 2.1,
-        12,
+        10,
         1,
         true
       ),
@@ -1085,8 +1038,8 @@ export class CombatSystem {
     this.game.scene.add(exitCone);
 
     const sparks = [];
-    const sparkGeo = new THREE.SphereGeometry(0.08, 6, 6);
-    const count = killed ? 16 : 10;
+    const sparkGeo = new THREE.SphereGeometry(0.08, 5, 5);
+    const count = killed ? 12 : 8;
     for (let i = 0; i < count; i++) {
       const sMat = new THREE.MeshBasicMaterial({
         color: i % 2 === 0 ? 0xff1e42 : 0xffccd5,
@@ -1116,7 +1069,6 @@ export class CombatSystem {
     });
   }
 
-  // إفكت 2: حلقات السلاسل القرمزية الملتفة حول جسد الوحش وتفتيته
   spawnMonsterChainBindEffect(hitCenter, killed, stunDuration) {
     const cageGroup = new THREE.Group();
     cageGroup.position.copy(hitCenter);
@@ -1131,7 +1083,7 @@ export class CombatSystem {
 
     for (let i = 0; i < 3; i++) {
       const coil = new THREE.Mesh(
-        new THREE.TorusGeometry(0.78, 0.065, 8, 20),
+        new THREE.TorusGeometry(0.78, 0.065, 6, 16),
         coilMat
       );
       coil.rotation.set(
@@ -1143,11 +1095,10 @@ export class CombatSystem {
     }
     this.game.scene.add(cageGroup);
 
-    // إذا قُتل الوحش بالسلاسل، تتطاير شظايا قرمزية مُمزقة من جسده
     const shatterPieces = [];
     if (killed) {
       const pieceGeo = new THREE.OctahedronGeometry(0.16, 0);
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 10; i++) {
         const pMat = new THREE.MeshBasicMaterial({
           color: i % 2 === 0 ? 0xff1e42 : 0x2a142d,
           transparent: true,
@@ -1155,7 +1106,7 @@ export class CombatSystem {
         });
         const piece = new THREE.Mesh(pieceGeo, pMat);
         piece.position.copy(hitCenter);
-        const a = (i / 14) * Math.PI * 2;
+        const a = (i / 10) * Math.PI * 2;
         shatterPieces.push({
           mesh: piece,
           mat: pMat,
@@ -1178,10 +1129,9 @@ export class CombatSystem {
     });
   }
 
-  // إفكت 3: موجة سحق الوحش داخل الأرضية
   spawnMonsterCrushImpact(hitCenter, killed) {
     const flatMat = new THREE.MeshBasicMaterial({
-      map: this.craterTex,
+      map: this.getCraterTex(),
       color: 0xff1e42,
       transparent: true,
       opacity: 0.98,
@@ -1206,9 +1156,6 @@ export class CombatSystem {
     });
   }
 
-  // =========================================================================
-  // تطبيق حركة جسم ماكيما وانحنائها الخاص بكل قدرة من القدرات الثلاث
-  // =========================================================================
   applyMakimaSkillBodyPose(dt) {
     const rig = this.getCharacterRig();
     if (!rig || !rig.root) return;
@@ -1256,7 +1203,8 @@ export class CombatSystem {
     } else if (p.timer < p.windupDuration + p.fireDuration) {
       const t = (p.timer - p.windupDuration) / p.fireDuration;
       weight = 1.0;
-      actionPhase = Math.sin(Math.min(1, t * 2.2) * (Math.PI * 0.5)) * (1 - t * 0.4);
+      actionPhase =
+        Math.sin(Math.min(1, t * 2.2) * (Math.PI * 0.5)) * (1 - t * 0.4);
     } else {
       const t =
         (p.timer - p.windupDuration - p.fireDuration) / p.recoveryDuration;
@@ -1264,7 +1212,6 @@ export class CombatSystem {
       actionPhase = 0.22 * (1 - t);
     }
 
-    // تحديث شحنة الاستعداد أمام/خلف/تحت ماكيما
     if (p.chargeGroup && p.chargeLight) {
       const forward = this.getPlayerForward();
       if (p.skillIndex === 0) {
@@ -1283,7 +1230,11 @@ export class CombatSystem {
         p.chargeGroup.rotation.z += dt * 8;
         p.chargeGroup.scale.setScalar(0.6 + weight * 0.7);
       } else if (p.skillIndex === 2) {
-        p.chargeGroup.position.set(rig.root.position.x, 0.08, rig.root.position.z);
+        p.chargeGroup.position.set(
+          rig.root.position.x,
+          0.08,
+          rig.root.position.z
+        );
         p.chargeGroup.rotation.y += dt * 7;
       }
       p.chargeLight.position.copy(p.chargeGroup.position);
@@ -1297,9 +1248,6 @@ export class CombatSystem {
     };
 
     if (p.skillIndex === 0) {
-      // -------------------------------------------------------------------
-      // وضعية القدرة 1: طلقة الفراغ — بانغ! (تصويب بالإصبع + ارتداد حاد للخلف)
-      // -------------------------------------------------------------------
       if (rig.hips) {
         rig.hips.position.y -= (0.045 + 0.055 * actionPhase) * weight;
         blendBone(
@@ -1318,10 +1266,7 @@ export class CombatSystem {
       blendBone(rig.rightHand, 0.18 - 0.52 * actionPhase, 0, 0);
       blendBone(rig.leftUpperArm, 0.28 + 0.16 * actionPhase, -0.1, 0.18);
     } else if (p.skillIndex === 1) {
-      // -------------------------------------------------------------------
-      // وضعية القدرة 2: أغلال السيطرة (فتح الذراعين للجانبين ثم إطباقهما بقوة)
-      // -------------------------------------------------------------------
-      const snap = actionPhase; // 0 عند الفتح، 1 عند إطباق السلاسل
+      const snap = actionPhase;
       if (rig.hips) {
         rig.hips.position.y -= 0.05 * weight;
         blendBone(rig.hips, -0.04 + 0.12 * snap, 0, 0);
@@ -1330,7 +1275,6 @@ export class CombatSystem {
       blendBone(rig.chest, -0.16 + 0.28 * snap, 0, 0);
       blendBone(rig.head, 0.08 + 0.1 * snap, 0, -0.05);
 
-      // فتح الذراعين بعرض الكتفين ثم إطباقهما أمام الصدر لشدّ الأغلال
       blendBone(
         rig.rightUpperArm,
         -0.45 - 0.85 * snap,
@@ -1347,9 +1291,6 @@ export class CombatSystem {
       );
       blendBone(rig.leftForeArm, -0.25 - 0.65 * snap, 0, 0);
     } else if (p.skillIndex === 2) {
-      // -------------------------------------------------------------------
-      // وضعية القدرة 3: طقس السحق السماوي (ختم اليدين + ارتفاع ثم إسقاط ساحق)
-      // -------------------------------------------------------------------
       const slam = actionPhase;
       const hoverHeight =
         p.timer < p.windupDuration
@@ -1365,7 +1306,6 @@ export class CombatSystem {
       blendBone(rig.chest, 0.08 + 0.2 * slam, 0, 0);
       blendBone(rig.head, 0.14 + 0.12 * slam, 0, 0);
 
-      // ضمّ اليدين معاً في ختم طقسي ثم دفعهما للأسفل بقوة
       blendBone(rig.rightUpperArm, -1.05 + 0.55 * slam, -0.58, -0.25);
       blendBone(rig.rightForeArm, -0.95 + 0.45 * slam, 0, 0);
 
@@ -1437,7 +1377,6 @@ export class CombatSystem {
           p.mat.opacity = Math.max(0, 1 - t);
         }
 
-        fx.muzzleLight.intensity = 6.5 * Math.max(0, 1 - t * 2.2);
         fx.impactLight.intensity = 7.5 * Math.max(0, 1 - t * 1.8);
 
         if (t >= 1) {
@@ -1459,7 +1398,6 @@ export class CombatSystem {
             p.mesh.geometry.dispose();
             p.mat.dispose();
           }
-          this.game.scene.remove(fx.muzzleLight);
           this.game.scene.remove(fx.impactLight);
           this.effects.splice(i, 1);
         }
