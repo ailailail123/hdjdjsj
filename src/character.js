@@ -24,7 +24,7 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مجسم مؤقت/احتياطي يضمن بقاء الشخصية مرئية دائماً
+  // مجسم مؤقت أثناء تحميل ملف character.glb
   const fallbackCharacter = new THREE.Group();
   const bodyMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
@@ -51,7 +51,7 @@ export function createAnimeCharacter(scene, state) {
 
   modelContainer.add(fallbackCharacter);
 
-  // السيف المرتبط بالشخصية
+  // السيف
   const swordGroup = new THREE.Group();
   const gripMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.015, 0.18, 12),
@@ -93,7 +93,6 @@ export function createAnimeCharacter(scene, state) {
   bodyPivot.add(fallbackSwordMount);
   fallbackSwordMount.add(swordGroup);
 
-  // درع/هالة تظهر عند ارتداء درع من الحقيبة
   const armorAuraMat = new THREE.MeshStandardMaterial({
     color: 0x475569,
     metalness: 0.75,
@@ -123,12 +122,8 @@ export function createAnimeCharacter(scene, state) {
   function setStatus(message, pct = null) {
     const fill = document.getElementById("loading-bar-fill");
     const txt = document.getElementById("loading-text");
-    if (pct !== null && fill) {
-      fill.style.width = `${pct}%`;
-    }
-    if (txt && message) {
-      txt.textContent = message;
-    }
+    if (pct !== null && fill) fill.style.width = `${pct}%`;
+    if (txt && message) txt.textContent = message;
   }
 
   function findRightHandBone(loadedScene) {
@@ -210,9 +205,7 @@ export function createAnimeCharacter(scene, state) {
     nextAction.setEffectiveTimeScale(1);
     nextAction.setEffectiveWeight(1);
     nextAction.fadeIn(fadeDuration).play();
-    if (activeAction) {
-      activeAction.fadeOut(fadeDuration);
-    }
+    if (activeAction) activeAction.fadeOut(fadeDuration);
     activeAction = nextAction;
   }
 
@@ -237,7 +230,6 @@ export function createAnimeCharacter(scene, state) {
     model.position.y = -scaledBox.min.y;
   }
 
-  // إعداد GLTFLoader مع فك ضغط Draco لنماذج Sketchfab
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/");
 
@@ -280,7 +272,7 @@ export function createAnimeCharacter(scene, state) {
     (err) => {
       const reason = err && err.message ? err.message : String(err || "خطأ غير معروف");
       console.error("فشل تحميل GLB:", err);
-      setStatus(`تعذر تحميل المجسم (${reason}) — تم تفعيل الشكل البديل`, 100);
+      setStatus(`تعذر تحميل المجسم (${reason})`, 100);
     }
   );
 
@@ -334,9 +326,7 @@ export function createAnimeCharacter(scene, state) {
   function updateAnimation(dt, isMoving, isDashing) {
     const safeDt = Math.min(dt || 0.016, 0.05);
 
-    if (mixer) {
-      mixer.update(safeDt);
-    }
+    if (mixer) mixer.update(safeDt);
 
     if (attackAnimTimer > 0) {
       attackAnimTimer = Math.max(0, attackAnimTimer - safeDt);
