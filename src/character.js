@@ -1,7 +1,7 @@
 // =========================================
 // src/character.js
-// نظام بناء الهيكل العظمي التلقائي (22 مفصل) وتحريك المفاصل والشعر والسيف
-// مع تحسين الذاكرة للآيباد وحذف الخلفية المدمجة والحفاظ على ألوان الأنمي
+// نظام الهيكل العظمي التلقائي (22 مفصل) بمقياس دقيق (1.75m)
+// وتحميل فوري سريع مع حفظ في الكاش وحركة كاملة للمفاصل والشعر والسيف
 // =========================================
 
 import * as THREE from "three";
@@ -9,19 +9,19 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GAME_CONFIG } from "./config.js";
 
-const INITIAL_PATHS = [
-  "./assets/character.glb",
+const DIRECT_MODEL_PATH = "./assets/character.glb";
+const FALLBACK_PATHS = [
   "./assets/makima.glb",
   "./character.glb",
   "./makima.glb",
 ];
 
-const TARGET_HEIGHT = 1.75;
+const TARGET_HEIGHT = 1.75; // الطول الطبيعي الدقيق للشخصية بالأمتار
 const FRONT_Y_OFFSET = 0;
-const MAX_TEXTURE_SIZE = 768; // دقة عالية واضحة مع حماية ذاكرة الآيباد
+const MAX_TEXTURE_SIZE = 512; // سرعة تحميل فائقة وحماية كاملة لذاكرة الآيباد
 
 // =========================================
-// 1. بناء الهيكل العظمي التلقائي وربط الأوزان (Auto-Rigging & Skinning)
+// 1. بناء الهيكل العظمي التلقائي وربط الأوزان بمقياس موحد (1.75m)
 // =========================================
 function buildProceduralRigAndSkin(model) {
   model.updateMatrixWorld(true);
@@ -35,10 +35,11 @@ function buildProceduralRigAndSkin(model) {
 
   if (sourceMeshes.length === 0) return null;
 
-  // تحويل هندسة كل جزء إلى إحداثيات الشخصية الموحدة (y من 0 إلى 1.75)
+  // 1. حساب الصندوق المحيط الإجمالي للمجسم الخام قبل أي تحجيم
+  const rawBox = new THREE.Box3();
+  const tempBox = new THREE.Box3();
   const modelInv = model.matrixWorld.clone().invert();
   const preparedParts = [];
-  const allPositions = [];
 
   for (const mesh of sourceMeshes) {
     if (!mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) {
@@ -48,9 +49,10 @@ function buildProceduralRigAndSkin(model) {
     const relMatrix = new THREE.Matrix4().multiplyMatrices(modelInv, mesh.matrixWorld);
     geom.applyMatrix4(relMatrix);
 
-    const pos = geom.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      allPositions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    geom.computeBoundingBox();
+    if (geom.boundingBox) {
+      tempBox.copy(geom.boundingBox);
+      rawBox.union(tempBox);
     }
 
     preparedParts.push({
@@ -60,24 +62,53 @@ function buildProceduralRigAndSkin(model) {
     });
   }
 
-  if (preparedParts.length === 0) return null;
+  if (preparedParts.length === 0 || rawBox.isEmpty()) return null;
 
-  // تحليل أبعاد جسم الشخصية بدقة لاكتشاف أماكن المفاصل الحقيقية
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let i = 1; i < allPositions.length; i += 3) {
-    const y = allPositions[i];
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+  // 2. تطبيق التحجيم (1.75m) والتوسيط (X=0, Z=0, Y_min=0) مباشرة على نقاط الهندسة
+  // هذا يمنع تضخم SkinnedMesh نهائياً ويجعل العظام والمجسم بنفس الإحداثيات بالضبط!
+  const rawSize = new THREE.Vector3();
+  const rawCenter = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  rawBox.getCenter(rawCenter);
+
+  const scaleFactor =
+    Number.isFinite(rawSize.y) && rawSize.y > 0.00001
+      ? TARGET_HEIGHT / rawSize.y
+      : 1;
+
+  const offsetX = -rawCenter.x * scaleFactor;
+  const offsetY = -rawBox.min.y * scaleFactor;
+  const offsetZ = -rawCenter.z * scaleFactor;
+
+  const normalizeMatrix = new THREE.Matrix4()
+    .makeTranslation(offsetX, offsetY, offsetZ)
+    .multiply(new THREE.Matrix4().makeScale(scaleFactor, scaleFactor, scaleFactor));
+
+  const allPositions = [];
+  for (const part of preparedParts) {
+    part.geometry.applyMatrix4(normalizeMatrix);
+    part.geometry.computeBoundingBox();
+    const pos = part.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      allPositions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    }
   }
 
-  const H = Math.max(0.5, maxY - minY);
+  // إعادة ضبط تحويل الحاوية الأم إلى (1, 1, 1) لأن الهندسة أصبحت بالمقياس النهائي
+  model.position.set(0, 0, 0);
+  model.rotation.set(0, FRONT_Y_OFFSET, 0);
+  model.scale.set(1, 1, 1);
+  model.updateMatrixWorld(true);
 
-  // اكتشاف ارتفاع منطقة الحوض/تفرع الأرجل (crotchY)
-  let crotchY = minY + H * 0.48;
+  const minY = 0;
+  const maxY = TARGET_HEIGHT;
+  const H = TARGET_HEIGHT;
+
+  // اكتشاف ارتفاع منطقة الحوض/تفرع الأرجل
+  let crotchY = H * 0.48;
   const sliceCount = 24;
   for (let s = 0; s < sliceCount; s++) {
-    const y0 = minY + H * (0.38 + (s / sliceCount) * 0.22);
+    const y0 = H * (0.38 + (s / sliceCount) * 0.22);
     const y1 = y0 + (H * 0.22) / sliceCount;
     let centerCount = 0;
     let sideCount = 0;
@@ -96,11 +127,10 @@ function buildProceduralRigAndSkin(model) {
     }
   }
 
-  const hipY = Math.min(minY + H * 0.54, crotchY + H * 0.032);
-  const kneeY = minY + (hipY - minY) * 0.52;
-  const ankleY = minY + H * 0.045;
+  const hipY = Math.min(H * 0.54, crotchY + H * 0.032);
+  const kneeY = (hipY - minY) * 0.52;
+  const ankleY = H * 0.045;
 
-  // اكتشاف عرض الحوض والقدمين من نقاط الأرجل
   let sumHipX = 0;
   let countHipX = 0;
   let sumAnkleX = 0;
@@ -124,11 +154,11 @@ function buildProceduralRigAndSkin(model) {
   const ankleX = countAnkleX > 0 ? THREE.MathUtils.clamp(sumAnkleX / countAnkleX, 0.065, 0.13) : 0.092;
 
   // اكتشاف ارتفاع الرقبة والكتفين والرأس
-  let neckY = minY + H * 0.825;
+  let neckY = H * 0.825;
   let minNeckHalfW = Infinity;
 
   for (let s = 0; s < 16; s++) {
-    const y0 = minY + H * (0.77 + (s / 16) * 0.11);
+    const y0 = H * (0.77 + (s / 16) * 0.11);
     const y1 = y0 + (H * 0.11) / 16;
     let maxAbsX = 0;
     let pts = 0;
@@ -151,7 +181,7 @@ function buildProceduralRigAndSkin(model) {
   const spineY = hipY + (shoulderY - hipY) * 0.34;
   const headY = neckY + H * 0.038;
 
-  // قياس حدود الجذع الأمامية والخلفية لعزل الشعر الخلفي بدقة
+  // حدود الجذع الخلفية لعزل الشعر الخلفي
   let torsoBackZ = -0.065;
   let minTorsoZ = 0;
   for (let i = 0; i < allPositions.length; i += 3) {
@@ -166,11 +196,11 @@ function buildProceduralRigAndSkin(model) {
   }
   if (minTorsoZ < -0.03) torsoBackZ = minTorsoZ;
 
-  // تتبع نقاط الكتف والمرفق والمعصم للذراعين اليمنى (-X) واليسرى (+X)
+  // اكتشاف مفاصل الذراعين (الكتف، المرفق، المعصم)
   function detectArmChain(sideSign) {
     const innerX = 0.135;
-    let shoulderPts = [];
-    let tipPoint = new THREE.Vector3(sideSign * 0.45, shoulderY - H * 0.25, 0);
+    const shoulderPts = [];
+    const tipPoint = new THREE.Vector3(sideSign * 0.45, shoulderY - H * 0.25, 0);
     let maxDist = 0;
 
     const shoulderOrigin = new THREE.Vector3(sideSign * 0.145, shoulderY, 0);
@@ -200,7 +230,6 @@ function buildProceduralRigAndSkin(model) {
       shoulderPos.divideScalar(shoulderPts.length);
     }
 
-    // المعصم يقع عند 78% من المسافة بين الكتف وأطراف الأصابع، والمرفق عند 48% من المعصم
     const wristPos = new THREE.Vector3().lerpVectors(shoulderPos, tipPoint, 0.78);
     const elbowPos = new THREE.Vector3().lerpVectors(shoulderPos, wristPos, 0.48);
 
@@ -216,7 +245,7 @@ function buildProceduralRigAndSkin(model) {
   const rightArm = detectArmChain(-1);
   const leftArm = detectArmChain(1);
 
-  // اكتشاف طول الشعر الخلفي (الضفيرة) لتحديد مفاصل الشعر الثلاثة
+  // اكتشاف مفاصل الشعر الخلفي الثلاثة
   let lowestHairY = chestY;
   for (let i = 0; i < allPositions.length; i += 3) {
     const ax = Math.abs(allPositions[i]);
@@ -231,7 +260,7 @@ function buildProceduralRigAndSkin(model) {
   const hairMidPos = new THREE.Vector3(0, hairUpperPos.y - hairSpan * 0.42, torsoBackZ - 0.025);
   const hairLowerPos = new THREE.Vector3(0, hairUpperPos.y - hairSpan * 0.85, torsoBackZ - 0.025);
 
-  // إنشاء قائمة العظام الـ 22 وبناء التسلسل الهرمي
+  // إنشاء العظام الـ 22
   const bones = [];
   const boneMap = {};
 
@@ -259,36 +288,30 @@ function buildProceduralRigAndSkin(model) {
   const neck = createBone("neck", new THREE.Vector3(0, neckY, 0.005), chest);
   const head = createBone("head", new THREE.Vector3(0, headY, 0.01), neck);
 
-  // مفاصل الشعر الثلاثة
   const hairUpper = createBone("hairUpper", hairUpperPos, head);
   const hairMid = createBone("hairMid", hairMidPos, hairUpper);
   const hairLower = createBone("hairLower", hairLowerPos, hairMid);
 
-  // الذراع اليمنى (تمسك السيف)
   const shoulderR = createBone("shoulderR", rightArm.innerPos, chest);
   const upperArmR = createBone("upperArmR", rightArm.shoulderPos, shoulderR);
   const forearmR = createBone("forearmR", rightArm.elbowPos, upperArmR);
   const handR = createBone("handR", rightArm.wristPos, forearmR);
 
-  // الذراع اليسرى
   const shoulderL = createBone("shoulderL", leftArm.innerPos, chest);
   const upperArmL = createBone("upperArmL", leftArm.shoulderPos, shoulderL);
   const forearmL = createBone("forearmL", leftArm.elbowPos, upperArmL);
   const handL = createBone("handL", leftArm.wristPos, forearmL);
 
-  // الرجل اليمنى
   const thighR = createBone("thighR", new THREE.Vector3(-hipX, hipY - H * 0.015, 0), hips);
   const shinR = createBone("shinR", new THREE.Vector3(-hipX, kneeY, 0.01), thighR);
   const footR = createBone("footR", new THREE.Vector3(-ankleX, ankleY, 0), shinR);
 
-  // الرجل اليسرى
   const thighL = createBone("thighL", new THREE.Vector3(hipX, hipY - H * 0.015, 0), hips);
   const shinL = createBone("shinL", new THREE.Vector3(hipX, kneeY, 0.01), thighL);
   const footL = createBone("footL", new THREE.Vector3(ankleX, ankleY, 0), shinL);
 
   const skeleton = new THREE.Skeleton(bones);
 
-  // دوال مساعدة لحساب المسافة عن قطعة مستقيمة (عظمة) لتوزيع الأوزان بنعومة
   const _segAB = new THREE.Vector3();
   const _segAP = new THREE.Vector3();
   function distToSegment(p, a, b) {
@@ -305,20 +328,28 @@ function buildProceduralRigAndSkin(model) {
     return t * t * (3 - 2 * t);
   }
 
-  // حساب أوزان العظام الأربعة لكل نقطة في كل جزء من المجسم
   const vPos = new THREE.Vector3();
   const skinnedMeshes = [];
 
-  // إزالة المجسمات القديمة بعد حفظ بياناتها
   for (const oldMesh of sourceMeshes) {
     if (oldMesh.parent) oldMesh.parent.remove(oldMesh);
   }
-  // تنظيف أي حاويات فارغة متبقية داخل model
   while (model.children.length > 0) {
     model.remove(model.children[0]);
   }
 
   model.add(hips);
+  model.updateMatrixWorld(true);
+
+  const pHipR = new THREE.Vector3(-hipX, hipY, 0);
+  const pKneeR = new THREE.Vector3(-hipX, kneeY, 0.01);
+  const pAnkleR = new THREE.Vector3(-ankleX, ankleY, 0);
+  const pToeR = new THREE.Vector3(-ankleX, H * 0.015, 0.11);
+
+  const pHipL = new THREE.Vector3(hipX, hipY, 0);
+  const pKneeL = new THREE.Vector3(hipX, kneeY, 0.01);
+  const pAnkleL = new THREE.Vector3(ankleX, ankleY, 0);
+  const pToeL = new THREE.Vector3(ankleX, H * 0.015, 0.11);
 
   for (const part of preparedParts) {
     const geom = part.geometry;
@@ -342,7 +373,6 @@ function buildProceduralRigAndSkin(model) {
         }
       };
 
-      // 1. هل النقطة ضمن الذراع اليمنى أو اليسرى؟
       const isArmZone =
         ax > 0.125 && y > hipY - H * 0.06 && y < neckY + H * 0.025;
 
@@ -354,7 +384,6 @@ function buildProceduralRigAndSkin(model) {
         const bFore = isRight ? "forearmR" : "forearmL";
         const bHand = isRight ? "handR" : "handL";
 
-        // تدرج ناعم عند مفصل الكتف مع الصدر
         const shoulderBlend = smoothstep(0.125, 0.165, ax);
         addWeight("chest", (1 - shoulderBlend) * 0.75);
         addWeight(bShoulder, (1 - shoulderBlend) * 0.25 + shoulderBlend * 0.12);
@@ -372,24 +401,21 @@ function buildProceduralRigAndSkin(model) {
         addWeight(bFore, shoulderBlend * (wF / armSum));
         addWeight(bHand, shoulderBlend * (wH / armSum));
       } else if (y < crotchY + H * 0.028) {
-        // 2. منطقة الأرجل والركبتين والقدمين (مع تداخل ناعم عند الحوض لمنع أي انفصال)
         const isRightLeg = x <= 0;
         const bThigh = isRightLeg ? "thighR" : "thighL";
         const bShin = isRightLeg ? "shinR" : "shinL";
         const bFoot = isRightLeg ? "footR" : "footL";
-        const legX = isRightLeg ? -hipX : hipX;
-        const footX = isRightLeg ? -ankleX : ankleX;
+
+        const pHip = isRightLeg ? pHipR : pHipL;
+        const pKnee = isRightLeg ? pKneeR : pKneeL;
+        const pAnkle = isRightLeg ? pAnkleR : pAnkleL;
+        const pToe = isRightLeg ? pToeR : pToeL;
 
         const hipBlend = smoothstep(crotchY + H * 0.028, crotchY - H * 0.045, y);
         const centerSeamBlend = smoothstep(0.0, 0.035, ax);
         const legFactor = hipBlend * (0.35 + 0.65 * centerSeamBlend);
 
         addWeight("hips", 1 - legFactor);
-
-        const pHip = new THREE.Vector3(legX, hipY, 0);
-        const pKnee = new THREE.Vector3(legX, kneeY, 0.01);
-        const pAnkle = new THREE.Vector3(footX, ankleY, 0);
-        const pToe = new THREE.Vector3(footX, minY + H * 0.015, 0.11);
 
         const dThigh = distToSegment(vPos, pHip, pKnee);
         const dShin = distToSegment(vPos, pKnee, pAnkle);
@@ -409,7 +435,6 @@ function buildProceduralRigAndSkin(model) {
         z < torsoBackZ - 0.01 &&
         ax < 0.125
       ) {
-        // 3. منطقة الشعر الطويل المتدلي خلف الظهر (الضفيرة)
         const hairFade = smoothstep(torsoBackZ - 0.008, torsoBackZ - 0.025, z);
         const dHead = vPos.distanceTo(boneMap.head.bindPos);
         const dH1 = distToSegment(vPos, hairUpperPos, hairMidPos);
@@ -428,13 +453,11 @@ function buildProceduralRigAndSkin(model) {
         addWeight("hairMid", hairFade * (w2 / hSum));
         addWeight("hairLower", hairFade * (w3 / hSum));
       } else if (y >= neckY - H * 0.02) {
-        // 4. الرقبة والرأس والغرة الأمامية للشعر
         const headBlend = smoothstep(neckY - H * 0.02, neckY + H * 0.035, y);
         addWeight("chest", (1 - headBlend) * 0.55);
         addWeight("neck", (1 - headBlend) * 0.45 + headBlend * 0.15);
         addWeight("head", headBlend * 0.85);
       } else {
-        // 5. الجذع (الحوض -> الخصر -> الصدر) بتدرج ناعم ومستمر
         const tTorso = THREE.MathUtils.clamp((y - hipY) / Math.max(0.01, chestY - hipY), 0, 1);
         const wHips = Math.max(0, 1 - tTorso * 2);
         const wChest = Math.max(0, (tTorso - 0.5) * 2);
@@ -445,7 +468,6 @@ function buildProceduralRigAndSkin(model) {
         addWeight("chest", wChest);
       }
 
-      // اختيار أقوى 4 عظام وتطبيع مجموع أوزانها إلى 1.0 بدقة
       candidates.sort((a, b) => b.w - a.w);
       let totalW = 0;
       for (let k = 0; k < 4; k++) {
@@ -505,7 +527,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     bones.handR.bone.add(swordGroup);
   }
 
-  // متغيرات الحالة الفيزيائية والحركة
   let walkPhase = 0;
   let idleTime = 0;
   let moveBlend = 0;
@@ -516,7 +537,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
   const attackDuration = 0.36;
   let comboIndex = 0;
 
-  // فيزياء زنبركية للشعر (Spring-Damper Physics)
   let hairAngleX = 0.08;
   let hairVelX = 0;
   let hairAngleZ = 0;
@@ -526,7 +546,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
   let hasPrevPos = false;
   let prevRotY = 0;
 
-  // زاوية إنزال الذراعين من وضعية A-Pose إلى وضعية وقوف قتالية طبيعية
   const RIGHT_ARM_RELAX_Z = 0.56;
   const LEFT_ARM_RELAX_Z = -0.58;
 
@@ -539,7 +558,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     const safeDt = Math.min(dt || 0.016, 0.05);
     idleTime += safeDt;
 
-    // حساب السرعة الفعلية ومعدل الالتفاف في العالم
     let worldSpeed = isMoving ? (isDashing ? 7.5 : 4.2) : 0;
     let turnRate = 0;
 
@@ -566,12 +584,10 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     moveBlend = THREE.MathUtils.lerp(moveBlend, isMoving ? 1 : 0, 0.16);
     dashBlend = THREE.MathUtils.lerp(dashBlend, isDashing ? 1 : 0, 0.2);
 
-    // تقدم دورة الخطوات حسب السرعة
     const strideFreq = isDashing ? 15.5 : 10.5 + Math.min(3.5, speedSmooth * 0.45);
     if (moveBlend > 0.02) {
       walkPhase += safeDt * strideFreq;
     } else {
-      // إعادة الطور بهدوء عند التوقف
       walkPhase = THREE.MathUtils.lerp(walkPhase, Math.round(walkPhase / Math.PI) * Math.PI, 0.1);
     }
 
@@ -580,24 +596,19 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     const sOpp = Math.sin(walkPhase + Math.PI);
     const cOpp = Math.cos(walkPhase + Math.PI);
 
-    // =====================================
-    // أ) حركة الحوض والجذع والرأس (Hips, Spine, Chest, Neck, Head)
-    // =====================================
+    // أ) حركة الحوض والجذع والرأس
     const breath = Math.sin(idleTime * 2.4);
     const idleSway = Math.sin(idleTime * 1.15);
 
-    // ارتفاع ونزول الحوض مع كل خطوة (ضعف تردد الخطوة)
     const stepCadenceDrop = Math.abs(s) * (0.048 + 0.028 * dashBlend) * moveBlend;
     const idleFloat = breath * 0.008 * (1 - moveBlend);
     hips.position.y = baseHipsY - stepCadenceDrop + idleFloat;
     hips.position.x = (-c * 0.022 * moveBlend) + (idleSway * 0.012 * (1 - moveBlend));
 
-    // التفاف وميلان الحوض
     hips.rotation.y = s * (0.14 + 0.05 * dashBlend) * moveBlend;
     hips.rotation.z = c * 0.055 * moveBlend + idleSway * 0.022 * (1 - moveBlend);
     hips.rotation.x = 0.04 * moveBlend + 0.08 * dashBlend;
 
-    // العمود الفقري والصدر يعاكسان التفاف الحوض بتوازن بشري طبيعي
     const forwardLean = 0.12 * moveBlend + 0.28 * dashBlend;
     bones.spine.bone.rotation.x = forwardLean * 0.5 + breath * 0.018 * (1 - moveBlend);
     bones.spine.bone.rotation.y = -hips.rotation.y * 0.65;
@@ -607,7 +618,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     bones.chest.bone.rotation.y = -hips.rotation.y * 0.75;
     bones.chest.bone.rotation.z = -hips.rotation.z * 0.45;
 
-    // الرقبة والرأس يحافظان على ثبات النظرة للأمام مع إيماءة حيوية
     bones.neck.bone.rotation.x = -forwardLean * 0.55 - breath * 0.015 * (1 - moveBlend);
     bones.neck.bone.rotation.y = hips.rotation.y * 0.35 + turnRate * 0.04;
 
@@ -617,25 +627,19 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
       hips.rotation.y * 0.45 + Math.sin(idleTime * 0.85) * 0.06 * (1 - moveBlend) + turnRate * 0.06;
     bones.head.bone.rotation.z = -c * 0.025 * moveBlend + Math.cos(idleTime * 1.1) * 0.025 * (1 - moveBlend);
 
-    // =====================================
-    // ب) حركة الأرجل والركبتين والأقدام (ارتفاع ونزول واضح)
-    // =====================================
+    // ب) حركة الأرجل والركبتين والأقدام
     const thighSwingAmp = (0.58 + 0.26 * dashBlend) * moveBlend;
     const kneeBendAmp = (0.95 + 0.35 * dashBlend) * moveBlend;
 
-    // الرجل اليمنى (R)
-    const liftR = Math.max(0, s); // طور رفع الرجل للأمام
-    const pushR = Math.max(0, -s); // طور الدفع للخلف
+    const liftR = Math.max(0, s);
+    const pushR = Math.max(0, -s);
     bones.thighR.bone.rotation.x = -s * thighSwingAmp + 0.04 * (1 - moveBlend);
     bones.thighR.bone.rotation.z = -0.025;
-    // الركبة تنثني بقوة عند رفع الرجل للأمام وتمتص الصدمة عند الهبوط
     bones.shinR.bone.rotation.x =
       liftR * kneeBendAmp + pushR * 0.16 * moveBlend + 0.05 * (1 - moveBlend);
-    // القدم ترتفع مقدمتها أثناء التأرجح وتضغط عند الدفع
     bones.footR.bone.rotation.x =
       -liftR * 0.28 * moveBlend + pushR * 0.32 * moveBlend - 0.04 * (1 - moveBlend);
 
-    // الرجل اليسرى (L) — معاكسة تماماً لليمنى
     const liftL = Math.max(0, sOpp);
     const pushL = Math.max(0, -sOpp);
     bones.thighL.bone.rotation.x = -sOpp * thighSwingAmp + 0.04 * (1 - moveBlend);
@@ -645,10 +649,7 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     bones.footL.bone.rotation.x =
       -liftL * 0.28 * moveBlend + pushL * 0.32 * moveBlend - 0.04 * (1 - moveBlend);
 
-    // =====================================
     // ج) حركة الذراعين واليدين وحمل السيف
-    // =====================================
-    // الذراع اليسرى: تتأرجح بحرية عكس الرجل اليسرى للتوازن
     const leftArmSwing = sOpp * (0.48 + 0.22 * dashBlend) * moveBlend;
     bones.shoulderL.bone.rotation.z = -0.04 - breath * 0.02 * (1 - moveBlend);
     bones.upperArmL.bone.rotation.z =
@@ -657,7 +658,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
       leftArmSwing - 0.08 * moveBlend + 0.15 * dashBlend;
     bones.upperArmL.bone.rotation.y = -leftArmSwing * 0.35;
 
-    // المرفق الأيسر ينثني أكثر عند التقدم للأمام
     const leftElbowBend =
       0.32 + Math.max(0, -leftArmSwing) * 0.55 + 0.25 * dashBlend + breath * 0.03 * (1 - moveBlend);
     bones.forearmL.bone.rotation.x = -leftElbowBend;
@@ -665,7 +665,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     bones.handL.bone.rotation.x = 0.12;
     bones.handL.bone.rotation.z = -0.1;
 
-    // الذراع اليمنى (تمسك السيف): وضعية قتالية متزنة أثناء الوقوف والمشي والاندفاع
     const rightArmSwing = s * (0.32 + 0.12 * dashBlend) * moveBlend;
     bones.shoulderR.bone.rotation.z = 0.04 + breath * 0.02 * (1 - moveBlend);
     bones.upperArmR.bone.rotation.z =
@@ -674,7 +673,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
       rightArmSwing - 0.14 * (1 - moveBlend) + 0.35 * dashBlend;
     bones.upperArmR.bone.rotation.y = 0.16 + rightArmSwing * 0.25;
 
-    // المرفق والمعصم الأيمن يبقيان السيف بزاوية جاهزة للضرب دون ملامسة الأرض
     bones.forearmR.bone.rotation.x =
       -0.46 - Math.max(0, -rightArmSwing) * 0.35 - 0.15 * dashBlend;
     bones.forearmR.bone.rotation.z = 0.22;
@@ -682,14 +680,11 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     bones.handR.bone.rotation.y = 0.15;
     bones.handR.bone.rotation.z = 0.08;
 
-    // =====================================
-    // د) حركات الهجوم المتعددة بالسيف (3-Hit Sword Combo)
-    // =====================================
+    // د) حركات الهجوم المتعددة بالسيف
     if (attackTimer > 0) {
       attackTimer = Math.max(0, attackTimer - safeDt);
-      const t = 1 - attackTimer / attackDuration; // من 0 إلى 1
+      const t = 1 - attackTimer / attackDuration;
 
-      // منحنى الضربة: تحضير سريع (0..0.28) -> ضربة خاطفة (0.28..0.62) -> متابعة وعودة (0.62..1.0)
       let strikeCurve = 0;
       let windupCurve = 0;
       if (t < 0.28) {
@@ -704,7 +699,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
       }
 
       if (comboIndex === 1) {
-        // الضربة 1: قطع قطري قوي من الأعلى لليسار
         bones.chest.bone.rotation.y += -0.45 * windupCurve + 0.55 * strikeCurve;
         bones.chest.bone.rotation.x += -0.15 * windupCurve + 0.28 * strikeCurve;
 
@@ -715,11 +709,9 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
         bones.forearmR.bone.rotation.x += -0.55 * windupCurve + 0.35 * strikeCurve;
         bones.handR.bone.rotation.x += -0.35 * windupCurve + 0.55 * strikeCurve;
 
-        // الذراع اليسرى توازن الضربة للخلف
         bones.upperArmL.bone.rotation.x += 0.45 * strikeCurve;
         bones.upperArmL.bone.rotation.z += -0.25 * strikeCurve;
       } else if (comboIndex === 2) {
-        // الضربة 2: ضربة أفقية عكسية سريعة من اليسار لليمين
         bones.chest.bone.rotation.y += 0.55 * windupCurve - 0.65 * strikeCurve;
         bones.spine.bone.rotation.y += 0.25 * windupCurve - 0.3 * strikeCurve;
 
@@ -732,7 +724,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
 
         bones.upperArmL.bone.rotation.x += -0.45 * windupCurve + 0.35 * strikeCurve;
       } else {
-        // الضربة 3: ضربة علوية قاضية مع اندفاع للأمام
         bones.hips.position.y -= 0.06 * strikeCurve;
         bones.chest.bone.rotation.x += -0.28 * windupCurve + 0.42 * strikeCurve;
 
@@ -747,9 +738,7 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
       }
     }
 
-    // =====================================
-    // هـ) فيزياء حركة الشعر المستقلة (Spring-Damper Hair Physics)
-    // =====================================
+    // هـ) فيزياء حركة الشعر المستقلة
     const targetHairX =
       0.06 +
       0.24 * moveBlend +
@@ -773,7 +762,6 @@ function createProceduralAnimator(rig, rootObj, swordGroup) {
     hairVelZ += forceZ * safeDt;
     hairAngleZ += hairVelZ * safeDt;
 
-    // توزيع الحركة المتدرجة على أجزاء الشعر الثلاثة (أعلى -> وسط -> أطراف)
     const waveTip = Math.sin(idleTime * 4.5 - walkPhase * 0.5) * 0.04 * (0.3 + 0.7 * moveBlend);
 
     bones.hairUpper.bone.rotation.x = hairAngleX * 0.32;
@@ -800,7 +788,6 @@ export function createAnimeCharacter(scene, state) {
   root.position.set(0, 0, 0);
   scene.add(root);
 
-  // إضاءة محيطية مرافقة للشخصية
   const charLight = new THREE.HemisphereLight(0xffffff, 0x475569, 1.5);
   charLight.position.set(0, 3, 0);
   root.add(charLight);
@@ -811,17 +798,17 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مجسم مؤقت يظهر فقط أثناء تحميل ملف .glb
+  // مجسم مؤقت سريع يفتح العالم فوراً دون انتظار
   const fallbackCharacter = new THREE.Group();
   const bodyMesh = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
+    new THREE.CapsuleGeometry(0.2, 0.85, 6, 12),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
   );
   bodyMesh.position.y = 0.78;
   fallbackCharacter.add(bodyMesh);
 
   const headMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 16, 16),
+    new THREE.SphereGeometry(0.18, 12, 12),
     new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
   );
   headMesh.position.y = 1.48;
@@ -829,10 +816,10 @@ export function createAnimeCharacter(scene, state) {
 
   modelContainer.add(fallbackCharacter);
 
-  // السيف (سيتم نقله تلقائياً إلى عظمة اليد اليمنى handR فور اكتمال التجهيز)
+  // السيف
   const swordGroup = new THREE.Group();
   const gripMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.014, 0.015, 0.18, 12),
+    new THREE.CylinderGeometry(0.014, 0.015, 0.18, 10),
     new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.7 })
   );
   gripMesh.position.y = -0.05;
@@ -879,7 +866,7 @@ export function createAnimeCharacter(scene, state) {
   });
 
   const armorAuraMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.28, 1.15, 20, 1, true),
+    new THREE.CylinderGeometry(0.32, 0.28, 1.15, 16, 1, true),
     armorAuraMat
   );
   armorAuraMesh.position.y = 1.05;
@@ -899,17 +886,12 @@ export function createAnimeCharacter(scene, state) {
   const processedTextures = new WeakSet();
 
   function updatePill(text, isError = false, autoHideMs = 0) {
-    const fill = document.getElementById("loading-bar-fill");
-    const txt = document.getElementById("loading-text");
-    if (txt && text) txt.textContent = text;
-    if (fill) fill.style.width = isError ? "100%" : "85%";
-
     const pill = document.getElementById("glb-status-pill");
     if (!pill) return;
     pill.style.display = "block";
     pill.style.background = isError
       ? "rgba(153, 27, 27, 0.96)"
-      : "rgba(6, 95, 70, 0.95)";
+      : "rgba(6, 95, 70, 0.92)";
     pill.style.borderColor = isError ? "#fca5a5" : "#6ee7b7";
     pill.textContent = text;
 
@@ -1151,84 +1133,51 @@ export function createAnimeCharacter(scene, state) {
     activeAction = nextAction;
   }
 
-  async function discoverRepoModelPaths() {
-    const candidatePaths = [...INITIAL_PATHS];
+  async function fetchCharacterFast() {
+    // محاولة المسار المباشر فوراً مع الاستفادة من كاش المتصفح للسرعة الفائقة
     try {
-      const res = await fetch(
-        "https://api.github.com/repos/ailailail123/hdjdjsj/git/trees/main?recursive=1"
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.tree)) {
-          for (const item of data.tree) {
-            if (
-              item.path &&
-              (item.path.toLowerCase().endsWith(".glb") ||
-                item.path.toLowerCase().endsWith(".gltf"))
-            ) {
-              const rel = "./" + item.path;
-              if (!candidatePaths.includes(rel)) {
-                candidatePaths.push(rel);
-              }
-            }
-          }
-        }
+      const directRes = await fetch(DIRECT_MODEL_PATH, { cache: "default" });
+      if (directRes.ok) {
+        return { response: directRes, usedPath: DIRECT_MODEL_PATH };
       }
     } catch (_) {}
-    return candidatePaths;
-  }
 
-  async function loadCharacterModel() {
-    updatePill("جاري البحث عن ملف مجسم الشخصية (.glb)...", false);
-
-    const pathsToTry = await discoverRepoModelPaths();
-    let response = null;
-    let usedPath = "";
-
-    for (const path of pathsToTry) {
+    for (const path of FALLBACK_PATHS) {
       try {
-        const res = await fetch(path, { cache: "no-store" });
+        const res = await fetch(path, { cache: "default" });
         if (res.ok) {
-          response = res;
-          usedPath = path;
-          break;
+          return { response: res, usedPath: path };
         }
       } catch (_) {}
     }
+    return null;
+  }
 
-    if (!response) {
+  async function loadCharacterModel() {
+    // السماح لشاشة التحميل بالانتهاء فوراً وعدم حبس دخول اللاعب للماب
+    const fill = document.getElementById("loading-bar-fill");
+    const txt = document.getElementById("loading-text");
+    if (fill) fill.style.width = "100%";
+    if (txt) txt.textContent = "جاهز!";
+
+    updatePill("جاري تجهيز ماكيما في الخلفية...", false);
+
+    const found = await fetchCharacterFast();
+    if (!found) {
       updatePill(
-        "لم يتم العثور على أي ملف .glb في المستودع! ارفع مجسمك داخل مجلد assets",
+        "لم يتم العثور على assets/character.glb في المستودع",
         true
       );
       return;
     }
 
+    const { response, usedPath } = found;
+
     try {
-      updatePill(`تم العثور على ${usedPath} — جاري تركيب المفاصل...`, false);
       let buffer = await response.arrayBuffer();
 
       if (!buffer || buffer.byteLength < 20) {
-        updatePill(`الملف ${usedPath} فارغ (0 بايت) — أعد رفعه`, true);
-        return;
-      }
-
-      const header = new Uint8Array(buffer.slice(0, 12));
-      const textStart = new TextDecoder().decode(header);
-
-      if (header[0] === 0x50 && header[1] === 0x4b) {
-        updatePill(
-          `خطأ صيغة: الملف ${usedPath} هو ملف ZIP أُعيدت تسميته إلى .glb!`,
-          true
-        );
-        return;
-      }
-
-      if (textStart.startsWith("version http")) {
-        updatePill(
-          `خطأ Git LFS: حجم ${usedPath} كبير وتحوّل لمؤشر نصي`,
-          true
-        );
+        updatePill(`الملف ${usedPath} فارغ (0 بايت)`, true);
         return;
       }
 
@@ -1239,15 +1188,6 @@ export function createAnimeCharacter(scene, state) {
 
       const loader = new GLTFLoader();
       loader.setDRACOLoader(dracoLoader);
-
-      try {
-        const meshoptMod = await import(
-          "three/addons/libs/meshopt_decoder.module.js"
-        );
-        if (meshoptMod && meshoptMod.MeshoptDecoder) {
-          loader.setMeshoptDecoder(meshoptMod.MeshoptDecoder);
-        }
-      } catch (_) {}
 
       const lastSlash = usedPath.lastIndexOf("/");
       const baseFolder = lastSlash !== -1 ? usedPath.slice(0, lastSlash + 1) : "./";
@@ -1262,7 +1202,7 @@ export function createAnimeCharacter(scene, state) {
           // 1. حذف الخلفية والأرضية المدمجة
           removeBackdropAndFloorMeshes(model);
 
-          // 2. ضبط الخامات والألوان
+          // 2. ضبط الخامات والألوان وتخفيف الصور للسرعة
           let meshCount = 0;
           model.traverse((obj) => {
             if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
@@ -1270,23 +1210,18 @@ export function createAnimeCharacter(scene, state) {
           });
 
           if (meshCount === 0) {
-            updatePill(
-              `ملف ${usedPath} لا يحتوي على أي مجسمات مرئية (0 Meshes)`,
-              true
-            );
+            updatePill(`ملف ${usedPath} لا يحتوي على مجسمات مرئية`, true);
             dracoLoader.dispose();
             return;
           }
-
-          // 3. توسيط المجسم وضبط طوله على 1.75m
-          normalizeAndCenterModel(model);
 
           modelContainer.remove(fallbackCharacter);
           loadedModel = model;
           modelContainer.add(loadedModel);
 
-          // 4. فحص وجود حركات مدمجة أو تركيب الهيكل العظمي التلقائي ذي الـ 22 مفصلاً
+          // 3. تركيب الهيكل العظمي ذي الـ 22 مفصلاً مع ضبط الطول الدقيق (1.75m)
           if (gltf.animations && gltf.animations.length > 0) {
+            normalizeAndCenterModel(model);
             setupAnimations(gltf);
             fallbackSwordMount.visible = true;
           } else {
@@ -1295,6 +1230,7 @@ export function createAnimeCharacter(scene, state) {
               fallbackSwordMount.visible = false;
               proceduralAnimator = createProceduralAnimator(rig, root, swordGroup);
             } else {
+              normalizeAndCenterModel(model);
               fallbackSwordMount.visible = true;
             }
           }
@@ -1302,20 +1238,17 @@ export function createAnimeCharacter(scene, state) {
           updateEquipmentVisuals(state);
           dracoLoader.dispose();
 
-          const fill = document.getElementById("loading-bar-fill");
-          if (fill) fill.style.width = "100%";
-
           updatePill(
-            "تم تفعيل ماكيما بهيكل عظمي كامل (22 مفصل + حركة الشعر والسيف)",
+            "تم تفعيل ماكيما بالحجم الطبيعي والمفاصل الكاملة",
             false,
-            3500
+            2500
           );
         },
         (err) => {
           buffer = null;
           dracoLoader.dispose();
           const msg = err && err.message ? err.message : String(err || "خطأ غير معروف");
-          updatePill(`فشل قراءة المجسم ${usedPath}: ${msg}`, true);
+          updatePill(`فشل قراءة المجسم: ${msg}`, true);
         }
       );
     } catch (err) {
@@ -1323,7 +1256,8 @@ export function createAnimeCharacter(scene, state) {
     }
   }
 
-  loadCharacterModel();
+  // تأخير 50ms بسيطة ليبدأ رسم المشهد والماب أولاً قبل فك ضغط المجسم
+  setTimeout(loadCharacterModel, 50);
 
   function setBodyProportions(bustScale = 1.0, gluteScale = 1.0) {
     if (!loadedModel) return;
@@ -1392,13 +1326,11 @@ export function createAnimeCharacter(scene, state) {
       return;
     }
 
-    // تحديث الهيكل العظمي الكامل بـ 22 مفصلاً
     if (proceduralAnimator) {
       proceduralAnimator.update(safeDt, isMoving, isDashing);
       return;
     }
 
-    // حركة احتياطية للمجسم المؤقت فقط قبل اكتمال التحميل
     if (attackAnimTimer > 0) {
       attackAnimTimer = Math.max(0, attackAnimTimer - safeDt);
     }
