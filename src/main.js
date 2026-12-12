@@ -36,8 +36,6 @@ class PalaceGameEngine {
     this.isPlaying = false;
     this.isReady = false;
     this.clock = new THREE.Clock();
-    this.camYaw = 0;
-    this.camPitch = 0.45;
     this.moveInput = { x: 0, z: 0 };
     this.keys = {};
 
@@ -50,14 +48,18 @@ class PalaceGameEngine {
       currentFile: "تهيئة النظام..."
     };
 
+    const cfg = GAME_CONFIG || {};
+    const prog = cfg.progression || {};
+    const ply = cfg.player || {};
+
     this.state = {
       level: 1,
       xp: 0,
-      xpToNext: GAME_CONFIG.progression.baseXpToLevel,
-      hp: GAME_CONFIG.player.baseHp,
-      maxHp: GAME_CONFIG.player.baseHp,
-      mp: GAME_CONFIG.player.baseMp,
-      maxMp: GAME_CONFIG.player.baseMp,
+      xpToNext: prog.baseXpToLevel || 100,
+      hp: ply.baseHp || 100,
+      maxHp: ply.baseHp || 100,
+      mp: ply.baseMp || 80,
+      maxMp: ply.baseMp || 80,
       souls: 0,
       kills: 0,
       weaponLevel: 1,
@@ -66,7 +68,7 @@ class PalaceGameEngine {
         armor: "iron_pauldron",
         accessory: null
       },
-      inventory: (GAME_CONFIG.itemsCatalog || GAME_CONFIG.items || []).map((x) => ({ ...x }))
+      inventory: (cfg.itemsCatalog || cfg.items || []).map((x) => ({ ...x }))
     };
 
     this.bootScreen = document.getElementById("boot-screen");
@@ -77,6 +79,7 @@ class PalaceGameEngine {
 
     this.hookLoadingManager();
     this.bindControls();
+    this.stepProgress("تم تشغيل وحدة البداية بنجاح...");
     this.init();
   }
 
@@ -116,6 +119,12 @@ class PalaceGameEngine {
       this.progressBar.style.width = `${shownPct}%`;
     }
 
+    const errs = Array.isArray(window.__bootErrors) ? window.__bootErrors : [];
+    const errHtml =
+      errs.length > 0
+        ? `<div style="color:#f87171;font-size:11px;margin-top:6px;">⚠️ تنبيه: ${errs[errs.length - 1]}</div>`
+        : "";
+
     if (this.counterBox) {
       this.counterBox.innerHTML = `
         <div style="font-weight:800;color:${this.isReady ? "#34d399" : "#fda4af"};">
@@ -124,6 +133,7 @@ class PalaceGameEngine {
         <div>المراحل المكتملة: <b>${this.loader.step} / ${this.loader.totalSteps}</b> | ملفات الشبكة: <b>${net.count}</b> (${fmtSize(net.bytes)})</div>
         <div>حالة الشخصية: <b>${this.loader.charState}</b></div>
         <div style="color:#94a3b8;font-size:11px;">الخطوة الحالية: ${this.loader.currentFile}</div>
+        ${errHtml}
       `;
     }
   }
@@ -170,9 +180,9 @@ class PalaceGameEngine {
     this.renderCounter();
 
     const CharClass =
-      CharacterModule.Character ||
-      CharacterModule.MakimaCharacter ||
-      CharacterModule.default;
+      CharacterModule?.Character ||
+      CharacterModule?.MakimaCharacter ||
+      CharacterModule?.default;
 
     let charObj = null;
     if (typeof CharClass === "function") {
@@ -182,12 +192,12 @@ class PalaceGameEngine {
         if (typeof fn === "function") {
           await Promise.race([
             Promise.resolve(fn.call(charObj)),
-            new Promise((r) => setTimeout(r, 8000))
+            new Promise((r) => setTimeout(r, 6000))
           ]);
         } else if (charObj.readyPromise) {
           await Promise.race([
             Promise.resolve(charObj.readyPromise),
-            new Promise((r) => setTimeout(r, 8000))
+            new Promise((r) => setTimeout(r, 6000))
           ]);
         }
       } catch (e) {
@@ -229,7 +239,7 @@ class PalaceGameEngine {
     }
 
     this.character.root.visible = true;
-    const sp = GAME_CONFIG.player.spawnPos;
+    const sp = GAME_CONFIG?.player?.spawnPos || { x: 0, y: 0, z: 9.5 };
     this.character.root.position.set(sp.x, 0, sp.z);
     this.character.root.rotation.y = Math.PI;
 
@@ -243,7 +253,6 @@ class PalaceGameEngine {
       this.startBtn.style.display = "none";
       this.startBtn.disabled = true;
     }
-    this.renderCounter();
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
@@ -268,24 +277,36 @@ class PalaceGameEngine {
     window.addEventListener("resize", () => this.onResize());
     this.stepProgress("بناء القصر والأفخاخ...");
 
-    this.world = createForestWorld(this.scene);
+    try {
+      this.world = createForestWorld(this.scene);
+    } catch (e) {
+      console.warn("World init error:", e);
+    }
     this.stepProgress("تهيئة الوحوش ونظام القتال...");
 
-    this.monsters = new MonsterSystem(this);
-    this.combat = new CombatSystem(this);
+    try {
+      this.monsters = new MonsterSystem(this);
+    } catch (e) {
+      console.warn("Monsters init error:", e);
+    }
+    try {
+      this.combat = new CombatSystem(this);
+    } catch (e) {
+      console.warn("Combat init error:", e);
+    }
     this.stepProgress("تحميل بيانات وشخصية ماكيما...");
 
     await this.loadCharacter();
     this.stepProgress("تهيئة وحدة التحكم والواجهة...");
 
-    const PlayerCls = PlayerModule.PlayerController || PlayerModule.Player || PlayerModule.default;
+    const PlayerCls = PlayerModule?.PlayerController || PlayerModule?.Player || PlayerModule?.default;
     if (typeof PlayerCls === "function") {
       try {
         this.player = new PlayerCls(this);
       } catch {}
     }
 
-    const UICls = UIModule.UIManager || UIModule.GameUI || UIModule.default;
+    const UICls = UIModule?.UIManager || UIModule?.GameUI || UIModule?.default;
     if (typeof UICls === "function") {
       try {
         this.ui = new UICls(this);
@@ -400,6 +421,7 @@ class PalaceGameEngine {
   startGame() {
     if (!this.isReady) return;
     this.isPlaying = true;
+    window.__gameStarted = true;
     this.clock.getDelta();
 
     if (this.bootScreen) this.bootScreen.style.display = "none";
@@ -407,7 +429,7 @@ class PalaceGameEngine {
 
     const root = this.character?.root;
     if (root) {
-      const sp = GAME_CONFIG.player.spawnPos;
+      const sp = GAME_CONFIG?.player?.spawnPos || { x: 0, y: 0, z: 9.5 };
       root.position.set(sp.x, 0, sp.z);
       root.rotation.y = Math.PI;
       root.visible = true;
@@ -448,7 +470,7 @@ class PalaceGameEngine {
     if (len > 0.05) {
       const nx = ix / Math.max(1, len);
       const nz = iz / Math.max(1, len);
-      const speed = GAME_CONFIG.player.moveSpeed;
+      const speed = GAME_CONFIG?.player?.moveSpeed || 7.4;
       root.position.x += nx * speed * dt;
       root.position.z += nz * speed * dt;
       root.rotation.y = Math.atan2(nx, nz);
@@ -486,10 +508,11 @@ class PalaceGameEngine {
   }
 
   gainXp(amount) {
+    const prog = GAME_CONFIG?.progression || {};
     this.state.xp += Math.max(0, Math.round(Number(amount) || 0));
     this.state.kills += 1;
     if (
-      this.state.kills % GAME_CONFIG.progression.killsPerWeaponLevel === 0 &&
+      this.state.kills % (prog.killsPerWeaponLevel || 3) === 0 &&
       this.state.weaponLevel < 5
     ) {
       this.state.weaponLevel += 1;
@@ -498,9 +521,9 @@ class PalaceGameEngine {
     while (this.state.xp >= this.state.xpToNext) {
       this.state.xp -= this.state.xpToNext;
       this.state.level += 1;
-      this.state.xpToNext = Math.round(this.state.xpToNext * GAME_CONFIG.progression.xpGrowth);
-      this.state.maxHp += GAME_CONFIG.progression.hpPerLevel;
-      this.state.maxMp += GAME_CONFIG.progression.mpPerLevel;
+      this.state.xpToNext = Math.round(this.state.xpToNext * (prog.xpGrowth || 1.35));
+      this.state.maxHp += prog.hpPerLevel || 15;
+      this.state.maxMp += prog.mpPerLevel || 10;
       this.state.hp = this.state.maxHp;
       this.state.mp = this.state.maxMp;
       this.showToast(`⭐ مستوى جديد: ${this.state.level}`);
@@ -509,7 +532,9 @@ class PalaceGameEngine {
   }
 
   damagePlayer(raw) {
-    const def = GAME_CONFIG.player.baseDefense + (this.state.level - 1) * GAME_CONFIG.progression.defensePerLevel;
+    const def =
+      (GAME_CONFIG?.player?.baseDefense || 6) +
+      (this.state.level - 1) * (GAME_CONFIG?.progression?.defensePerLevel || 2);
     const dmg = Math.max(2, Math.round((Number(raw) || 10) - def * 0.45));
     this.state.hp = Math.max(0, this.state.hp - dmg);
     this.updateHUD();
@@ -517,7 +542,7 @@ class PalaceGameEngine {
     if (this.state.hp <= 0) {
       this.state.hp = this.state.maxHp;
       this.state.mp = this.state.maxMp;
-      const sp = GAME_CONFIG.player.spawnPos;
+      const sp = GAME_CONFIG?.player?.spawnPos || { x: 0, y: 0, z: 9.5 };
       if (this.character?.root) {
         this.character.root.position.set(sp.x, 0, sp.z);
         this.syncFollowCamera(this.character.root);
@@ -556,8 +581,14 @@ class PalaceGameEngine {
       return;
     }
 
-    this.state.hp = Math.min(this.state.maxHp, this.state.hp + GAME_CONFIG.player.hpRegen * dt);
-    this.state.mp = Math.min(this.state.maxMp, this.state.mp + GAME_CONFIG.player.mpRegen * dt);
+    this.state.hp = Math.min(
+      this.state.maxHp,
+      this.state.hp + (GAME_CONFIG?.player?.hpRegen || 2.2) * dt
+    );
+    this.state.mp = Math.min(
+      this.state.maxMp,
+      this.state.mp + (GAME_CONFIG?.player?.mpRegen || 5.5) * dt
+    );
 
     this.updateMovement(dt);
     this.monsters?.update?.(dt);
@@ -568,6 +599,14 @@ class PalaceGameEngine {
   }
 }
 
-window.addEventListener("DOMContentLoaded", () => {
-  window.game = new PalaceGameEngine();
-});
+function startBoot() {
+  if (window.__palaceEngineInstance) return;
+  window.__palaceEngineInstance = new PalaceGameEngine();
+  window.game = window.__palaceEngineInstance;
+}
+
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", startBoot, { once: true });
+} else {
+  startBoot();
+}
