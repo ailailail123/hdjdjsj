@@ -10,48 +10,56 @@ export class MonsterSystem {
     this.waveResetTimer = 0;
     this.trapHitCooldown = 0;
 
+    // هندسيات وخامات مشتركة لتسريع التحميل على الآيباد
+    this.shared = {
+      wolfTorso: new THREE.CylinderGeometry(0.54, 0.36, 1.25, 8),
+      wolfSpine: new THREE.ConeGeometry(0.09, 0.36, 5),
+      wolfHead: new THREE.BoxGeometry(0.46, 0.42, 0.48),
+      wolfSnout: new THREE.ConeGeometry(0.2, 0.52, 6),
+      wolfEar: new THREE.ConeGeometry(0.09, 0.32, 5),
+      wolfEye: new THREE.SphereGeometry(0.045, 6, 6),
+      wolfFang: new THREE.ConeGeometry(0.028, 0.14, 4),
+      wolfUpperArm: new THREE.CylinderGeometry(0.15, 0.12, 0.72, 6),
+      wolfForearm: new THREE.CylinderGeometry(0.13, 0.1, 0.7, 6),
+      wolfClaw: new THREE.ConeGeometry(0.032, 0.28, 4),
+      wolfLeg: new THREE.CylinderGeometry(0.16, 0.11, 0.92, 6),
+      wolfTail: new THREE.ConeGeometry(0.11, 0.75, 5),
+      batTorso: new THREE.SphereGeometry(0.46, 10, 8),
+      batHead: new THREE.SphereGeometry(0.32, 8, 8),
+      batEar: new THREE.ConeGeometry(0.12, 0.48, 5),
+      batWingIn: new THREE.BoxGeometry(0.95, 0.78, 0.04),
+      batWingOut: new THREE.ConeGeometry(0.45, 1.05, 4),
+      hpBg: new THREE.PlaneGeometry(1.5, 0.18),
+      hpFill: new THREE.PlaneGeometry(1.42, 0.12)
+    };
+
     this.spawnPalaceWaves();
   }
 
-  // بناء مجسم الذئب المتحول المرعب (المستوى 1 - الغرفة الأولى)
   createWerewolfMesh() {
     const root = new THREE.Group();
 
-    const furMat = new THREE.MeshStandardMaterial({
-      color: 0x26202b,
-      roughness: 0.82,
-      metalness: 0.15
-    });
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: 0x3b2632,
-      roughness: 0.65,
-      metalness: 0.2
-    });
+    const furMat = new THREE.MeshLambertMaterial({ color: 0x26202b });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0x3b2632 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
     const fangMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const clawMat = new THREE.MeshStandardMaterial({
+    const clawMat = new THREE.MeshLambertMaterial({
       color: 0xdbeafe,
-      roughness: 0.2,
-      metalness: 0.9,
       emissive: 0x4c0519,
-      emissiveIntensity: 0.35
+      emissiveIntensity: 0.4
     });
 
     const bodyPivot = new THREE.Group();
     bodyPivot.position.y = 1.15;
     root.add(bodyPivot);
 
-    const torso = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.54, 0.36, 1.25, 10),
-      furMat
-    );
+    const torso = new THREE.Mesh(this.shared.wolfTorso, furMat);
     torso.rotation.x = 0.38;
     torso.position.set(0, 0.25, 0.08);
     bodyPivot.add(torso);
 
-    const spineGeo = new THREE.ConeGeometry(0.09, 0.36, 5);
     for (let i = 0; i < 4; i++) {
-      const spike = new THREE.Mesh(spineGeo, clawMat);
+      const spike = new THREE.Mesh(this.shared.wolfSpine, clawMat);
       spike.position.set(0, 0.68 - i * 0.22, -0.26 - i * 0.06);
       spike.rotation.x = -0.85;
       bodyPivot.add(spike);
@@ -61,68 +69,45 @@ export class MonsterSystem {
     headGroup.position.set(0, 0.78, 0.46);
     bodyPivot.add(headGroup);
 
-    const cranium = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.42, 0.48),
-      furMat
-    );
-    headGroup.add(cranium);
+    headGroup.add(new THREE.Mesh(this.shared.wolfHead, furMat));
 
-    const snout = new THREE.Mesh(
-      new THREE.ConeGeometry(0.2, 0.52, 6),
-      skinMat
-    );
+    const snout = new THREE.Mesh(this.shared.wolfSnout, skinMat);
     snout.rotation.x = Math.PI / 2;
     snout.position.set(0, -0.04, 0.42);
     headGroup.add(snout);
 
-    const earGeo = new THREE.ConeGeometry(0.09, 0.32, 5);
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, furMat);
+      const ear = new THREE.Mesh(this.shared.wolfEar, furMat);
       ear.position.set(side * 0.17, 0.3, -0.05);
       ear.rotation.z = -side * 0.22;
       headGroup.add(ear);
 
-      const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.045, 8, 8),
-        eyeMat
-      );
+      const eye = new THREE.Mesh(this.shared.wolfEye, eyeMat);
       eye.position.set(side * 0.13, 0.07, 0.24);
       headGroup.add(eye);
 
-      const fang = new THREE.Mesh(
-        new THREE.ConeGeometry(0.028, 0.14, 5),
-        fangMat
-      );
+      const fang = new THREE.Mesh(this.shared.wolfFang, fangMat);
       fang.rotation.x = Math.PI;
       fang.position.set(side * 0.08, -0.14, 0.48);
       headGroup.add(fang);
     }
 
-    function buildArm(side) {
+    const buildArm = (side) => {
       const armPivot = new THREE.Group();
       armPivot.position.set(side * 0.62, 0.62, 0.18);
 
-      const upper = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.12, 0.72, 8),
-        furMat
-      );
+      const upper = new THREE.Mesh(this.shared.wolfUpperArm, furMat);
       upper.position.y = -0.32;
       upper.rotation.z = side * 0.18;
       armPivot.add(upper);
 
-      const forearm = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.13, 0.1, 0.7, 8),
-        skinMat
-      );
+      const forearm = new THREE.Mesh(this.shared.wolfForearm, skinMat);
       forearm.position.set(side * 0.08, -0.82, 0.16);
       forearm.rotation.x = -0.45;
       armPivot.add(forearm);
 
       for (let c = -1; c <= 1; c++) {
-        const claw = new THREE.Mesh(
-          new THREE.ConeGeometry(0.032, 0.28, 5),
-          clawMat
-        );
+        const claw = new THREE.Mesh(this.shared.wolfClaw, clawMat);
         claw.position.set(side * 0.08 + c * 0.055, -1.16, 0.32);
         claw.rotation.x = Math.PI * 0.78;
         armPivot.add(claw);
@@ -130,33 +115,25 @@ export class MonsterSystem {
 
       bodyPivot.add(armPivot);
       return armPivot;
-    }
+    };
 
     const leftArm = buildArm(-1);
     const rightArm = buildArm(1);
 
-    function buildLeg(side) {
+    const buildLeg = (side) => {
       const legPivot = new THREE.Group();
       legPivot.position.set(side * 0.28, -0.28, -0.05);
-
-      const leg = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.11, 0.92, 8),
-        furMat
-      );
+      const leg = new THREE.Mesh(this.shared.wolfLeg, furMat);
       leg.position.y = -0.45;
       legPivot.add(leg);
-
       bodyPivot.add(legPivot);
       return legPivot;
-    }
+    };
 
     const leftLeg = buildLeg(-1);
     const rightLeg = buildLeg(1);
 
-    const tail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.11, 0.75, 6),
-      furMat
-    );
+    const tail = new THREE.Mesh(this.shared.wolfTail, furMat);
     tail.position.set(0, -0.22, -0.42);
     tail.rotation.x = -2.1;
     bodyPivot.add(tail);
@@ -173,19 +150,12 @@ export class MonsterSystem {
     };
   }
 
-  // بناء مجسم الخفاش الشيطاني العملاق (المستوى 2 - الغرفة الثانية)
   createGiantBatMesh() {
     const root = new THREE.Group();
 
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x1e132b,
-      roughness: 0.7,
-      metalness: 0.25
-    });
-    const wingMat = new THREE.MeshStandardMaterial({
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0x1e132b });
+    const wingMat = new THREE.MeshLambertMaterial({
       color: 0x4c1d4b,
-      roughness: 0.55,
-      metalness: 0.15,
       side: THREE.DoubleSide
     });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
@@ -195,84 +165,47 @@ export class MonsterSystem {
     bodyPivot.position.y = 1.65;
     root.add(bodyPivot);
 
-    const torso = new THREE.Mesh(
-      new THREE.SphereGeometry(0.46, 12, 10),
-      bodyMat
-    );
+    const torso = new THREE.Mesh(this.shared.batTorso, bodyMat);
     torso.scale.set(0.95, 1.35, 0.85);
     bodyPivot.add(torso);
 
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 10, 10),
-      bodyMat
-    );
+    const head = new THREE.Mesh(this.shared.batHead, bodyMat);
     head.position.set(0, 0.58, 0.14);
     bodyPivot.add(head);
 
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(
-        new THREE.ConeGeometry(0.12, 0.48, 5),
-        bodyMat
-      );
+      const ear = new THREE.Mesh(this.shared.batEar, bodyMat);
       ear.position.set(side * 0.18, 0.92, 0.12);
       ear.rotation.z = -side * 0.25;
       bodyPivot.add(ear);
 
-      const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.05, 8, 8),
-        eyeMat
-      );
+      const eye = new THREE.Mesh(this.shared.wolfEye, eyeMat);
       eye.position.set(side * 0.12, 0.62, 0.38);
       bodyPivot.add(eye);
 
-      const fang = new THREE.Mesh(
-        new THREE.ConeGeometry(0.03, 0.15, 5),
-        fangMat
-      );
+      const fang = new THREE.Mesh(this.shared.wolfFang, fangMat);
       fang.rotation.x = Math.PI;
       fang.position.set(side * 0.08, 0.42, 0.38);
       bodyPivot.add(fang);
-
-      const talon = new THREE.Mesh(
-        new THREE.ConeGeometry(0.06, 0.35, 5),
-        fangMat
-      );
-      talon.rotation.x = Math.PI;
-      talon.position.set(side * 0.18, -0.65, 0.05);
-      bodyPivot.add(talon);
     }
 
-    function buildWing(side) {
+    const buildWing = (side) => {
       const wingPivot = new THREE.Group();
       wingPivot.position.set(side * 0.35, 0.28, -0.05);
 
-      const innerMembrane = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.78, 0.04),
-        wingMat
-      );
+      const innerMembrane = new THREE.Mesh(this.shared.batWingIn, wingMat);
       innerMembrane.position.set(side * 0.48, 0.05, -0.05);
       wingPivot.add(innerMembrane);
 
-      const outerTip = new THREE.Mesh(
-        new THREE.ConeGeometry(0.45, 1.05, 4),
-        wingMat
-      );
+      const outerTip = new THREE.Mesh(this.shared.batWingOut, wingMat);
       outerTip.rotation.z = -side * (Math.PI / 2);
       outerTip.scale.set(1.0, 1.0, 0.08);
       outerTip.position.set(side * 1.38, 0.12, -0.05);
       wingPivot.add(outerTip);
 
-      const boneSpar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.025, 1.55, 6),
-        bodyMat
-      );
-      boneSpar.rotation.z = -side * (Math.PI / 2);
-      boneSpar.position.set(side * 0.75, 0.38, 0);
-      wingPivot.add(boneSpar);
-
       bodyPivot.add(wingPivot);
       return wingPivot;
-    }
+    };
 
     const leftWing = buildWing(-1);
     const rightWing = buildWing(1);
@@ -291,20 +224,14 @@ export class MonsterSystem {
     group.position.y = heightOffset;
 
     const bg = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 0.18),
-      new THREE.MeshBasicMaterial({
-        color: 0x0f172a,
-        side: THREE.DoubleSide
-      })
+      this.shared.hpBg,
+      new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
     );
     group.add(bg);
 
     const fill = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.42, 0.12),
-      new THREE.MeshBasicMaterial({
-        color: 0xef4444,
-        side: THREE.DoubleSide
-      })
+      this.shared.hpFill,
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
     );
     fill.position.z = 0.01;
     group.add(fill);
@@ -392,7 +319,6 @@ export class MonsterSystem {
     }
   }
 
-  // تطبيق ضرر على الوحش وتحديث شريط صحته وحالة وفاته
   dealDamageToMonster(m, damageAmount, knockDir, knockback = 1.6) {
     const dmg = Math.max(1, Math.round(Number(damageAmount) || 15));
     m.hp = Math.max(0, m.hp - dmg);
@@ -422,7 +348,6 @@ export class MonsterSystem {
     return killed;
   }
 
-  // استلام الضرر المخروطي للهجمات الأساسية
   applyDamageInCone(
     center,
     forward,
@@ -459,7 +384,6 @@ export class MonsterSystem {
     return hitCount;
   }
 
-  // القدرة 1: اختراق خطي من منتصف صدر الوحش («بانغ!»)
   applyPiercingLineDamage(
     origin,
     direction,
@@ -516,7 +440,6 @@ export class MonsterSystem {
     return candidates.length;
   }
 
-  // القدرة 2: تقييد وسحب وضغط أجساد الوحوش بأغلال السيطرة القرمزية
   applyChainControl(
     center,
     radius,
@@ -538,7 +461,6 @@ export class MonsterSystem {
       const dist = Math.hypot(dx, dz);
 
       if (dist <= radius + m.radius) {
-        // سحب الوحش نحو نقطة التجمع وتقييده
         const targetPos = pullCenter || center;
         pullVec.set(
           targetPos.x - m.mesh.position.x,
@@ -577,7 +499,6 @@ export class MonsterSystem {
     return hitCount;
   }
 
-  // القدرة 3: سحق عمودي ساحق يفلطح أجساد الوحوش نحو الأرض («طقس السحق السماوي»)
   applyRitualCrush(
     center,
     radius,
@@ -710,20 +631,18 @@ export class MonsterSystem {
         m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
       }
 
-      // تشوّه شكل جسد الوحش حسب القدرة التي أصابته
       if (m.deformTimer > 0) {
         m.deformTimer = Math.max(0, m.deformTimer - dt);
         const factor = Math.min(1, m.deformTimer / 0.4);
         if (m.deformMode === "chained") {
-          // عصر وضغط أضلاع/أجنحة الوحش للداخل بفعل السلاسل
           m.rig.bodyPivot.scale.set(
             1 - 0.34 * factor,
             1 + 0.14 * factor,
             1 - 0.34 * factor
           );
-          m.rig.bodyPivot.rotation.z = Math.sin(m.animPhase * 3.5) * 0.14 * factor;
+          m.rig.bodyPivot.rotation.z =
+            Math.sin(m.animPhase * 3.5) * 0.14 * factor;
         } else if (m.deformMode === "flattened") {
-          // تسطيح جسد الوحش نحو الأرض بفعل طقس السحق
           m.rig.bodyPivot.scale.set(
             1 + 0.42 * factor,
             1 - 0.56 * factor,
@@ -732,7 +651,6 @@ export class MonsterSystem {
           m.rig.bodyPivot.position.y =
             (m.type === "werewolf" ? 1.15 : 1.65) * (1 - 0.48 * factor);
         } else if (m.deformMode === "pierced") {
-          // تقوّس للخلف من أثر ثقب الصدر
           m.rig.bodyPivot.rotation.x = -0.35 * factor;
         }
       } else {
@@ -741,7 +659,6 @@ export class MonsterSystem {
         m.rig.bodyPivot.rotation.x = 0;
       }
 
-      // في حال الشلل (Stun) بفعل السلاسل أو السحق لا يستطيع الوحش الحركة أو الهجوم
       if (m.stunTimer > 0) {
         m.stunTimer = Math.max(0, m.stunTimer - dt);
         continue;
