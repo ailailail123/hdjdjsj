@@ -1,6 +1,7 @@
 // =========================================
 // src/character.js
-// الربط الكامل بين مجسم الشخصية الخارجي (.glb) وملفات player.js و main.js
+// تحميل مجسم الشخصية الخارجي (.glb) واكتشاف مساره تلقائياً
+// مع دعم فك ضغط Draco و Meshopt وإضاءة خامات Sketchfab
 // =========================================
 
 import * as THREE from "three";
@@ -8,22 +9,25 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GAME_CONFIG } from "./config.js";
 
-// المسارات التي سيبحث فيها الكود تلقائياً عن مجسمك
-const MODEL_PATHS = [
+const INITIAL_PATHS = [
   "./assets/character.glb",
   "./assets/makima.glb",
   "./character.glb",
   "./makima.glb",
 ];
 
-// إعدادات قابلة للتعديل بسهولة بعد ظهور الشخصية
-const TARGET_HEIGHT = 1.75; // طول الشخصية في اللعبة
-const FRONT_Y_OFFSET = 0;   // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
+const TARGET_HEIGHT = 1.75;
+const FRONT_Y_OFFSET = 0; // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
   root.position.set(0, 0, 0);
   scene.add(root);
+
+  // إضاءة محيطية مرافقة للشخصية حتى تظهر خامات Sketchfab المعدنية بوضوح في المشهد الليلي
+  const charLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.35);
+  charLight.position.set(0, 3, 0);
+  root.add(charLight);
 
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
@@ -31,7 +35,7 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مجسم مؤقت يظهر فقط أثناء تحميل ملف .glb ويُحذف فور ظهور شخصيتك
+  // مجسم مؤقت يظهر فقط أثناء تحميل ملف .glb
   const fallbackCharacter = new THREE.Group();
   const bodyMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
@@ -58,7 +62,7 @@ export function createAnimeCharacter(scene, state) {
 
   modelContainer.add(fallbackCharacter);
 
-  // السيف المرتبط بالشخصية
+  // السيف
   const swordGroup = new THREE.Group();
   const gripMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.015, 0.18, 12),
@@ -126,32 +130,24 @@ export function createAnimeCharacter(scene, state) {
   const attackAnimDuration = 0.28;
   let walkCycle = 0;
 
-  // بطاقة حالة مرئية داخل اللعب توضح نتيجة تحميل المجسم بدقة
-  function showStatusBadge(text, isError = false, autoHideMs = 0) {
-    let badge = document.getElementById("glb-status-pill");
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.id = "glb-status-pill";
-      badge.style.cssText =
-        "position:fixed;bottom:165px;left:50%;transform:translateX(-50%);z-index:160;" +
-        "border-radius:12px;padding:9px 14px;font-size:13px;font-weight:700;" +
-        "max-width:90vw;text-align:center;direction:rtl;pointer-events:none;" +
-        "box-shadow:0 6px 20px rgba(0,0,0,0.45);";
-      document.body.appendChild(badge);
-    }
-    badge.style.background = isError
+  function updatePill(text, isError = false, autoHideMs = 0) {
+    const fill = document.getElementById("loading-bar-fill");
+    const txt = document.getElementById("loading-text");
+    if (txt && text) txt.textContent = text;
+    if (fill) fill.style.width = isError ? "100%" : "85%";
+
+    const pill = document.getElementById("glb-status-pill");
+    if (!pill) return;
+    pill.style.display = "block";
+    pill.style.background = isError
       ? "rgba(153, 27, 27, 0.96)"
-      : "rgba(6, 95, 70, 0.94)";
-    badge.style.border = isError
-      ? "1px solid #fca5a5"
-      : "1px solid #6ee7b7";
-    badge.style.color = "#ffffff";
-    badge.textContent = text;
-    badge.style.display = "block";
+      : "rgba(6, 95, 70, 0.95)";
+    pill.style.borderColor = isError ? "#fca5a5" : "#6ee7b7";
+    pill.textContent = text;
 
     if (autoHideMs > 0) {
       setTimeout(() => {
-        if (badge) badge.style.display = "none";
+        if (pill) pill.style.display = "none";
       }, autoHideMs);
     }
   }
@@ -177,7 +173,7 @@ export function createAnimeCharacter(scene, state) {
   }
 
   function configureMaterials(obj) {
-    if (!obj.isMesh) return;
+    if (!obj.isMesh && !obj.isSkinnedMesh) return;
     obj.visible = true;
     obj.frustumCulled = false;
     obj.castShadow = true;
@@ -189,6 +185,9 @@ export function createAnimeCharacter(scene, state) {
       if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
       if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
       mat.side = THREE.DoubleSide;
+      if (typeof mat.metalness === "number" && mat.metalness > 0.7) {
+        mat.metalness = 0.35;
+      }
       if (mat.transparent && mat.opacity === 0) {
         mat.opacity = 1;
       }
@@ -272,13 +271,41 @@ export function createAnimeCharacter(scene, state) {
     activeAction = nextAction;
   }
 
-  async function loadCharacterModel() {
-    showStatusBadge("جاري البحث عن مجسم الشخصية وتحميله...", false);
+  async function discoverRepoModelPaths() {
+    const candidatePaths = [...INITIAL_PATHS];
+    try {
+      const res = await fetch(
+        "https://api.github.com/repos/ailailail123/hdjdjsj/git/trees/main?recursive=1"
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.tree)) {
+          for (const item of data.tree) {
+            if (
+              item.path &&
+              (item.path.toLowerCase().endsWith(".glb") ||
+                item.path.toLowerCase().endsWith(".gltf"))
+            ) {
+              const rel = "./" + item.path;
+              if (!candidatePaths.includes(rel)) {
+                candidatePaths.push(rel);
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return candidatePaths;
+  }
 
+  async function loadCharacterModel() {
+    updatePill("جاري البحث عن ملف مجسم الشخصية (.glb)...", false);
+
+    const pathsToTry = await discoverRepoModelPaths();
     let response = null;
     let usedPath = "";
 
-    for (const path of MODEL_PATHS) {
+    for (const path of pathsToTry) {
       try {
         const res = await fetch(path, { cache: "no-store" });
         if (res.ok) {
@@ -290,45 +317,36 @@ export function createAnimeCharacter(scene, state) {
     }
 
     if (!response) {
-      showStatusBadge(
-        "لم يتم العثور على ملف المجسم! تأكد أن اسمه character.glb داخل مجلد assets",
+      updatePill(
+        "لم يتم العثور على أي ملف .glb في المستودع! ارفع مجسمك داخل مجلد assets",
         true
       );
       return;
     }
 
     try {
+      updatePill(`تم العثور على ${usedPath} — جاري المعالجة...`, false);
       const buffer = await response.arrayBuffer();
+
       if (!buffer || buffer.byteLength < 20) {
-        showStatusBadge("ملف character.glb فارغ (0 بايت) — أعد رفعه من جديد", true);
+        updatePill(`الملف ${usedPath} فارغ (0 بايت) — أعد رفعه`, true);
         return;
       }
 
       const header = new Uint8Array(buffer.slice(0, 12));
       const textStart = new TextDecoder().decode(header);
 
-      // فحص إذا كان الملف ZIP أُعيدت تسميته إلى .glb
       if (header[0] === 0x50 && header[1] === 0x4b) {
-        showStatusBadge(
-          "خطأ صيغة: الملف المرفوع هو ZIP وليس GLB! فك ضغطه وارفع ملف .glb الأصلي",
+        updatePill(
+          `خطأ صيغة: الملف ${usedPath} هو ملف ZIP أُعيدت تسميته إلى .glb! فك ضغطه وارفع ملف .glb الأصلي`,
           true
         );
         return;
       }
 
-      // فحص إذا كان الملف مؤشر Git LFS نصي وليس المجسم الفعلي
       if (textStart.startsWith("version http")) {
-        showStatusBadge(
-          "خطأ Git LFS: الملف المرفوع حجمه كبير وتحوّل لمؤشر نصي — استخدم مجسم GLB أقل من 25MB",
-          true
-        );
-        return;
-      }
-
-      // فحص ترويسة GLB القياسية ("glTF")
-      if (!textStart.startsWith("glTF")) {
-        showStatusBadge(
-          "الملف المرفوع ليس بصيغة GLB ثنائية صالحة — تأكد من تصديره بصيغة .glb",
+        updatePill(
+          `خطأ Git LFS: حجم ${usedPath} كبير وتحوّل لمؤشر نصي — استخدم مجسم GLB أصغر من 25MB`,
           true
         );
         return;
@@ -342,7 +360,6 @@ export function createAnimeCharacter(scene, state) {
       const loader = new GLTFLoader();
       loader.setDRACOLoader(dracoLoader);
 
-      // تحميل مفكك Meshopt بشكل ديناميكي آمن دون تعطيل الملف عند عدم الحاجة
       try {
         const meshoptMod = await import(
           "three/addons/libs/meshopt_decoder.module.js"
@@ -352,7 +369,8 @@ export function createAnimeCharacter(scene, state) {
         }
       } catch (_) {}
 
-      const baseFolder = usedPath.includes("/assets/") ? "./assets/" : "./";
+      const lastSlash = usedPath.lastIndexOf("/");
+      const baseFolder = lastSlash !== -1 ? usedPath.slice(0, lastSlash + 1) : "./";
 
       loader.parse(
         buffer,
@@ -362,13 +380,13 @@ export function createAnimeCharacter(scene, state) {
           let meshCount = 0;
 
           model.traverse((obj) => {
-            if (obj.isMesh) meshCount++;
+            if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
             configureMaterials(obj);
           });
 
           if (meshCount === 0) {
-            showStatusBadge(
-              "ملف character.glb لا يحتوي على أي مجسمات ثلاثية الأبعاد (0 Meshes)",
+            updatePill(
+              `ملف ${usedPath} لا يحتوي على أي مجسمات مرئية (0 Meshes)`,
               true
             );
             return;
@@ -376,7 +394,6 @@ export function createAnimeCharacter(scene, state) {
 
           normalizeAndCenterModel(model);
 
-          // إزالة الكبسولة المؤقتة وإضافة مجسم الأنمي الحقيقي
           modelContainer.remove(fallbackCharacter);
           loadedModel = model;
           modelContainer.add(loadedModel);
@@ -394,7 +411,10 @@ export function createAnimeCharacter(scene, state) {
           setupAnimations(gltf);
           updateEquipmentVisuals(state);
 
-          showStatusBadge(
+          const fill = document.getElementById("loading-bar-fill");
+          if (fill) fill.style.width = "100%";
+
+          updatePill(
             `تم تفعيل مجسم الشخصية بنجاح (${meshCount} أجزاء)`,
             false,
             3500
@@ -402,11 +422,11 @@ export function createAnimeCharacter(scene, state) {
         },
         (err) => {
           const msg = err && err.message ? err.message : String(err || "خطأ غير معروف");
-          showStatusBadge(`فشل فك ضغط أو قراءة character.glb: ${msg}`, true);
+          updatePill(`فشل قراءة المجسم ${usedPath}: ${msg}`, true);
         }
       );
     } catch (err) {
-      showStatusBadge(`خطأ أثناء معالجة المجسم: ${err.message || err}`, true);
+      updatePill(`خطأ أثناء معالجة المجسم: ${err.message || err}`, true);
     }
   }
 
