@@ -7,59 +7,47 @@ import * as CharacterModule from "./character.js";
 import * as PlayerModule from "./player.js";
 import * as UIModule from "./ui.js";
 
-function clamp(val, min, max) {
-  return Math.max(min, Math.min(max, val));
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
 }
 
-function getNetworkResourcesStats() {
+function getNetworkStats() {
   try {
-    if (!window.performance || !window.performance.getEntriesByType) {
-      return { count: 0, totalBytes: 0, lastName: "" };
+    const list = window.performance?.getEntriesByType?.("resource") || [];
+    let bytes = 0;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      bytes += r.transferSize || r.encodedBodySize || r.decodedBodySize || 0;
     }
-    const entries = window.performance.getEntriesByType("resource");
-    let totalBytes = 0;
-    let lastName = "";
-
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i];
-      const bytes = e.transferSize || e.encodedBodySize || e.decodedBodySize || 0;
-      totalBytes += bytes;
-      if (e.name) {
-        const clean = e.name.split("/").pop()?.split("?")[0];
-        if (clean) lastName = clean;
-      }
-    }
-
-    return {
-      count: entries.length,
-      totalBytes,
-      lastName
-    };
+    return { count: list.length, bytes };
   } catch {
-    return { count: 0, totalBytes: 0, lastName: "" };
+    return { count: 0, bytes: 0 };
   }
 }
 
-function formatBytes(bytes) {
+function fmtSize(bytes) {
   if (!bytes || bytes <= 0) return "0 KB";
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-class CrimsonBladeGame {
+class PalaceGameEngine {
   constructor() {
     this.isPlaying = false;
-    this.isSystemReady = false;
+    this.isReady = false;
     this.clock = new THREE.Clock();
-    this.overviewTime = 0;
+    this.camYaw = 0;
+    this.camPitch = 0.45;
+    this.moveInput = { x: 0, z: 0 };
+    this.keys = {};
 
     this.loader = {
-      stepsDone: 0,
-      stepsTotal: 7,
-      assetsLoaded: 0,
-      assetsTotal: 0,
-      characterStatus: "بانتظار بدء تحميل بيانات الشخصية...",
-      currentTask: "فحص ملفات النظام والبيانات..."
+      step: 0,
+      totalSteps: 6,
+      managerLoaded: 0,
+      managerTotal: 0,
+      charState: "قيد التجهيز...",
+      currentFile: "تهيئة النظام..."
     };
 
     this.state = {
@@ -78,364 +66,165 @@ class CrimsonBladeGame {
         armor: "iron_pauldron",
         accessory: null
       },
-      inventory: GAME_CONFIG.itemsCatalog.map((item) => ({ ...item }))
+      inventory: (GAME_CONFIG.itemsCatalog || GAME_CONFIG.items || []).map((x) => ({ ...x }))
     };
 
-    this.setupStartGateAndCounter();
-    this.bindLoadingManager();
-    this.boot();
+    this.bootScreen = document.getElementById("boot-screen");
+    this.counterBox = document.getElementById("boot-counter-box");
+    this.progressBar = document.getElementById("boot-progress-bar");
+    this.startBtn = document.getElementById("start-adventure-btn");
+    this.hudLayer = document.getElementById("hud-layer");
+
+    this.hookLoadingManager();
+    this.bindControls();
+    this.init();
   }
 
-  findStartButton() {
-    const byId =
-      document.getElementById("start-btn") ||
-      document.getElementById("startBtn") ||
-      document.getElementById("play-btn") ||
-      document.querySelector("[data-start-btn]");
-    if (byId) return byId;
-
-    const buttons = document.querySelectorAll("button");
-    for (const btn of buttons) {
-      if (/ابدأ|أبدي|المغامرة|start|play/i.test(btn.textContent || "")) {
-        return btn;
-      }
-    }
-    return null;
-  }
-
-  setupStartGateAndCounter() {
-    this.startBtn = this.findStartButton();
-    this.startOverlay =
-      document.getElementById("start-screen") ||
-      document.getElementById("loading-screen") ||
-      document.getElementById("intro-overlay") ||
-      (this.startBtn
-        ? this.startBtn.closest("div[style], .modal, .card, section")
-        : null);
-
-    let panel = document.getElementById("system-real-loader-panel");
-    if (!panel) {
-      panel = document.createElement("div");
-      panel.id = "system-real-loader-panel";
-      panel.dir = "rtl";
-      panel.style.cssText = [
-        "margin: 10px 0 14px 0",
-        "padding: 12px",
-        "border-radius: 12px",
-        "background: rgba(15, 23, 42, 0.92)",
-        "border: 1px solid rgba(255, 42, 85, 0.5)",
-        "color: #f8fafc",
-        "font-size: 13px",
-        "line-height: 1.65",
-        "text-align: right"
-      ].join(";");
-
-      if (this.startBtn && this.startBtn.parentElement) {
-        this.startBtn.parentElement.insertBefore(panel, this.startBtn);
-      } else if (this.startOverlay) {
-        this.startOverlay.appendChild(panel);
-      } else {
-        document.body.appendChild(panel);
-      }
-    }
-    this.loaderPanel = panel;
-
-    // إخفاء زر البدء وقفل البدء كلياً حتى ينتهي تحميل جميع الملفات والشخصية
-    this.hideAndLockStartButton();
-
-    if (this.startBtn) {
-      this.startBtn.addEventListener(
-        "click",
-        (e) => {
-          if (!this.isSystemReady || !this.hasValidCharacter()) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            this.showToast("⏳ لم يكتمل تحميل جميع الملفات والشخصية بعد!");
-            return;
-          }
-          e.preventDefault();
-          this.startGame();
-        },
-        true
-      );
-    }
-
-    this.updateLoaderUI();
-  }
-
-  hideAndLockStartButton() {
-    this.isSystemReady = false;
-    if (!this.startBtn) return;
-    this.startBtn.disabled = true;
-    this.startBtn.setAttribute("disabled", "true");
-    this.startBtn.style.display = "none";
-    this.startBtn.style.visibility = "hidden";
-    this.startBtn.style.pointerEvents = "none";
-  }
-
-  revealAndUnlockStartButton() {
-    if (!this.hasValidCharacter()) return;
-    this.isSystemReady = true;
-    if (!this.startBtn) return;
-    this.startBtn.disabled = false;
-    this.startBtn.removeAttribute("disabled");
-    this.startBtn.style.display = "inline-flex";
-    this.startBtn.style.alignItems = "center";
-    this.startBtn.style.justifyContent = "center";
-    this.startBtn.style.visibility = "visible";
-    this.startBtn.style.pointerEvents = "auto";
-    this.startBtn.style.opacity = "1";
-    this.startBtn.style.cursor = "pointer";
-    this.startBtn.textContent = "⚔️ ابدأ المغامرة";
-  }
-
-  bindLoadingManager() {
-    const prevOnStart = THREE.DefaultLoadingManager.onStart;
-    const prevOnProgress = THREE.DefaultLoadingManager.onProgress;
-    const prevOnLoad = THREE.DefaultLoadingManager.onLoad;
-
-    THREE.DefaultLoadingManager.onStart = (url, loaded, total) => {
-      this.loader.assetsLoaded = loaded;
-      this.loader.assetsTotal = Math.max(this.loader.assetsTotal, total);
-      this.updateLoaderUI();
-      if (typeof prevOnStart === "function") prevOnStart(url, loaded, total);
+  hookLoadingManager() {
+    THREE.DefaultLoadingManager.onStart = (_url, loaded, total) => {
+      this.loader.managerLoaded = loaded;
+      this.loader.managerTotal = Math.max(this.loader.managerTotal, total);
+      this.renderCounter();
     };
-
     THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => {
-      this.loader.assetsLoaded = loaded;
-      this.loader.assetsTotal = Math.max(this.loader.assetsTotal, total);
-      const file = String(url || "").split("/").pop()?.split("?")[0];
-      if (file) {
-        this.loader.currentTask = `تحميل ملف: ${file}`;
-      }
-      this.updateLoaderUI();
-      if (typeof prevOnProgress === "function") prevOnProgress(url, loaded, total);
+      this.loader.managerLoaded = loaded;
+      this.loader.managerTotal = Math.max(this.loader.managerTotal, total);
+      const name = String(url || "").split("/").pop()?.split("?")[0];
+      if (name) this.loader.currentFile = `تحميل: ${name}`;
+      this.renderCounter();
     };
-
     THREE.DefaultLoadingManager.onLoad = () => {
-      this.loader.assetsLoaded = this.loader.assetsTotal;
-      this.updateLoaderUI();
-      if (typeof prevOnLoad === "function") prevOnLoad();
+      this.loader.managerLoaded = this.loader.managerTotal;
+      this.renderCounter();
     };
   }
 
-  advanceStep(taskLabel) {
-    this.loader.stepsDone = Math.min(
-      this.loader.stepsTotal,
-      this.loader.stepsDone + 1
-    );
-    if (taskLabel) this.loader.currentTask = taskLabel;
-    this.updateLoaderUI();
+  stepProgress(label) {
+    this.loader.step = Math.min(this.loader.totalSteps, this.loader.step + 1);
+    if (label) this.loader.currentFile = label;
+    this.renderCounter();
   }
 
-  updateLoaderUI() {
-    const net = getNetworkResourcesStats();
-    const totalUnits = this.loader.stepsTotal + this.loader.assetsTotal;
-    const doneUnits = this.loader.stepsDone + this.loader.assetsLoaded;
-    const pct =
-      totalUnits > 0
-        ? clamp(Math.round((doneUnits / totalUnits) * 100), 0, 100)
-        : 0;
+  renderCounter() {
+    const net = getNetworkStats();
+    const total = this.loader.totalSteps + this.loader.managerTotal;
+    const done = this.loader.step + this.loader.managerLoaded;
+    const pct = total > 0 ? clamp(Math.round((done / total) * 100), 0, 100) : 0;
+    const shownPct = this.isReady ? 100 : pct;
 
-    const bar =
-      document.getElementById("loading-bar") ||
-      document.getElementById("progress-bar") ||
-      document.querySelector(".progress-fill, .loading-fill");
-    if (bar) {
-      bar.style.width = `${this.isSystemReady ? 100 : pct}%`;
+    if (this.progressBar) {
+      this.progressBar.style.width = `${shownPct}%`;
     }
 
-    const statusEl =
-      document.getElementById("loading-text") ||
-      document.getElementById("loading-status");
-    if (statusEl) {
-      statusEl.textContent = this.isSystemReady
-        ? "✅ اكتمل تحميل جميع الملفات والشخصية (100%)"
-        : `⏳ جاري تحميل الملفات والبيانات... ${pct}%`;
-    }
-
-    if (this.loaderPanel) {
-      const displayPct = this.isSystemReady ? 100 : pct;
-      const borderColor = this.isSystemReady
-        ? "rgba(16, 185, 129, 0.75)"
-        : "rgba(255, 42, 85, 0.5)";
-
-      this.loaderPanel.style.borderColor = borderColor;
-      this.loaderPanel.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;color:${
-          this.isSystemReady ? "#34d399" : "#fda4af"
-        };">
-          <span>${
-            this.isSystemReady
-              ? "✅ النظام مكتمل وجاهز للبدء"
-              : "⏳ قفل التحميل: لن يظهر زر البدء قبل اكتمال الكل"
-          }</span>
-          <span>${displayPct}%</span>
+    if (this.counterBox) {
+      this.counterBox.innerHTML = `
+        <div style="font-weight:800;color:${this.isReady ? "#34d399" : "#fda4af"};">
+          ${this.isReady ? "✅ اكتمل تحميل جميع الملفات" : "⏳ عدّاد البيانات والملفات الحقيقي"}: ${shownPct}%
         </div>
-        <div style="margin-top:6px;font-size:12px;color:#e2e8f0;">
-          • مراحل النظام والملفات: <b>${this.loader.stepsDone} / ${this.loader.stepsTotal}</b> | ملفات الشبكة المحمّلة: <b>${net.count}</b> (${formatBytes(
-        net.totalBytes
-      )})
-        </div>
-        <div style="font-size:12px;color:#cbd5e1;">
-          • حالة الشخصية: <b>${this.loader.characterStatus}</b>
-        </div>
-        <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
-          النشاط الحالي: ${this.loader.currentTask}
-        </div>
+        <div>المراحل المكتملة: <b>${this.loader.step} / ${this.loader.totalSteps}</b> | ملفات الشبكة: <b>${net.count}</b> (${fmtSize(net.bytes)})</div>
+        <div>حالة الشخصية: <b>${this.loader.charState}</b></div>
+        <div style="color:#94a3b8;font-size:11px;">الخطوة الحالية: ${this.loader.currentFile}</div>
       `;
     }
   }
 
-  hasValidCharacter() {
-    const root = this.character?.root;
-    if (!root || !root.parent) return false;
-    let meshCount = 0;
-    root.traverse((obj) => {
-      if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
-    });
-    return meshCount > 0;
-  }
-
-  createFallbackMakima() {
+  buildMakimaModel() {
     const root = new THREE.Group();
-    root.name = "MakimaCharacterRoot";
+    root.name = "MakimaCharacter";
 
     const coatMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
     const shirtMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    const tieMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+    const tieMat = new THREE.MeshLambertMaterial({ color: 0xe11d48 });
     const hairMat = new THREE.MeshLambertMaterial({ color: 0xd96b43 });
     const skinMat = new THREE.MeshLambertMaterial({ color: 0xfde2d2 });
 
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.35, 1.15, 10),
-      coatMat
-    );
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.15, 10), coatMat);
     body.position.y = 0.85;
     root.add(body);
 
-    const chest = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.42, 0.24),
-      shirtMat
-    );
-    chest.position.set(0, 1.18, 0.04);
-    root.add(chest);
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.22), shirtMat);
+    shirt.position.set(0, 1.2, 0.05);
+    root.add(shirt);
 
-    const tie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.07, 0.36, 0.05),
-      tieMat
-    );
-    tie.position.set(0, 1.14, 0.17);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.04), tieMat);
+    tie.position.set(0, 1.15, 0.17);
     root.add(tie);
 
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 12, 12),
-      skinMat
-    );
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), skinMat);
     head.position.y = 1.66;
     root.add(head);
 
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.26, 12, 12),
-      hairMat
-    );
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), hairMat);
     hair.position.set(0, 1.7, -0.04);
     root.add(hair);
 
-    const braid = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.03, 0.95, 8),
-      hairMat
-    );
+    const braid = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.92, 8), hairMat);
     braid.position.set(0, 1.15, -0.24);
     root.add(braid);
 
     return { root };
   }
 
-  async loadCharacterSystem() {
-    this.loader.characterStatus = "جاري فحص وحدة الشخصية...";
-    this.updateLoaderUI();
+  async loadCharacter() {
+    this.loader.charState = "جاري تحميل مجسم الشخصية...";
+    this.renderCounter();
 
     const CharClass =
       CharacterModule.Character ||
       CharacterModule.MakimaCharacter ||
-      CharacterModule.PlayerCharacter ||
       CharacterModule.default;
 
-    let instance = null;
-
+    let charObj = null;
     if (typeof CharClass === "function") {
       try {
-        instance = new CharClass(this.scene, this);
-        const asyncFn =
-          instance.load ||
-          instance.init ||
-          instance.build ||
-          instance.loadModel ||
-          instance.ready;
-
-        if (typeof asyncFn === "function") {
-          this.loader.characterStatus = "جاري تحميل مجسم وبيانات الشخصية...";
-          this.updateLoaderUI();
+        charObj = new CharClass(this.scene, this);
+        const fn = charObj.load || charObj.init || charObj.build;
+        if (typeof fn === "function") {
           await Promise.race([
-            Promise.resolve(asyncFn.call(instance)),
-            new Promise((resolve) => setTimeout(resolve, 10000))
+            Promise.resolve(fn.call(charObj)),
+            new Promise((r) => setTimeout(r, 8000))
           ]);
-        } else if (instance.readyPromise) {
-          this.loader.characterStatus = "بانتظار اكتمال وعد تحميل الشخصية...";
-          this.updateLoaderUI();
+        } else if (charObj.readyPromise) {
           await Promise.race([
-            Promise.resolve(instance.readyPromise),
-            new Promise((resolve) => setTimeout(resolve, 10000))
+            Promise.resolve(charObj.readyPromise),
+            new Promise((r) => setTimeout(r, 8000))
           ]);
         }
-      } catch (err) {
-        console.warn("Character module load fallback:", err);
-      }
-    } else if (typeof CharacterModule.createCharacter === "function") {
-      try {
-        instance = await Promise.race([
-          Promise.resolve(CharacterModule.createCharacter(this.scene, this)),
-          new Promise((resolve) => setTimeout(resolve, 10000))
-        ]);
-      } catch (err) {
-        console.warn("createCharacter fallback:", err);
+      } catch (e) {
+        console.warn("Character load fallback:", e);
       }
     }
 
-    // استخراج الجذر أو المجسم بأي مسمى قد يستخدمه character.js
-    const candidateRoot =
-      instance?.root ||
-      instance?.group ||
-      instance?.mesh ||
-      instance?.model ||
-      instance?.characterGroup ||
-      (instance?.isObject3D ? instance : null);
+    const root =
+      charObj?.root ||
+      charObj?.group ||
+      charObj?.mesh ||
+      charObj?.model ||
+      (charObj?.isObject3D ? charObj : null);
 
-    if (instance && candidateRoot) {
-      instance.root = candidateRoot;
-      this.character = instance;
+    if (charObj && root) {
+      charObj.root = root;
+      this.character = charObj;
     } else {
-      this.character = this.createFallbackMakima();
+      this.character = this.buildMakimaModel();
     }
 
     if (!this.character.root.parent) {
       this.scene.add(this.character.root);
     }
 
-    // التحقق من وجود مجسمات فعلية داخل الشخصية؛ وإن كانت فارغة ندمج المجسم الاحتياطي بداخلها
-    let hasMeshes = false;
-    this.character.root.traverse((obj) => {
-      if (obj.isMesh || obj.isSkinnedMesh) {
-        obj.visible = true;
-        hasMeshes = true;
+    let hasMesh = false;
+    this.character.root.traverse((o) => {
+      if (o.isMesh || o.isSkinnedMesh) {
+        o.visible = true;
+        hasMesh = true;
       }
     });
 
-    if (!hasMeshes) {
-      const fallback = this.createFallbackMakima();
-      while (fallback.root.children.length > 0) {
-        this.character.root.add(fallback.root.children[0]);
+    if (!hasMesh) {
+      const fb = this.buildMakimaModel();
+      while (fb.root.children.length > 0) {
+        this.character.root.add(fb.root.children[0]);
       }
     }
 
@@ -444,45 +233,18 @@ class CrimsonBladeGame {
     this.character.root.position.set(sp.x, 0, sp.z);
     this.character.root.rotation.y = Math.PI;
 
-    this.loader.characterStatus = "تم تحميل وتجهيز الشخصية بنجاح";
-    this.updateLoaderUI();
+    this.loader.charState = "الشخصية جاهزة ومحمّلة بالكامل";
+    this.renderCounter();
   }
 
-  initializePlayerAndUI() {
-    const PlayerClass =
-      PlayerModule.PlayerController ||
-      PlayerModule.Player ||
-      PlayerModule.default;
-
-    if (typeof PlayerClass === "function") {
-      try {
-        this.player = new PlayerClass(this);
-      } catch (err) {
-        console.warn("PlayerController init notice:", err);
-      }
+  async init() {
+    this.isReady = false;
+    if (this.startBtn) {
+      this.startBtn.style.display = "none";
+      this.startBtn.disabled = true;
     }
+    this.renderCounter();
 
-    const UIClass =
-      UIModule.UIManager ||
-      UIModule.GameUI ||
-      UIModule.default;
-
-    if (typeof UIClass === "function") {
-      try {
-        this.ui = new UIClass(this);
-      } catch (err) {
-        console.warn("UIManager init notice:", err);
-      }
-    }
-
-    // إعادة إخفاء زر البدء بعد تهيئة الواجهة لضمان عدم ظهوره قبل 100%
-    this.hideAndLockStartButton();
-  }
-
-  async boot() {
-    this.hideAndLockStartButton();
-
-    // 1. إنشاء المشهد والكاميرا والمصيّر
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
       58,
@@ -493,10 +255,9 @@ class CrimsonBladeGame {
     this.camera.position.set(0, 10.5, 13.5);
     this.camera.lookAt(0, 1.5, -5);
 
-    const existingCanvas =
-      document.getElementById("game-canvas") || document.querySelector("canvas");
+    const canvas = document.getElementById("game-canvas");
     this.renderer = new THREE.WebGLRenderer({
-      canvas: existingCanvas || undefined,
+      canvas,
       antialias: false,
       powerPreference: "high-performance"
     });
@@ -504,151 +265,279 @@ class CrimsonBladeGame {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    if (!existingCanvas) {
-      this.renderer.domElement.id = "game-canvas";
-      this.renderer.domElement.style.cssText =
-        "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;touch-action:none;";
-      document.body.prepend(this.renderer.domElement);
-    }
+    window.addEventListener("resize", () => this.onResize());
+    this.stepProgress("بناء القصر والأفخاخ...");
 
-    window.addEventListener("resize", () => this.handleResize());
-    this.advanceStep("بناء غرف القصر والأفخاخ...");
-
-    // 2. بناء القصر
     this.world = createForestWorld(this.scene);
-    this.advanceStep("تحميل بيانات الوحوش ونظام القتال...");
+    this.stepProgress("تهيئة الوحوش ونظام القتال...");
 
-    // 3. نظام الوحوش والقتال
     this.monsters = new MonsterSystem(this);
     this.combat = new CombatSystem(this);
-    this.advanceStep("تحميل بيانات الشخصية وتجهيز مجسمها...");
+    this.stepProgress("تحميل بيانات وشخصية ماكيما...");
 
-    // 4. تحميل الشخصية وتأكيد جاهزيتها قبل السماح بالبدء
-    await this.loadCharacterSystem();
-    this.advanceStep("تجهيز وحدة التحكم والواجهة...");
+    await this.loadCharacter();
+    this.stepProgress("تهيئة وحدة التحكم والواجهة...");
 
-    // 5. تهيئة اللاعب والواجهة
-    this.initializePlayerAndUI();
-    this.advanceStep("تجميع شيدرات المشهد ثلاثي الأبعاد...");
+    const PlayerCls = PlayerModule.PlayerController || PlayerModule.Player || PlayerModule.default;
+    if (typeof PlayerCls === "function") {
+      try {
+        this.player = new PlayerCls(this);
+      } catch {}
+    }
 
-    // 6. تجميع الشيدرات مسبقاً
+    const UICls = UIModule.UIManager || UIModule.GameUI || UIModule.default;
+    if (typeof UICls === "function") {
+      try {
+        this.ui = new UICls(this);
+      } catch {}
+    }
+
+    this.stepProgress("تجميع شيدرات المشهد...");
     try {
       this.renderer.compile(this.scene, this.camera);
-    } catch (err) {
-      console.warn("Shader precompile notice:", err);
-    }
-    this.advanceStep("تأكيد جاهزية جميع الملفات والشخصية...");
+    } catch {}
 
-    // 7. فحص نهائي: لا يُفتح زر البدء إلا إذا كانت الشخصية صالحة ومرئية
-    this.revealAndUnlockStartButton();
-    this.updateLoaderUI();
+    this.stepProgress("اكتمل التحميل 100%");
+    this.isReady = true;
+    this.renderCounter();
+
+    if (this.startBtn) {
+      this.startBtn.disabled = false;
+      this.startBtn.style.display = "block";
+    }
 
     this.clock.getDelta();
-    this.animate = this.animate.bind(this);
-    requestAnimationFrame(this.animate);
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+  }
+
+  bindControls() {
+    this.startBtn?.addEventListener("click", () => {
+      if (!this.isReady) return;
+      this.startGame();
+    });
+
+    document.getElementById("btn-attack")?.addEventListener("click", () => {
+      if (!this.isPlaying) return;
+      this.combat?.triggerBasicAttack?.();
+    });
+    document.getElementById("btn-dash")?.addEventListener("click", () => {
+      if (!this.isPlaying) return;
+      this.doDash();
+    });
+    document.getElementById("btn-skill-1")?.addEventListener("click", () => {
+      if (!this.isPlaying) return;
+      this.combat?.triggerSkill?.(1);
+    });
+    document.getElementById("btn-skill-2")?.addEventListener("click", () => {
+      if (!this.isPlaying) return;
+      this.combat?.triggerSkill?.(2);
+    });
+    document.getElementById("btn-skill-3")?.addEventListener("click", () => {
+      if (!this.isPlaying) return;
+      this.combat?.triggerSkill?.(3);
+    });
+
+    const zone = document.getElementById("joystick-zone");
+    const knob = document.getElementById("joystick-knob");
+    if (zone && knob) {
+      const maxR = 38;
+      const updateStick = (clientX, clientY) => {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        this.moveInput.x = dx / maxR;
+        this.moveInput.z = dy / maxR;
+      };
+      const resetStick = () => {
+        knob.style.transform = "translate(0px, 0px)";
+        this.moveInput.x = 0;
+        this.moveInput.z = 0;
+      };
+      zone.addEventListener("touchstart", (e) => {
+        const t = e.changedTouches[0];
+        if (t) updateStick(t.clientX, t.clientY);
+      }, { passive: true });
+      zone.addEventListener("touchmove", (e) => {
+        const t = e.changedTouches[0];
+        if (t) updateStick(t.clientX, t.clientY);
+      }, { passive: true });
+      zone.addEventListener("touchend", resetStick);
+      zone.addEventListener("touchcancel", resetStick);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      this.keys[e.code] = true;
+      if (!this.isPlaying) return;
+      if (e.code === "KeyJ" || e.code === "Space") this.combat?.triggerBasicAttack?.();
+      if (e.code === "Digit1") this.combat?.triggerSkill?.(1);
+      if (e.code === "Digit2") this.combat?.triggerSkill?.(2);
+      if (e.code === "Digit3") this.combat?.triggerSkill?.(3);
+      if (e.code === "ShiftLeft" || e.code === "KeyK") this.doDash();
+    });
+    window.addEventListener("keyup", (e) => {
+      this.keys[e.code] = false;
+    });
+  }
+
+  doDash() {
+    const root = this.character?.root;
+    if (!root) return;
+    const yaw = root.rotation.y;
+    root.position.x += Math.sin(yaw) * 2.8;
+    root.position.z += Math.cos(yaw) * 2.8;
+    this.world?.resolveCollisions?.(root.position, 0.55);
   }
 
   startGame() {
-    if (!this.isSystemReady || !this.hasValidCharacter()) {
-      this.showToast("⏳ جاري إكمال تحميل الشخصية والملفات...");
-      return;
-    }
-
+    if (!this.isReady) return;
     this.isPlaying = true;
     this.clock.getDelta();
 
-    const overlayIds = [
-      "start-screen",
-      "loading-screen",
-      "intro-overlay",
-      "fade-overlay"
-    ];
-    for (const id of overlayIds) {
-      const el = document.getElementById(id);
-      if (el) {
-        el.style.display = "none";
-        el.style.pointerEvents = "none";
-        el.style.opacity = "0";
-      }
-    }
-    if (this.startOverlay) {
-      this.startOverlay.style.display = "none";
-      this.startOverlay.style.pointerEvents = "none";
-    }
+    if (this.bootScreen) this.bootScreen.style.display = "none";
+    if (this.hudLayer) this.hudLayer.style.display = "block";
 
-    const canvas = this.renderer.domElement;
-    canvas.style.display = "block";
-    canvas.style.visibility = "visible";
-    canvas.style.opacity = "1";
-    this.handleResize();
-
-    const root = this.character.root;
-    const sp = GAME_CONFIG.player.spawnPos;
-    if (
-      !Number.isFinite(root.position.x) ||
-      !Number.isFinite(root.position.z)
-    ) {
+    const root = this.character?.root;
+    if (root) {
+      const sp = GAME_CONFIG.player.spawnPos;
       root.position.set(sp.x, 0, sp.z);
+      root.rotation.y = Math.PI;
+      root.visible = true;
+      this.syncFollowCamera(root);
     }
-    root.position.y = Math.max(0, root.position.y);
-    root.visible = true;
-    root.traverse((obj) => {
-      if (obj.isMesh || obj.isSkinnedMesh) obj.visible = true;
-    });
 
-    this.placeFollowCameraImmediately(root);
+    this.onResize();
     this.renderer.render(this.scene, this.camera);
   }
 
-  placeFollowCameraImmediately(root) {
+  syncFollowCamera(root) {
     const yaw = root.rotation.y;
-    const forwardX = Math.sin(yaw);
-    const forwardZ = Math.cos(yaw);
-
-    const camX = clamp(root.position.x - forwardX * 5.2, -15.2, 15.2);
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const camX = clamp(root.position.x - fx * 5.2, -15.2, 15.2);
     const camY = clamp(root.position.y + 3.8, 1.3, 12.0);
-    const camZ = clamp(root.position.z - forwardZ * 5.2, -65.5, 16.0);
-
+    const camZ = clamp(root.position.z - fz * 5.2, -65.5, 16.0);
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(
-      root.position.x + forwardX * 2.5,
+      root.position.x + fx * 2.5,
       root.position.y + 1.45,
-      root.position.z + forwardZ * 2.5
+      root.position.z + fz * 2.5
     );
   }
 
-  enforceSafeCameraAndPlayer() {
+  updateMovement(dt) {
     const root = this.character?.root;
-    if (root) {
-      if (
-        !Number.isFinite(root.position.x) ||
-        !Number.isFinite(root.position.y) ||
-        !Number.isFinite(root.position.z)
-      ) {
-        const sp = GAME_CONFIG.player.spawnPos;
-        root.position.set(sp.x, 0, sp.z);
-      }
-      root.position.x = clamp(root.position.x, -16.0, 16.0);
-      root.position.y = clamp(root.position.y, 0, 11.5);
-      root.position.z = clamp(root.position.z, -66.5, 16.5);
-      root.visible = true;
+    if (!root) return;
+
+    let ix = this.moveInput.x;
+    let iz = this.moveInput.z;
+    if (this.keys["KeyA"] || this.keys["ArrowLeft"]) ix -= 1;
+    if (this.keys["KeyD"] || this.keys["ArrowRight"]) ix += 1;
+    if (this.keys["KeyW"] || this.keys["ArrowUp"]) iz -= 1;
+    if (this.keys["KeyS"] || this.keys["ArrowDown"]) iz += 1;
+
+    const len = Math.hypot(ix, iz);
+    if (len > 0.05) {
+      const nx = ix / Math.max(1, len);
+      const nz = iz / Math.max(1, len);
+      const speed = GAME_CONFIG.player.moveSpeed;
+      root.position.x += nx * speed * dt;
+      root.position.z += nz * speed * dt;
+      root.rotation.y = Math.atan2(nx, nz);
+      this.world?.resolveCollisions?.(root.position, 0.55);
     }
 
-    if (
-      !Number.isFinite(this.camera.position.x) ||
-      !Number.isFinite(this.camera.position.y) ||
-      !Number.isFinite(this.camera.position.z)
-    ) {
-      if (root) this.placeFollowCameraImmediately(root);
-      return;
-    }
+    root.position.x = clamp(root.position.x, -16.0, 16.0);
+    root.position.z = clamp(root.position.z, -66.5, 16.5);
+    root.position.y = 0;
 
-    this.camera.position.x = clamp(this.camera.position.x, -15.4, 15.4);
-    this.camera.position.y = clamp(this.camera.position.y, 1.15, 12.2);
-    this.camera.position.z = clamp(this.camera.position.z, -65.5, 16.2);
+    this.syncFollowCamera(root);
   }
 
-  handleResize() {
+  updateHUD() {
+    const hpTxt = document.getElementById("hud-hp-txt");
+    const mpTxt = document.getElementById("hud-mp-txt");
+    const hpBar = document.getElementById("hud-hp-bar");
+    const mpBar = document.getElementById("hud-mp-bar");
+    const lvlEl = document.getElementById("hud-level");
+    const soulsEl = document.getElementById("hud-souls");
+    const statusEl = document.getElementById("hud-status");
+
+    if (hpTxt) hpTxt.textContent = `${Math.round(this.state.hp)}/${this.state.maxHp}`;
+    if (mpTxt) mpTxt.textContent = `${Math.round(this.state.mp)}/${this.state.maxMp}`;
+    if (hpBar) hpBar.style.width = `${clamp((this.state.hp / this.state.maxHp) * 100, 0, 100)}%`;
+    if (mpBar) mpBar.style.width = `${clamp((this.state.mp / this.state.maxMp) * 100, 0, 100)}%`;
+    if (lvlEl) lvlEl.textContent = String(this.state.level);
+    if (soulsEl) soulsEl.textContent = String(this.state.souls);
+
+    const z = this.character?.root?.position?.z ?? 0;
+    if (statusEl) {
+      statusEl.textContent =
+        z < -22.5 ? "الغرفة 2 — قاعة العرش المظلمة" : "الغرفة 1 — القاعة الملكية";
+    }
+  }
+
+  gainXp(amount) {
+    this.state.xp += Math.max(0, Math.round(Number(amount) || 0));
+    this.state.kills += 1;
+    if (
+      this.state.kills % GAME_CONFIG.progression.killsPerWeaponLevel === 0 &&
+      this.state.weaponLevel < 5
+    ) {
+      this.state.weaponLevel += 1;
+      this.showToast(`🗡️ ارتفع مستوى السلاح إلى ${this.state.weaponLevel}`);
+    }
+    while (this.state.xp >= this.state.xpToNext) {
+      this.state.xp -= this.state.xpToNext;
+      this.state.level += 1;
+      this.state.xpToNext = Math.round(this.state.xpToNext * GAME_CONFIG.progression.xpGrowth);
+      this.state.maxHp += GAME_CONFIG.progression.hpPerLevel;
+      this.state.maxMp += GAME_CONFIG.progression.mpPerLevel;
+      this.state.hp = this.state.maxHp;
+      this.state.mp = this.state.maxMp;
+      this.showToast(`⭐ مستوى جديد: ${this.state.level}`);
+    }
+    this.updateHUD();
+  }
+
+  damagePlayer(raw) {
+    const def = GAME_CONFIG.player.baseDefense + (this.state.level - 1) * GAME_CONFIG.progression.defensePerLevel;
+    const dmg = Math.max(2, Math.round((Number(raw) || 10) - def * 0.45));
+    this.state.hp = Math.max(0, this.state.hp - dmg);
+    this.updateHUD();
+
+    if (this.state.hp <= 0) {
+      this.state.hp = this.state.maxHp;
+      this.state.mp = this.state.maxMp;
+      const sp = GAME_CONFIG.player.spawnPos;
+      if (this.character?.root) {
+        this.character.root.position.set(sp.x, 0, sp.z);
+        this.syncFollowCamera(this.character.root);
+      }
+      this.showToast("💀 تمت إعادتك إلى بداية القصر");
+    }
+  }
+
+  showToast(msg) {
+    const el = document.getElementById("toast-banner");
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = "block";
+    clearTimeout(this._t);
+    this._t = setTimeout(() => {
+      el.style.display = "none";
+    }, 2400);
+  }
+
+  onResize() {
     if (!this.renderer || !this.camera) return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
@@ -657,126 +546,28 @@ class CrimsonBladeGame {
     this.renderer.setSize(w, h);
   }
 
-  gainXp(amount) {
-    const add = Math.max(0, Math.round(Number(amount) || 0));
-    this.state.xp += add;
-    this.state.kills += 1;
-
-    if (
-      this.state.kills % GAME_CONFIG.progression.killsPerWeaponLevel === 0 &&
-      this.state.weaponLevel < 5
-    ) {
-      this.state.weaponLevel += 1;
-      this.showToast(`🗡️ ارتفع مستوى السلاح إلى ${this.state.weaponLevel}!`);
-    }
-
-    while (this.state.xp >= this.state.xpToNext) {
-      this.state.xp -= this.state.xpToNext;
-      this.state.level += 1;
-      this.state.xpToNext = Math.round(
-        this.state.xpToNext * GAME_CONFIG.progression.xpGrowth
-      );
-      this.state.maxHp += GAME_CONFIG.progression.hpPerLevel;
-      this.state.maxMp += GAME_CONFIG.progression.mpPerLevel;
-      this.state.hp = this.state.maxHp;
-      this.state.mp = this.state.maxMp;
-      this.showToast(`⭐ ارتقيت إلى المستوى ${this.state.level}!`);
-    }
-    this.ui?.updateHUD?.();
-  }
-
-  damagePlayer(rawDamage) {
-    const def =
-      GAME_CONFIG.player.baseDefense +
-      (this.state.level - 1) * GAME_CONFIG.progression.defensePerLevel;
-    const finalDmg = Math.max(
-      2,
-      Math.round((Number(rawDamage) || 10) - def * 0.45)
-    );
-    this.state.hp = Math.max(0, this.state.hp - finalDmg);
-    this.ui?.updateHUD?.();
-
-    if (this.state.hp <= 0) {
-      this.state.hp = this.state.maxHp;
-      this.state.mp = this.state.maxMp;
-      const sp = GAME_CONFIG.player.spawnPos;
-      if (this.character?.root) {
-        this.character.root.position.set(sp.x, 0, sp.z);
-        this.placeFollowCameraImmediately(this.character.root);
-      }
-      this.showToast("💀 سقطت في القصر! تمت إعادتك إلى نقطة البداية.");
-    }
-  }
-
-  showToast(message) {
-    if (this.ui?.showToast) {
-      this.ui.showToast(message);
-      return;
-    }
-    let toast = document.getElementById("game-toast");
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.id = "game-toast";
-      toast.dir = "rtl";
-      toast.style.cssText =
-        "position:fixed;top:64px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.92);border:1px solid #ff2a55;color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;z-index:9999;pointer-events:none;transition:opacity 0.25s;";
-      document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    toast.style.opacity = "1";
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => {
-      toast.style.opacity = "0";
-    }, 2600);
-  }
-
-  animate() {
-    requestAnimationFrame(this.animate);
-
+  loop() {
+    requestAnimationFrame(this.loop);
     const dt = clamp(this.clock.getDelta(), 0.001, 0.05);
 
     if (!this.isPlaying) {
-      this.overviewTime += dt * 0.35;
-      this.camera.position.set(
-        Math.sin(this.overviewTime) * 6.5,
-        10.2,
-        12.5 + Math.cos(this.overviewTime) * 2.5
-      );
-      this.camera.lookAt(0, 1.4, -7);
       this.world?.update?.(dt);
       this.renderer.render(this.scene, this.camera);
       return;
     }
 
-    this.state.hp = Math.min(
-      this.state.maxHp,
-      this.state.hp + GAME_CONFIG.player.hpRegen * dt
-    );
-    this.state.mp = Math.min(
-      this.state.maxMp,
-      this.state.mp + GAME_CONFIG.player.mpRegen * dt
-    );
+    this.state.hp = Math.min(this.state.maxHp, this.state.hp + GAME_CONFIG.player.hpRegen * dt);
+    this.state.mp = Math.min(this.state.maxMp, this.state.mp + GAME_CONFIG.player.mpRegen * dt);
 
-    if (typeof this.player?.update === "function") {
-      this.player.update(dt);
-    } else if (this.character?.root) {
-      this.placeFollowCameraImmediately(this.character.root);
-    }
-
-    if (typeof this.character?.update === "function") {
-      this.character.update(dt);
-    }
-
+    this.updateMovement(dt);
     this.monsters?.update?.(dt);
     this.combat?.update?.(dt);
-    this.ui?.updateHUD?.();
-
-    this.enforceSafeCameraAndPlayer();
+    this.updateHUD();
 
     this.renderer.render(this.scene, this.camera);
   }
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  window.game = new CrimsonBladeGame();
+  window.game = new PalaceGameEngine();
 });
