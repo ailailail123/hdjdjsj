@@ -1,7 +1,7 @@
 // =========================================
 // src/character.js
 // تحميل مجسم الشخصية الخارجي (.glb) مع دعم ضغط Draco و Meshopt
-// وحساب الأبعاد بدقة وتشخيص أي خطأ في الملف مباشرة على الشاشة
+// وربطه بالحركة، السيف، الدروع، والحقيبة
 // =========================================
 
 import * as THREE from "three";
@@ -10,9 +10,9 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GAME_CONFIG } from "./config.js";
 
-const MODEL_PATH = "./assets/character.glb";
+const MODEL_PATHS = ["./assets/character.glb", "./assets/makima.glb", "./makima.glb"];
 const TARGET_HEIGHT = 1.75;
-const FRONT_Y_OFFSET = 0; // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
+const FRONT_Y_OFFSET = 0;
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
@@ -25,7 +25,7 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مجسم مؤقت يظهر فقط لحين اكتمال تحميل character.glb
+  // مجسم مؤقت أثناء تحميل character.glb
   const fallbackCharacter = new THREE.Group();
   const bodyMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
@@ -120,14 +120,21 @@ export function createAnimeCharacter(scene, state) {
   const attackAnimDuration = 0.28;
   let walkCycle = 0;
 
-  // بطاقة تشخيص تظهر فقط إذا تعذّر تحميل character.glb
+  function setStatus(msg, pct = null) {
+    const fill = document.getElementById("loading-bar-fill");
+    const txt = document.getElementById("loading-text");
+    if (pct !== null && fill) fill.style.width = `${pct}%`;
+    if (txt && msg) txt.textContent = msg;
+  }
+
   function showGlbDiagnostic(msg) {
+    setStatus(msg, 100);
     let box = document.getElementById("glb-diagnostic-box");
     if (!box) {
       box = document.createElement("div");
       box.id = "glb-diagnostic-box";
       box.style.cssText =
-        "position:fixed;bottom:165px;left:50%;transform:translateX(-50%);z-index:150;" +
+        "position:fixed;bottom:168px;left:50%;transform:translateX(-50%);z-index:150;" +
         "background:rgba(127,29,29,0.95);color:#fff;border:1px solid #fca5a5;" +
         "border-radius:12px;padding:10px 14px;font-size:13px;max-width:90vw;text-align:center;direction:rtl;";
       document.body.appendChild(box);
@@ -269,16 +276,30 @@ export function createAnimeCharacter(scene, state) {
   }
 
   async function verifyAndLoadCharacter() {
-    try {
-      const response = await fetch(MODEL_PATH);
-      if (!response.ok) {
-        showGlbDiagnostic(
-          `ملف الشخصية غير موجود (${response.status}) في المسار: ${MODEL_PATH} — تأكد من اسم الملف داخل مجلد assets`
-        );
-        return;
-      }
+    let foundResponse = null;
+    let foundPath = MODEL_PATHS[0];
 
-      const buffer = await response.arrayBuffer();
+    for (const path of MODEL_PATHS) {
+      try {
+        const res = await fetch(path);
+        if (res.ok) {
+          foundResponse = res;
+          foundPath = path;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (!foundResponse) {
+      showGlbDiagnostic(
+        "ملف الشخصية غير موجود في assets/character.glb — تأكد من رفع الملف بهذا الاسم داخل مجلد assets"
+      );
+      return;
+    }
+
+    try {
+      setStatus("جاري فك ضغط مجسم الشخصية...", 60);
+      const buffer = await foundResponse.arrayBuffer();
       const header = new Uint8Array(buffer.slice(0, 4));
       const sig = String.fromCharCode(...header);
 
@@ -307,7 +328,7 @@ export function createAnimeCharacter(scene, state) {
 
       loader.parse(
         buffer,
-        "./assets/",
+        foundPath.includes("/assets/") ? "./assets/" : "./",
         (gltf) => {
           const model = gltf.scene;
           let meshCount = 0;
@@ -317,7 +338,7 @@ export function createAnimeCharacter(scene, state) {
           });
 
           if (meshCount === 0) {
-            showGlbDiagnostic("تم فتح ملف character.glb لكنه لا يحتوي على أي مجسمات مرئية (0 Meshes).");
+            showGlbDiagnostic("تم فتح ملف character.glb لكنه فارغ من المجسمات (0 Meshes).");
             return;
           }
 
@@ -340,6 +361,7 @@ export function createAnimeCharacter(scene, state) {
           setupAnimations(gltf);
           updateEquipmentVisuals(state);
           hideGlbDiagnostic();
+          setStatus("تم تحميل الشخصية بنجاح — اضغط ابدأ المغامرة", 100);
         },
         (err) => {
           const reason = err && err.message ? err.message : String(err || "خطأ غير معروف");
