@@ -44,6 +44,7 @@ class PalaceGameEngine {
       managerLoaded: 0,
       managerTotal: 0,
       charState: "قيد التجهيز...",
+      charError: "",
       currentFile: "تهيئة النظام..."
     };
 
@@ -101,6 +102,11 @@ class PalaceGameEngine {
     };
   }
 
+  updateCharacterLoadStatus(text) {
+    this.loader.charState = text;
+    this.renderCounter();
+  }
+
   stepProgress(label) {
     this.loader.step = Math.min(this.loader.totalSteps, this.loader.step + 1);
     if (label) this.loader.currentFile = label;
@@ -118,49 +124,57 @@ class PalaceGameEngine {
       this.progressBar.style.width = `${shownPct}%`;
     }
 
+    const errBlock = this.loader.charError
+      ? `<div style="color:#f87171;font-size:12px;margin-top:6px;font-weight:700;">⚠️ ${this.loader.charError}</div>`
+      : "";
+
     if (this.counterBox) {
       this.counterBox.innerHTML = `
         <div style="font-weight:800;color:${this.isReady ? "#34d399" : "#fda4af"};">
-          ${this.isReady ? "✅ اكتمل تحميل جميع الملفات والبيانات" : "⏳ عدّاد البيانات والملفات الحقيقي"}: ${shownPct}%
+          ${this.isReady ? "✅ اكتمل تحميل جميع الملفات ومجسمك" : "⏳ عدّاد البيانات والملفات الحقيقي"}: ${shownPct}%
         </div>
         <div>المراحل المكتملة: <b>${this.loader.step} / ${this.loader.totalSteps}</b> | ملفات الشبكة: <b>${net.count}</b> (${fmtSize(net.bytes)})</div>
-        <div>حالة الشخصية: <b>${this.loader.charState}</b></div>
+        <div>حالة مجسم ماكيما: <b>${this.loader.charState}</b></div>
         <div style="color:#94a3b8;font-size:11px;">الخطوة الحالية: ${this.loader.currentFile}</div>
+        ${errBlock}
       `;
     }
   }
 
   verifyCharacterReady() {
     const root = this.character?.root;
-    if (!root || !root.parent) return false;
+    if (!root || !root.parent || !this.character?.modelObject) return false;
     root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(root);
+    const box = new THREE.Box3().setFromObject(this.character.modelObject);
     const height = box.max.y - box.min.y;
     return Number.isFinite(height) && height >= 1.1;
   }
 
   async loadCharacter() {
-    this.loader.charState = "جاري بناء وتجهيز ماكيما...";
+    this.loader.charError = "";
+    this.loader.charState = "جاري البحث وتحميل مجسمك من assets...";
     this.renderCounter();
 
     this.character = new MakimaCharacter(this.scene, this);
-    await this.character.load();
+    try {
+      await this.character.load();
+    } catch (err) {
+      this.loader.charError = err?.message || "فشل تحميل مجسم ماكيما من assets";
+      this.renderCounter();
+      return false;
+    }
 
-    // التحقق الفعلي من أبعاد المجسم ثلاثي الأبعاد
     if (!this.verifyCharacterReady()) {
-      this.character.buildCharacterMesh();
-      if (!this.character.root.parent) {
-        this.scene.add(this.character.root);
-      }
+      this.loader.charError = "تم تحميل الملف لكن المجسم غير ظاهر أو أبعاده فارغة";
+      this.renderCounter();
+      return false;
     }
 
     const sp = GAME_CONFIG?.player?.spawnPos || { x: 0, y: 0, z: 9.5 };
     this.character.root.position.set(sp.x, 0, sp.z);
     this.character.root.rotation.y = Math.PI;
     this.character.root.visible = true;
-
-    this.loader.charState = "ماكيما جاهزة ومحمّلة بالكامل (1.8m)";
-    this.renderCounter();
+    return true;
   }
 
   async init() {
@@ -210,19 +224,19 @@ class PalaceGameEngine {
     } catch (e) {
       console.warn("Combat init error:", e);
     }
-    this.stepProgress("تحميل وتجهيز ماكيما...");
+    this.stepProgress("تحميل مجسم ماكيما الخاص بك من assets...");
 
-    await this.loadCharacter();
-    this.stepProgress("تحديث أزرار القدرات والحقيبة...");
-
+    const charOk = await this.loadCharacter();
+    this.stepProgress("تحديث الحقيبة والواجهة...");
     this.renderBagItems();
+
     this.stepProgress("تجميع شيدرات المشهد ثلاثي الأبعاد...");
     try {
       this.renderer.compile(this.scene, this.camera);
     } catch {}
 
-    this.stepProgress("اكتمل التحميل 100%");
-    this.isReady = this.verifyCharacterReady();
+    this.stepProgress(charOk ? "اكتمل التحميل 100%" : "بانتظار إكمال تحميل المجسم");
+    this.isReady = charOk && this.verifyCharacterReady();
     this.renderCounter();
 
     if (this.isReady && this.startBtn) {
@@ -287,7 +301,6 @@ class PalaceGameEngine {
       if (bagModal) bagModal.style.display = "none";
     });
 
-    // عصا التحكم بالحركة (أسفل اليسار)
     const zone = document.getElementById("joystick-zone");
     const knob = document.getElementById("joystick-knob");
     if (zone && knob) {
@@ -342,7 +355,6 @@ class PalaceGameEngine {
       zone.addEventListener("touchcancel", resetStick);
     }
 
-    // سحب الشاشة لتدوير الكاميرا حول ماكيما
     const canvas = document.getElementById("game-canvas");
     let lookTouchId = null;
     let lastLookX = 0;
@@ -409,9 +421,6 @@ class PalaceGameEngine {
       `;
       row.querySelector("button")?.addEventListener("click", () => {
         this.state.equipped[item.slot] = item.id;
-        if (item.slot === "weapon" && item.glowColor) {
-          this.character?.updateWeaponColor?.(item.glowColor);
-        }
         this.renderBagItems();
         this.showToast(`تم تجهيز: ${item.name}`);
       });
