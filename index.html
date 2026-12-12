@@ -46,8 +46,7 @@
     }
 
     /* شاشة البداية والتحميل */
-    #loading-screen,
-    #start-screen {
+    #loading-screen {
       position: fixed;
       inset: 0;
       z-index: 100;
@@ -60,7 +59,6 @@
     }
 
     #loading-screen.hidden,
-    #start-screen.hidden,
     .hidden {
       display: none !important;
       pointer-events: none;
@@ -102,6 +100,26 @@
       height: 100%;
       background: linear-gradient(90deg, #e11d48, #38bdf8);
       transition: width 0.2s ease;
+    }
+
+    /* بطاقة حالة تحميل مجسم الشخصية */
+    #glb-status-pill {
+      position: fixed;
+      top: max(112px, calc(env(safe-area-inset-top) + 100px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 180;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      max-width: 90vw;
+      text-align: center;
+      direction: rtl;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
 
     /* واجهة المستخدم أثناء اللعب */
@@ -216,10 +234,9 @@
       transform: scale(0.94);
     }
 
-    /* شريط الزعيم */
     #boss-hud {
       position: fixed;
-      top: max(96px, calc(env(safe-area-inset-top) + 84px));
+      top: max(155px, calc(env(safe-area-inset-top) + 145px));
       left: 50%;
       transform: translateX(-50%);
       width: min(360px, 84vw);
@@ -251,10 +268,9 @@
       background: #dc2626;
     }
 
-    /* الإشعارات */
     #toast-message {
       position: fixed;
-      top: 138px;
+      top: 195px;
       left: 50%;
       transform: translateX(-50%);
       background: rgba(15, 23, 42, 0.92);
@@ -266,7 +282,6 @@
       direction: rtl;
     }
 
-    /* نافذة الحقيبة والموت */
     #inventory-modal,
     #death-screen {
       position: fixed;
@@ -308,7 +323,7 @@
       gap: 10px;
     }
 
-    /* أزرار التحكم باللمس: الجويستيك يسار وأزرار القتال والمهارات يمين */
+    /* أزرار التحكم باللمس: الجويستيك يسار وأزرار القتال يمين */
     #touch-controls {
       position: fixed;
       left: max(20px, env(safe-area-inset-left));
@@ -366,10 +381,6 @@
       background: rgba(30, 41, 59, 0.9);
     }
 
-    .skill-btn.locked {
-      opacity: 0.45;
-    }
-
     #action-buttons {
       display: flex;
       align-items: flex-end;
@@ -394,10 +405,9 @@
       background: rgba(2, 132, 199, 0.9);
     }
 
-    /* شريط تنبيه الأخطاء */
     #error-banner {
       position: fixed;
-      top: 96px;
+      top: 165px;
       left: 14px;
       right: 14px;
       z-index: 200;
@@ -436,7 +446,6 @@
       var origGetById = document.getElementById.bind(document);
       var virtualElements = Object.create(null);
 
-      // مطابقة جميع المعرّفات البديلة مع العناصر الحقيقية على الشاشة
       document.getElementById = function (id) {
         var el = origGetById(id);
         if (el) return el;
@@ -515,7 +524,6 @@
           });
         }
 
-        // زر بدء المغامرة الأصلي الذي ينتظره main.js
         var startBtn = origGetById("start-game-btn");
         if (startBtn) {
           startBtn.addEventListener("click", function () {
@@ -524,7 +532,6 @@
           });
         }
 
-        // فتح/إغلاق الحقيبة كضمان إضافي
         var toggleInvBtn = origGetById("btn-toggle-inventory");
         var closeInvBtn = origGetById("btn-close-inventory");
         var invModal = origGetById("inventory-modal");
@@ -550,6 +557,9 @@
     </div>
     <div id="error-banner-text" class="error-banner-text"></div>
   </div>
+
+  <!-- بطاقة تشخيص تحميل المجسم (تختفي تلقائياً بعد نجاح التحميل) -->
+  <div id="glb-status-pill">جاري تهيئة مجسم الشخصية...</div>
 
   <!-- شاشة البداية والتحميل -->
   <div id="loading-screen">
