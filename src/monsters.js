@@ -41,7 +41,6 @@ export class MonsterSystem {
     bodyPivot.position.y = 1.15;
     root.add(bodyPivot);
 
-    // الجذع العضلي المحدّب
     const torso = new THREE.Mesh(
       new THREE.CylinderGeometry(0.54, 0.36, 1.25, 10),
       furMat
@@ -50,7 +49,6 @@ export class MonsterSystem {
     torso.position.set(0, 0.25, 0.08);
     bodyPivot.add(torso);
 
-    // أشواك العمود الفقري المرعبة
     const spineGeo = new THREE.ConeGeometry(0.09, 0.36, 5);
     for (let i = 0; i < 4; i++) {
       const spike = new THREE.Mesh(spineGeo, clawMat);
@@ -59,7 +57,6 @@ export class MonsterSystem {
       bodyPivot.add(spike);
     }
 
-    // الرأس والخطم والأنياب
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.78, 0.46);
     bodyPivot.add(headGroup);
@@ -78,7 +75,6 @@ export class MonsterSystem {
     snout.position.set(0, -0.04, 0.42);
     headGroup.add(snout);
 
-    // أذنان حادتان
     const earGeo = new THREE.ConeGeometry(0.09, 0.32, 5);
     for (const side of [-1, 1]) {
       const ear = new THREE.Mesh(earGeo, furMat);
@@ -102,7 +98,6 @@ export class MonsterSystem {
       headGroup.add(fang);
     }
 
-    // الذراعان الطويلتان والمخالب
     function buildArm(side) {
       const armPivot = new THREE.Group();
       armPivot.position.set(side * 0.62, 0.62, 0.18);
@@ -140,7 +135,6 @@ export class MonsterSystem {
     const leftArm = buildArm(-1);
     const rightArm = buildArm(1);
 
-    // الساقان الخلفيتان
     function buildLeg(side) {
       const legPivot = new THREE.Group();
       legPivot.position.set(side * 0.28, -0.28, -0.05);
@@ -159,7 +153,6 @@ export class MonsterSystem {
     const leftLeg = buildLeg(-1);
     const rightLeg = buildLeg(1);
 
-    // ذيل الذئب
     const tail = new THREE.Mesh(
       new THREE.ConeGeometry(0.11, 0.75, 6),
       furMat
@@ -202,7 +195,6 @@ export class MonsterSystem {
     bodyPivot.position.y = 1.65;
     root.add(bodyPivot);
 
-    // جسم الخفاش العملاق
     const torso = new THREE.Mesh(
       new THREE.SphereGeometry(0.46, 12, 10),
       bodyMat
@@ -210,7 +202,6 @@ export class MonsterSystem {
     torso.scale.set(0.95, 1.35, 0.85);
     bodyPivot.add(torso);
 
-    // الرأس والأذنان الضخمتان والأنياب
     const head = new THREE.Mesh(
       new THREE.SphereGeometry(0.32, 10, 10),
       bodyMat
@@ -242,7 +233,6 @@ export class MonsterSystem {
       fang.position.set(side * 0.08, 0.42, 0.38);
       bodyPivot.add(fang);
 
-      // مخالب الأرجل السفلية
       const talon = new THREE.Mesh(
         new THREE.ConeGeometry(0.06, 0.35, 5),
         fangMat
@@ -252,7 +242,6 @@ export class MonsterSystem {
       bodyPivot.add(talon);
     }
 
-    // الأجنحة الجلدية العريضة القابلة للخفقان
     function buildWing(side) {
       const wingPivot = new THREE.Group();
       wingPivot.position.set(side * 0.35, 0.28, -0.05);
@@ -297,7 +286,6 @@ export class MonsterSystem {
     };
   }
 
-  // شريط صحة ثلاثي الأبعاد فوق كل وحش
   createHealthBarSprite(heightOffset = 2.75) {
     const group = new THREE.Group();
     group.position.y = heightOffset;
@@ -356,10 +344,13 @@ export class MonsterSystem {
       xpReward: cfg.xpReward,
       radius: type === "werewolf" ? 0.85 : 0.9,
       alive: true,
-      active: room === 1, // وحوش الغرفة 2 تنتظر فتح البوابة
+      active: room === 1,
       cooldownTimer: 0.4 + Math.random() * 0.5,
       attackAnimTimer: 0,
       hitFlashTimer: 0,
+      stunTimer: 0,
+      deformTimer: 0,
+      deformMode: "none",
       animPhase: Math.random() * Math.PI * 2,
       spawnPos: new THREE.Vector3(x, 0, z),
       mesh: rig.root,
@@ -372,7 +363,6 @@ export class MonsterSystem {
   }
 
   spawnPalaceWaves() {
-    // إزالة أي وحوش سابقة من المشهد
     for (const m of this.monsters) {
       if (m.mesh) this.game.scene.remove(m.mesh);
     }
@@ -383,7 +373,6 @@ export class MonsterSystem {
     this.waveResetTimer = 0;
     this.game.world?.setGateOpen?.(false);
 
-    // الغرفة الأولى: 3 ذئاب متحولة مرعبة (المستوى 1)
     const r1Spawns = [
       { x: -5.5, z: -7.5 },
       { x: 5.5, z: -10.5 },
@@ -393,7 +382,6 @@ export class MonsterSystem {
       this.spawnMonsterEntity("werewolf", 1, s.x, s.z);
     }
 
-    // الغرفة الثانية: 3 خفافيش شيطانية عملاقة (المستوى 2)
     const r2Spawns = [
       { x: -6.5, z: -34.0 },
       { x: 6.5, z: -43.0 },
@@ -404,8 +392,45 @@ export class MonsterSystem {
     }
   }
 
-  // استلام الضرر من اللاعب (متوافق مع CombatSystem)
-  applyDamageInCone(center, forward, range, damageAmount, minDot = 0.25, knockback = 1.6) {
+  // تطبيق ضرر على الوحش وتحديث شريط صحته وحالة وفاته
+  dealDamageToMonster(m, damageAmount, knockDir, knockback = 1.6) {
+    const dmg = Math.max(1, Math.round(Number(damageAmount) || 15));
+    m.hp = Math.max(0, m.hp - dmg);
+    m.hitFlashTimer = 0.22;
+
+    if (knockDir && knockback !== 0) {
+      m.mesh.position.x += knockDir.x * knockback;
+      m.mesh.position.z += knockDir.z * knockback;
+      this.game.world?.resolveCollisions?.(m.mesh.position, m.radius);
+    }
+
+    const ratio = Math.max(0, m.hp / m.maxHp);
+    m.hpBar.fill.scale.x = Math.max(0.001, ratio);
+    m.hpBar.fill.position.x = -(1 - ratio) * 0.71;
+
+    const killed = m.hp <= 0;
+    if (killed) {
+      m.alive = false;
+      m.mesh.visible = false;
+      this.game.gainXp?.(m.xpReward);
+      if (this.game.state && typeof this.game.state.souls === "number") {
+        this.game.state.souls += m.level * 5;
+      }
+      this.checkRoomProgression();
+    }
+
+    return killed;
+  }
+
+  // استلام الضرر المخروطي للهجمات الأساسية
+  applyDamageInCone(
+    center,
+    forward,
+    range,
+    damageAmount,
+    minDot = 0.25,
+    knockback = 1.6
+  ) {
     if (!center || !forward) return 0;
 
     let hitCount = 0;
@@ -426,31 +451,167 @@ export class MonsterSystem {
           if (dot < minDot && dist > 1.35) continue;
         }
 
-        const dmg = Math.max(1, Math.round(Number(damageAmount) || 15));
-        m.hp = Math.max(0, m.hp - dmg);
-        m.hitFlashTimer = 0.16;
+        this.dealDamageToMonster(m, damageAmount, toMonster, knockback);
+        hitCount++;
+      }
+    }
+
+    return hitCount;
+  }
+
+  // القدرة 1: اختراق خطي من منتصف صدر الوحش («بانغ!»)
+  applyPiercingLineDamage(
+    origin,
+    direction,
+    maxRange,
+    damageAmount,
+    beamRadius = 1.15,
+    onMonsterPierced = null
+  ) {
+    if (!origin || !direction) return 0;
+
+    const dir = direction.clone().setY(0).normalize();
+    const candidates = [];
+
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (!m.alive || !m.active) continue;
+
+      const relX = m.mesh.position.x - origin.x;
+      const relZ = m.mesh.position.z - origin.z;
+      const along = relX * dir.x + relZ * dir.z;
+
+      if (along < -0.4 || along > maxRange + m.radius) continue;
+
+      const perpX = relX - dir.x * along;
+      const perpZ = relZ - dir.z * along;
+      const perpDist = Math.hypot(perpX, perpZ);
+
+      if (perpDist <= beamRadius + m.radius) {
+        candidates.push({ monster: m, along });
+      }
+    }
+
+    candidates.sort((a, b) => a.along - b.along);
+
+    for (let i = 0; i < candidates.length; i++) {
+      const { monster } = candidates[i];
+      const chestY = monster.type === "werewolf" ? 1.25 : 1.65;
+      const hitCenter = new THREE.Vector3(
+        monster.mesh.position.x,
+        chestY,
+        monster.mesh.position.z
+      );
+
+      monster.deformMode = "pierced";
+      monster.deformTimer = 0.85;
+
+      const killed = this.dealDamageToMonster(monster, damageAmount, dir, 3.4);
+
+      if (typeof onMonsterPierced === "function") {
+        onMonsterPierced(monster, hitCenter, killed);
+      }
+    }
+
+    return candidates.length;
+  }
+
+  // القدرة 2: تقييد وسحب وضغط أجساد الوحوش بأغلال السيطرة القرمزية
+  applyChainControl(
+    center,
+    radius,
+    damageAmount,
+    pullCenter,
+    stunDuration = 1.7,
+    onMonsterChained = null
+  ) {
+    if (!center) return 0;
+    let hitCount = 0;
+    const pullVec = new THREE.Vector3();
+
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (!m.alive || !m.active) continue;
+
+      const dx = m.mesh.position.x - center.x;
+      const dz = m.mesh.position.z - center.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist <= radius + m.radius) {
+        // سحب الوحش نحو نقطة التجمع وتقييده
+        const targetPos = pullCenter || center;
+        pullVec.set(
+          targetPos.x - m.mesh.position.x,
+          0,
+          targetPos.z - m.mesh.position.z
+        );
+        const pDist = pullVec.length();
+        const pullStep = pDist > 1.8 ? Math.min(pDist - 1.5, 2.8) : 0;
+        if (pDist > 0.001) pullVec.divideScalar(pDist);
+
+        m.stunTimer = Math.max(m.stunTimer, stunDuration);
+        m.deformMode = "chained";
+        m.deformTimer = stunDuration;
+
+        const chestY = m.type === "werewolf" ? 1.25 : 1.65;
+        const hitCenter = new THREE.Vector3(
+          m.mesh.position.x + pullVec.x * pullStep,
+          chestY,
+          m.mesh.position.z + pullVec.z * pullStep
+        );
+
+        const killed = this.dealDamageToMonster(
+          m,
+          damageAmount,
+          pullVec,
+          pullStep
+        );
         hitCount++;
 
-        // دفع الوحش للخلف مع احترام جدران القصر
-        if (dist > 0.001) {
-          m.mesh.position.x += toMonster.x * knockback;
-          m.mesh.position.z += toMonster.z * knockback;
-          this.game.world?.resolveCollisions?.(m.mesh.position, m.radius);
+        if (typeof onMonsterChained === "function") {
+          onMonsterChained(m, hitCenter, killed);
         }
+      }
+    }
 
-        // تحديث شريط صحة الوحش
-        const ratio = Math.max(0, m.hp / m.maxHp);
-        m.hpBar.fill.scale.x = Math.max(0.001, ratio);
-        m.hpBar.fill.position.x = -(1 - ratio) * 0.71;
+    return hitCount;
+  }
 
-        if (m.hp <= 0) {
-          m.alive = false;
-          m.mesh.visible = false;
-          this.game.gainXp?.(m.xpReward);
-          if (this.game.state && typeof this.game.state.souls === "number") {
-            this.game.state.souls += m.level * 5;
-          }
-          this.checkRoomProgression();
+  // القدرة 3: سحق عمودي ساحق يفلطح أجساد الوحوش نحو الأرض («طقس السحق السماوي»)
+  applyRitualCrush(
+    center,
+    radius,
+    damageAmount,
+    stunDuration = 1.5,
+    onMonsterCrushed = null
+  ) {
+    if (!center) return 0;
+    let hitCount = 0;
+
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (!m.alive || !m.active) continue;
+
+      const dx = m.mesh.position.x - center.x;
+      const dz = m.mesh.position.z - center.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist <= radius + m.radius) {
+        m.stunTimer = Math.max(m.stunTimer, stunDuration);
+        m.deformMode = "flattened";
+        m.deformTimer = stunDuration;
+
+        const hitCenter = new THREE.Vector3(
+          m.mesh.position.x,
+          0.6,
+          m.mesh.position.z
+        );
+
+        const killed = this.dealDamageToMonster(m, damageAmount, null, 0);
+        hitCount++;
+
+        if (typeof onMonsterCrushed === "function") {
+          onMonsterCrushed(m, hitCenter, killed);
         }
       }
     }
@@ -489,7 +650,6 @@ export class MonsterSystem {
     const playerRoot = this.game.character?.root;
     const playerPos = playerRoot ? playerRoot.position : null;
 
-    // 1. تحديث الأفخاخ التفاعلية وإلحاق الضرر عند الاصطدام بها
     if (this.trapHitCooldown > 0) {
       this.trapHitCooldown = Math.max(0, this.trapHitCooldown - dt);
     }
@@ -509,7 +669,6 @@ export class MonsterSystem {
       });
     }
 
-    // 2. إعادة إحياء الموجات بعد تطهير الغرفتين
     if (this.room2Cleared && this.waveResetTimer > 0) {
       this.waveResetTimer -= dt;
       if (this.waveResetTimer <= 0) {
@@ -519,7 +678,6 @@ export class MonsterSystem {
       return;
     }
 
-    // 3. تحديث الذكاء الاصطناعي وحركة كل وحش
     const camPos = this.game.camera?.position;
 
     for (let i = 0; i < this.monsters.length; i++) {
@@ -528,12 +686,10 @@ export class MonsterSystem {
 
       m.animPhase += dt * (m.type === "werewolf" ? 8.5 : 10.5);
 
-      // توجيه شريط الصحة نحو الكاميرا دائماً
       if (camPos) {
         m.hpBar.group.lookAt(camPos);
       }
 
-      // وميض أحمر عند تلقي ضربة من اللاعب
       if (m.hitFlashTimer > 0) {
         m.hitFlashTimer -= dt;
         for (const mat of m.rig.materials) {
@@ -554,7 +710,43 @@ export class MonsterSystem {
         m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
       }
 
-      // حركة خفقان الأجنحة المستمرة للخفاش العملاق حتى قبل تفعيله
+      // تشوّه شكل جسد الوحش حسب القدرة التي أصابته
+      if (m.deformTimer > 0) {
+        m.deformTimer = Math.max(0, m.deformTimer - dt);
+        const factor = Math.min(1, m.deformTimer / 0.4);
+        if (m.deformMode === "chained") {
+          // عصر وضغط أضلاع/أجنحة الوحش للداخل بفعل السلاسل
+          m.rig.bodyPivot.scale.set(
+            1 - 0.34 * factor,
+            1 + 0.14 * factor,
+            1 - 0.34 * factor
+          );
+          m.rig.bodyPivot.rotation.z = Math.sin(m.animPhase * 3.5) * 0.14 * factor;
+        } else if (m.deformMode === "flattened") {
+          // تسطيح جسد الوحش نحو الأرض بفعل طقس السحق
+          m.rig.bodyPivot.scale.set(
+            1 + 0.42 * factor,
+            1 - 0.56 * factor,
+            1 + 0.42 * factor
+          );
+          m.rig.bodyPivot.position.y =
+            (m.type === "werewolf" ? 1.15 : 1.65) * (1 - 0.48 * factor);
+        } else if (m.deformMode === "pierced") {
+          // تقوّس للخلف من أثر ثقب الصدر
+          m.rig.bodyPivot.rotation.x = -0.35 * factor;
+        }
+      } else {
+        m.rig.bodyPivot.scale.set(1, 1, 1);
+        m.rig.bodyPivot.rotation.z = 0;
+        m.rig.bodyPivot.rotation.x = 0;
+      }
+
+      // في حال الشلل (Stun) بفعل السلاسل أو السحق لا يستطيع الوحش الحركة أو الهجوم
+      if (m.stunTimer > 0) {
+        m.stunTimer = Math.max(0, m.stunTimer - dt);
+        continue;
+      }
+
       if (m.type === "giant_bat") {
         const flap = Math.sin(m.animPhase) * 0.68;
         m.rig.leftWing.rotation.z = flap;
@@ -569,12 +761,10 @@ export class MonsterSystem {
       const dist = Math.hypot(dx, dz);
 
       if (dist <= m.aggroRange && dist > 0.001) {
-        // الالتفاف نحو اللاعب
         const targetYaw = Math.atan2(dx, dz);
         m.mesh.rotation.y = targetYaw;
 
         if (dist > m.attackRange) {
-          // المطاردة نحو موقع اللاعب
           const nx = dx / dist;
           const nz = dz / dist;
           m.mesh.position.x += nx * m.speed * dt;
@@ -587,17 +777,16 @@ export class MonsterSystem {
             m.rig.rightLeg.rotation.x = -stride;
             m.rig.leftArm.rotation.x = -stride * 0.65;
             m.rig.rightArm.rotation.x = stride * 0.65;
-            m.rig.bodyPivot.position.y = 1.15 + Math.abs(Math.cos(m.animPhase)) * 0.09;
+            m.rig.bodyPivot.position.y =
+              1.15 + Math.abs(Math.cos(m.animPhase)) * 0.09;
           }
         } else if (m.cooldownTimer <= 0) {
-          // تنفيذ الهجوم وإلحاق الضرر باللاعب
           m.cooldownTimer = m.attackCooldown;
           m.attackAnimTimer = 0.35;
           this.game.damagePlayer?.(m.attack);
         }
       }
 
-      // حركة ضربة الهجوم
       if (m.attackAnimTimer > 0) {
         const slash = Math.sin((m.attackAnimTimer / 0.35) * Math.PI);
         if (m.type === "werewolf") {
