@@ -13,19 +13,29 @@
   <link rel="stylesheet" href="./style.css" />
 
   <style>
-    html, body {
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
+      height: 100dvh;
       overflow: hidden;
       background: #090d14;
       color: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       touch-action: none;
     }
 
-    #game-canvas, #canvas, #three-canvas, canvas {
+    #game-canvas,
+    canvas {
       position: fixed;
       inset: 0;
       width: 100%;
@@ -34,6 +44,7 @@
       z-index: 1;
     }
 
+    /* شاشة التحميل */
     #loading-screen {
       position: fixed;
       inset: 0;
@@ -43,15 +54,17 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
+      transition: opacity 0.25s ease;
     }
 
     #loading-screen.hidden,
     #loading-screen.fade-out {
       display: none !important;
+      pointer-events: none;
     }
 
     .loading-card {
-      width: min(420px, 92vw);
+      width: min(430px, 92vw);
       background: #111827;
       border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 16px;
@@ -61,13 +74,14 @@
 
     .game-title {
       margin: 0 0 10px;
-      font-size: 1.4rem;
+      font-size: 1.45rem;
     }
 
     .loading-text {
       margin: 0 0 14px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       color: #cbd5e1;
+      line-height: 1.5;
     }
 
     .loading-bar-track {
@@ -76,14 +90,17 @@
       background: rgba(255, 255, 255, 0.12);
       border-radius: 999px;
       overflow: hidden;
+      margin-bottom: 14px;
     }
 
     .loading-bar-fill {
       width: 0%;
       height: 100%;
       background: linear-gradient(90deg, #38bdf8, #818cf8);
+      transition: width 0.2s ease;
     }
 
+    /* واجهة اللعب */
     #game-ui {
       position: fixed;
       inset: 0;
@@ -93,26 +110,31 @@
 
     #hud-top {
       position: fixed;
-      top: 12px;
-      left: 14px;
-      right: 14px;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      right: max(14px, env(safe-area-inset-right));
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 12px;
+      pointer-events: none;
     }
 
     #player-stats {
       display: flex;
       flex-direction: column;
       gap: 6px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 10px 12px;
       pointer-events: auto;
     }
 
     .player-meta {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       font-size: 0.85rem;
       color: #e2e8f0;
     }
@@ -124,15 +146,15 @@
     }
 
     .stat-label {
-      font-size: 0.85rem;
-      min-width: 48px;
+      font-size: 0.8rem;
+      min-width: 44px;
     }
 
     .bar-wrap {
-      width: 140px;
-      height: 12px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      width: 135px;
+      height: 11px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
       border-radius: 999px;
       overflow: hidden;
     }
@@ -140,10 +162,16 @@
     .bar-fill {
       height: 100%;
       width: 100%;
+      transition: width 0.15s ease;
     }
 
-    .hp-fill { background: #ef4444; }
-    .stamina-fill { background: #22c55e; }
+    .hp-fill {
+      background: #ef4444;
+    }
+
+    .stamina-fill {
+      background: #22c55e;
+    }
 
     #hud-actions {
       display: flex;
@@ -151,22 +179,81 @@
       pointer-events: auto;
     }
 
-    .hud-btn, .close-btn, .action-btn {
+    .hud-btn,
+    .close-btn,
+    .action-btn {
       border: 1px solid rgba(255, 255, 255, 0.25);
-      background: rgba(15, 23, 42, 0.9);
+      background: rgba(15, 23, 42, 0.88);
       color: #fff;
       border-radius: 12px;
       font-weight: 700;
       cursor: pointer;
+      touch-action: manipulation;
       pointer-events: auto;
     }
 
     .hud-btn {
-      padding: 10px 16px;
-      font-size: 0.9rem;
+      padding: 10px 15px;
+      font-size: 0.88rem;
     }
 
-    #inventory-panel {
+    .hud-btn:active,
+    .close-btn:active,
+    .action-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* شريط الزعيم */
+    #boss-hud {
+      position: fixed;
+      top: max(78px, calc(env(safe-area-inset-top) + 66px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(360px, 84vw);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      border-radius: 10px;
+      padding: 8px 12px;
+      text-align: center;
+    }
+
+    #boss-name {
+      font-size: 0.85rem;
+      margin-bottom: 5px;
+      color: #fecaca;
+    }
+
+    .boss-bar-wrap {
+      width: 100%;
+      height: 10px;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #boss-hp-fill {
+      width: 100%;
+      height: 100%;
+      background: #dc2626;
+    }
+
+    /* الإشعارات */
+    #toast-message {
+      position: fixed;
+      top: 125px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      z-index: 45;
+    }
+
+    /* النوافذ المنبثقة (الحقيبة / الموت) */
+    #inventory-panel,
+    #death-screen {
       position: fixed;
       top: 50%;
       left: 50%;
@@ -182,7 +269,7 @@
       pointer-events: auto;
     }
 
-    #inventory-panel.hidden, .hidden {
+    .hidden {
       display: none !important;
     }
 
@@ -200,6 +287,7 @@
 
     .close-btn {
       padding: 6px 12px;
+      font-size: 0.82rem;
     }
 
     .inventory-list {
@@ -208,11 +296,12 @@
       gap: 10px;
     }
 
+    /* أزرار التحكم باللمس */
     #touch-controls {
       position: fixed;
-      left: 18px;
-      right: 18px;
-      bottom: 18px;
+      left: max(18px, env(safe-area-inset-left));
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
@@ -220,12 +309,26 @@
     }
 
     #joystick-zone {
-      width: 125px;
-      height: 125px;
+      position: relative;
+      width: 126px;
+      height: 126px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.22);
       pointer-events: auto;
+      touch-action: none;
+    }
+
+    #joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 48px;
+      height: 48px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.28);
+      pointer-events: none;
     }
 
     #action-buttons {
@@ -236,18 +339,28 @@
     }
 
     .action-btn {
-      width: 74px;
-      height: 74px;
+      width: 72px;
+      height: 72px;
       border-radius: 50%;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
 
-    .attack-btn { background: rgba(220, 38, 38, 0.88); }
-    .dash-btn { background: rgba(2, 132, 199, 0.88); }
+    .attack-btn {
+      background: rgba(220, 38, 38, 0.88);
+    }
 
+    .dash-btn {
+      background: rgba(2, 132, 199, 0.88);
+    }
+
+    .heal-btn {
+      background: rgba(22, 163, 74, 0.88);
+    }
+
+    /* شريط الأخطاء */
     #error-banner {
       position: fixed;
-      top: 70px;
+      top: 74px;
       left: 14px;
       right: 14px;
       z-index: 200;
@@ -266,7 +379,7 @@
     }
 
     .error-banner-text {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       word-break: break-word;
     }
   </style>
@@ -282,9 +395,46 @@
 
   <script>
     (function () {
+      // حماية شاملة تمنع توقف ui.js أو main.js عند البحث عن أي عنصر غير موجود
+      var origGetById = document.getElementById.bind(document);
+      var virtualElements = Object.create(null);
+
+      document.getElementById = function (id) {
+        var el = origGetById(id);
+        if (el) return el;
+
+        if (!id || document.readyState === "loading") return null;
+
+        var lower = String(id).toLowerCase();
+
+        // توجيه أي اسم بديل للكانفاس إلى الكانفاس الحقيقي
+        if (lower.indexOf("canvas") !== -1) {
+          return origGetById("game-canvas");
+        }
+
+        // توجيه أسماء المستوى والأرواح والصحة البديلة إلى العناصر الحقيقية في الشريط العلوي
+        if (lower.indexOf("level") !== -1) {
+          return origGetById("player-level");
+        }
+        if (lower.indexOf("soul") !== -1 || lower.indexOf("gold") !== -1 || lower.indexOf("xp") !== -1) {
+          return origGetById("souls-count");
+        }
+
+        // إنشاء عنصر بديل آمن لأي عنصر واجهة إضافي حتى لا يقع خطأ null
+        if (!virtualElements[id]) {
+          var dummy = document.createElement("div");
+          dummy.id = id;
+          dummy.style.display = "none";
+          dummy.dataset.virtualFallback = "true";
+          virtualElements[id] = dummy;
+          console.warn("[UI Fallback] العنصر غير موجود في index.html وتم تأمينه تلقائياً:", id);
+        }
+        return virtualElements[id];
+      };
+
       function showErrorBox(title, detail) {
-        var box = document.getElementById("error-banner");
-        var text = document.getElementById("error-banner-text");
+        var box = origGetById("error-banner");
+        var text = origGetById("error-banner-text");
         if (!box || !text) return;
         box.classList.remove("hidden");
         box.style.display = "block";
@@ -304,14 +454,22 @@
       });
 
       window.addEventListener("DOMContentLoaded", function () {
-        var btnCloseErr = document.getElementById("btn-close-error");
+        var btnCloseErr = origGetById("btn-close-error");
         if (btnCloseErr) {
           btnCloseErr.addEventListener("click", function () {
-            var box = document.getElementById("error-banner");
+            var box = origGetById("error-banner");
             if (box) {
               box.classList.add("hidden");
               box.style.display = "none";
             }
+          });
+        }
+
+        var btnSkip = origGetById("btn-skip-loading");
+        if (btnSkip) {
+          btnSkip.addEventListener("click", function () {
+            var screen = origGetById("loading-screen");
+            if (screen) screen.classList.add("hidden");
           });
         }
       });
@@ -334,6 +492,7 @@
       <div class="loading-bar-track">
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
+      <button id="btn-skip-loading" class="hud-btn" type="button">دخول اللعبة</button>
     </div>
   </div>
 
@@ -351,19 +510,31 @@
           <div id="hp-bar-wrap" class="bar-wrap">
             <div id="hp-bar-fill" class="bar-fill hp-fill"></div>
           </div>
+          <span id="hp-text" class="stat-label"></span>
         </div>
         <div class="stat-row">
           <span class="stat-label">التحمل</span>
           <div id="stamina-bar-wrap" class="bar-wrap">
             <div id="stamina-bar-fill" class="bar-fill stamina-fill"></div>
           </div>
+          <span id="stamina-text" class="stat-label"></span>
         </div>
       </div>
 
       <div id="hud-actions">
         <button id="btn-inventory" class="hud-btn" type="button">الحقيبة</button>
+        <button id="btn-upgrade" class="hud-btn" type="button">تطوير</button>
       </div>
     </div>
+
+    <div id="boss-hud" class="hidden">
+      <div id="boss-name">زعيم المنطقة</div>
+      <div class="boss-bar-wrap">
+        <div id="boss-hp-fill"></div>
+      </div>
+    </div>
+
+    <div id="toast-message" class="hidden"></div>
 
     <div id="inventory-panel" class="hidden" aria-hidden="true">
       <div class="inventory-header">
@@ -373,11 +544,21 @@
       <div id="inventory-list" class="inventory-list"></div>
     </div>
 
+    <div id="death-screen" class="hidden">
+      <div class="inventory-header">
+        <h2>سقطت في المعركة</h2>
+      </div>
+      <button id="btn-respawn" class="hud-btn" type="button">إعادة المحاولة</button>
+    </div>
+
     <div id="touch-controls">
-      <div id="joystick-zone"></div>
+      <div id="joystick-zone">
+        <div id="joystick-knob"></div>
+      </div>
       <div id="action-buttons">
-        <button id="btn-attack" class="action-btn attack-btn" type="button">هجوم</button>
+        <button id="btn-heal" class="action-btn heal-btn" type="button">علاج</button>
         <button id="btn-dash" class="action-btn dash-btn" type="button">اندفاع</button>
+        <button id="btn-attack" class="action-btn attack-btn" type="button">هجوم</button>
       </div>
     </div>
   </div>
