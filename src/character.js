@@ -1,17 +1,17 @@
 // =========================================
 // src/character.js
-// كود كامل لتحميل مجسم الشخصية ./assets/character.glb
+// تحميل مجسم الشخصية الخارجي (.glb) مع دعم ضغط Draco
 // وربطه بالحركة، السيف، الدروع، والحقيبة
 // =========================================
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GAME_CONFIG } from "./config.js";
 
-// إعدادات أساسية سهلة التعديل من الأعلى عند الحاجة
 const MODEL_PATH = "./assets/character.glb";
 const TARGET_HEIGHT = 1.75;
-const FRONT_Y_OFFSET = 0; // عدّلها إلى Math.PI أو Math.PI / 2 أو -Math.PI / 2 إذا كان اتجاه الشخصية مقلوباً
+const FRONT_Y_OFFSET = 0;
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
@@ -24,18 +24,35 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مؤشر مؤقت يظهر أثناء التحميل للتأكد أن الملف يعمل داخل المشهد
-  const loadingIndicator = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.2, 1.0, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.5 })
+  // مجسم مؤقت/احتياطي يضمن بقاء الشخصية مرئية دائماً
+  const fallbackCharacter = new THREE.Group();
+  const bodyMesh = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
   );
-  loadingIndicator.position.y = 0.9;
-  loadingIndicator.castShadow = true;
-  modelContainer.add(loadingIndicator);
+  bodyMesh.position.y = 0.78;
+  bodyMesh.castShadow = true;
+  fallbackCharacter.add(bodyMesh);
+
+  const headMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+  );
+  headMesh.position.y = 1.48;
+  headMesh.castShadow = true;
+  fallbackCharacter.add(headMesh);
+
+  const hairMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.195, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.55 })
+  );
+  hairMesh.position.set(0, 1.52, -0.03);
+  fallbackCharacter.add(hairMesh);
+
+  modelContainer.add(fallbackCharacter);
 
   // السيف المرتبط بالشخصية
   const swordGroup = new THREE.Group();
-
   const gripMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.015, 0.18, 12),
     new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.7 })
@@ -76,7 +93,7 @@ export function createAnimeCharacter(scene, state) {
   bodyPivot.add(fallbackSwordMount);
   fallbackSwordMount.add(swordGroup);
 
-  // درع/هالة تظهر عند ارتداء درع أو تميمة من الحقيبة
+  // درع/هالة تظهر عند ارتداء درع من الحقيبة
   const armorAuraMat = new THREE.MeshStandardMaterial({
     color: 0x475569,
     metalness: 0.75,
@@ -142,12 +159,8 @@ export function createAnimeCharacter(scene, state) {
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
       if (!mat) continue;
-      if (mat.map) {
-        mat.map.colorSpace = THREE.SRGBColorSpace;
-      }
-      if (mat.emissiveMap) {
-        mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
-      }
+      if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+      if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
       mat.side = THREE.DoubleSide;
       mat.needsUpdate = true;
     }
@@ -224,7 +237,13 @@ export function createAnimeCharacter(scene, state) {
     model.position.y = -scaledBox.min.y;
   }
 
+  // إعداد GLTFLoader مع فك ضغط Draco لنماذج Sketchfab
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/");
+
   const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
+
   loader.load(
     MODEL_PATH,
     (gltf) => {
@@ -232,7 +251,7 @@ export function createAnimeCharacter(scene, state) {
       model.traverse(configureMaterials);
       applyModelScaleAndGround(model);
 
-      modelContainer.remove(loadingIndicator);
+      modelContainer.remove(fallbackCharacter);
       loadedModel = model;
       modelContainer.add(loadedModel);
 
@@ -259,8 +278,9 @@ export function createAnimeCharacter(scene, state) {
       }
     },
     (err) => {
+      const reason = err && err.message ? err.message : String(err || "خطأ غير معروف");
       console.error("فشل تحميل GLB:", err);
-      setStatus(`تعذر تحميل ${MODEL_PATH} — تحقق من وجود الملف و importmap`);
+      setStatus(`تعذر تحميل المجسم (${reason}) — تم تفعيل الشكل البديل`, 100);
     }
   );
 
