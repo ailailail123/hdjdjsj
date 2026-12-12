@@ -1,18 +1,24 @@
 // =========================================
 // src/character.js
-// تحميل مجسم الشخصية الخارجي (.glb) مع دعم ضغط Draco و Meshopt
-// وربطه بالحركة، السيف، الدروع، والحقيبة
+// الربط الكامل بين مجسم الشخصية الخارجي (.glb) وملفات player.js و main.js
 // =========================================
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GAME_CONFIG } from "./config.js";
 
-const MODEL_PATHS = ["./assets/character.glb", "./assets/makima.glb", "./makima.glb"];
-const TARGET_HEIGHT = 1.75;
-const FRONT_Y_OFFSET = 0;
+// المسارات التي سيبحث فيها الكود تلقائياً عن مجسمك
+const MODEL_PATHS = [
+  "./assets/character.glb",
+  "./assets/makima.glb",
+  "./character.glb",
+  "./makima.glb",
+];
+
+// إعدادات قابلة للتعديل بسهولة بعد ظهور الشخصية
+const TARGET_HEIGHT = 1.75; // طول الشخصية في اللعبة
+const FRONT_Y_OFFSET = 0;   // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
@@ -25,7 +31,7 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مجسم مؤقت أثناء تحميل character.glb
+  // مجسم مؤقت يظهر فقط أثناء تحميل ملف .glb ويُحذف فور ظهور شخصيتك
   const fallbackCharacter = new THREE.Group();
   const bodyMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
@@ -52,7 +58,7 @@ export function createAnimeCharacter(scene, state) {
 
   modelContainer.add(fallbackCharacter);
 
-  // السيف
+  // السيف المرتبط بالشخصية
   const swordGroup = new THREE.Group();
   const gripMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.015, 0.18, 12),
@@ -120,32 +126,34 @@ export function createAnimeCharacter(scene, state) {
   const attackAnimDuration = 0.28;
   let walkCycle = 0;
 
-  function setStatus(msg, pct = null) {
-    const fill = document.getElementById("loading-bar-fill");
-    const txt = document.getElementById("loading-text");
-    if (pct !== null && fill) fill.style.width = `${pct}%`;
-    if (txt && msg) txt.textContent = msg;
-  }
-
-  function showGlbDiagnostic(msg) {
-    setStatus(msg, 100);
-    let box = document.getElementById("glb-diagnostic-box");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "glb-diagnostic-box";
-      box.style.cssText =
-        "position:fixed;bottom:168px;left:50%;transform:translateX(-50%);z-index:150;" +
-        "background:rgba(127,29,29,0.95);color:#fff;border:1px solid #fca5a5;" +
-        "border-radius:12px;padding:10px 14px;font-size:13px;max-width:90vw;text-align:center;direction:rtl;";
-      document.body.appendChild(box);
+  // بطاقة حالة مرئية داخل اللعب توضح نتيجة تحميل المجسم بدقة
+  function showStatusBadge(text, isError = false, autoHideMs = 0) {
+    let badge = document.getElementById("glb-status-pill");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.id = "glb-status-pill";
+      badge.style.cssText =
+        "position:fixed;bottom:165px;left:50%;transform:translateX(-50%);z-index:160;" +
+        "border-radius:12px;padding:9px 14px;font-size:13px;font-weight:700;" +
+        "max-width:90vw;text-align:center;direction:rtl;pointer-events:none;" +
+        "box-shadow:0 6px 20px rgba(0,0,0,0.45);";
+      document.body.appendChild(badge);
     }
-    box.textContent = msg;
-    box.style.display = "block";
-  }
+    badge.style.background = isError
+      ? "rgba(153, 27, 27, 0.96)"
+      : "rgba(6, 95, 70, 0.94)";
+    badge.style.border = isError
+      ? "1px solid #fca5a5"
+      : "1px solid #6ee7b7";
+    badge.style.color = "#ffffff";
+    badge.textContent = text;
+    badge.style.display = "block";
 
-  function hideGlbDiagnostic() {
-    const box = document.getElementById("glb-diagnostic-box");
-    if (box) box.style.display = "none";
+    if (autoHideMs > 0) {
+      setTimeout(() => {
+        if (badge) badge.style.display = "none";
+      }, autoHideMs);
+    }
   }
 
   function findRightHandBone(loadedScene) {
@@ -181,50 +189,39 @@ export function createAnimeCharacter(scene, state) {
       if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
       if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
       mat.side = THREE.DoubleSide;
-      if (mat.opacity === 0) mat.opacity = 1;
+      if (mat.transparent && mat.opacity === 0) {
+        mat.opacity = 1;
+      }
       mat.needsUpdate = true;
     }
   }
 
-  function computeMeshOnlyBox(object3D) {
-    const box = new THREE.Box3();
-    object3D.updateMatrixWorld(true);
-    object3D.traverse((child) => {
-      if (child.isMesh && child.geometry) {
-        child.geometry.computeBoundingBox();
-        if (child.geometry.boundingBox) {
-          const childBox = child.geometry.boundingBox.clone();
-          childBox.applyMatrix4(child.matrixWorld);
-          box.union(childBox);
-        }
-      }
-    });
-    return box;
-  }
-
-  function applyModelScaleAndGround(model) {
+  function normalizeAndCenterModel(model) {
     model.rotation.y = FRONT_Y_OFFSET;
-    const box = computeMeshOnlyBox(model);
+    model.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3();
     box.getSize(size);
 
     const maxDim = Math.max(size.x, size.y, size.z);
     const scaleFactor =
-      size.y > 0.0001
+      Number.isFinite(size.y) && size.y > 0.00001
         ? TARGET_HEIGHT / size.y
-        : maxDim > 0.0001
+        : Number.isFinite(maxDim) && maxDim > 0.00001
         ? TARGET_HEIGHT / maxDim
         : 1;
 
     model.scale.setScalar(scaleFactor);
+    model.updateMatrixWorld(true);
 
-    const scaledBox = computeMeshOnlyBox(model);
+    const scaledBox = new THREE.Box3().setFromObject(model);
     const scaledCenter = new THREE.Vector3();
     scaledBox.getCenter(scaledCenter);
 
-    model.position.x = -scaledCenter.x;
-    model.position.z = -scaledCenter.z;
-    model.position.y = -scaledBox.min.y;
+    if (Number.isFinite(scaledCenter.x)) model.position.x = -scaledCenter.x;
+    if (Number.isFinite(scaledCenter.z)) model.position.z = -scaledCenter.z;
+    if (Number.isFinite(scaledBox.min.y)) model.position.y = -scaledBox.min.y;
   }
 
   function setupAnimations(gltf) {
@@ -275,75 +272,111 @@ export function createAnimeCharacter(scene, state) {
     activeAction = nextAction;
   }
 
-  async function verifyAndLoadCharacter() {
-    let foundResponse = null;
-    let foundPath = MODEL_PATHS[0];
+  async function loadCharacterModel() {
+    showStatusBadge("جاري البحث عن مجسم الشخصية وتحميله...", false);
+
+    let response = null;
+    let usedPath = "";
 
     for (const path of MODEL_PATHS) {
       try {
-        const res = await fetch(path);
+        const res = await fetch(path, { cache: "no-store" });
         if (res.ok) {
-          foundResponse = res;
-          foundPath = path;
+          response = res;
+          usedPath = path;
           break;
         }
       } catch (_) {}
     }
 
-    if (!foundResponse) {
-      showGlbDiagnostic(
-        "ملف الشخصية غير موجود في assets/character.glb — تأكد من رفع الملف بهذا الاسم داخل مجلد assets"
+    if (!response) {
+      showStatusBadge(
+        "لم يتم العثور على ملف المجسم! تأكد أن اسمه character.glb داخل مجلد assets",
+        true
       );
       return;
     }
 
     try {
-      setStatus("جاري فك ضغط مجسم الشخصية...", 60);
-      const buffer = await foundResponse.arrayBuffer();
-      const header = new Uint8Array(buffer.slice(0, 4));
-      const sig = String.fromCharCode(...header);
+      const buffer = await response.arrayBuffer();
+      if (!buffer || buffer.byteLength < 20) {
+        showStatusBadge("ملف character.glb فارغ (0 بايت) — أعد رفعه من جديد", true);
+        return;
+      }
 
+      const header = new Uint8Array(buffer.slice(0, 12));
+      const textStart = new TextDecoder().decode(header);
+
+      // فحص إذا كان الملف ZIP أُعيدت تسميته إلى .glb
       if (header[0] === 0x50 && header[1] === 0x4b) {
-        showGlbDiagnostic(
-          "تنبيه: الملف المرفوع هو ملف ZIP أُعيدت تسميته إلى character.glb! حمّل صيغة GLB مباشرة من Sketchfab أو فك الضغط."
+        showStatusBadge(
+          "خطأ صيغة: الملف المرفوع هو ZIP وليس GLB! فك ضغطه وارفع ملف .glb الأصلي",
+          true
         );
         return;
       }
 
-      if (sig.startsWith("<")) {
-        showGlbDiagnostic(
-          "تنبيه: المسار أرجع صفحة HTML بدلاً من ملف المجسم — تحقق من وجود assets/character.glb"
+      // فحص إذا كان الملف مؤشر Git LFS نصي وليس المجسم الفعلي
+      if (textStart.startsWith("version http")) {
+        showStatusBadge(
+          "خطأ Git LFS: الملف المرفوع حجمه كبير وتحوّل لمؤشر نصي — استخدم مجسم GLB أقل من 25MB",
+          true
+        );
+        return;
+      }
+
+      // فحص ترويسة GLB القياسية ("glTF")
+      if (!textStart.startsWith("glTF")) {
+        showStatusBadge(
+          "الملف المرفوع ليس بصيغة GLB ثنائية صالحة — تأكد من تصديره بصيغة .glb",
+          true
         );
         return;
       }
 
       const dracoLoader = new DRACOLoader();
-      dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/");
+      dracoLoader.setDecoderPath(
+        "https://www.gstatic.com/draco/versioned/decoders/1.5.7/"
+      );
 
       const loader = new GLTFLoader();
       loader.setDRACOLoader(dracoLoader);
+
+      // تحميل مفكك Meshopt بشكل ديناميكي آمن دون تعطيل الملف عند عدم الحاجة
       try {
-        loader.setMeshoptDecoder(MeshoptDecoder);
+        const meshoptMod = await import(
+          "three/addons/libs/meshopt_decoder.module.js"
+        );
+        if (meshoptMod && meshoptMod.MeshoptDecoder) {
+          loader.setMeshoptDecoder(meshoptMod.MeshoptDecoder);
+        }
       } catch (_) {}
+
+      const baseFolder = usedPath.includes("/assets/") ? "./assets/" : "./";
 
       loader.parse(
         buffer,
-        foundPath.includes("/assets/") ? "./assets/" : "./",
+        baseFolder,
         (gltf) => {
           const model = gltf.scene;
           let meshCount = 0;
+
           model.traverse((obj) => {
             if (obj.isMesh) meshCount++;
             configureMaterials(obj);
           });
 
           if (meshCount === 0) {
-            showGlbDiagnostic("تم فتح ملف character.glb لكنه فارغ من المجسمات (0 Meshes).");
+            showStatusBadge(
+              "ملف character.glb لا يحتوي على أي مجسمات ثلاثية الأبعاد (0 Meshes)",
+              true
+            );
             return;
           }
 
-          applyModelScaleAndGround(model);
+          normalizeAndCenterModel(model);
 
+          // إزالة الكبسولة المؤقتة وإضافة مجسم الأنمي الحقيقي
           modelContainer.remove(fallbackCharacter);
           loadedModel = model;
           modelContainer.add(loadedModel);
@@ -360,20 +393,24 @@ export function createAnimeCharacter(scene, state) {
 
           setupAnimations(gltf);
           updateEquipmentVisuals(state);
-          hideGlbDiagnostic();
-          setStatus("تم تحميل الشخصية بنجاح — اضغط ابدأ المغامرة", 100);
+
+          showStatusBadge(
+            `تم تفعيل مجسم الشخصية بنجاح (${meshCount} أجزاء)`,
+            false,
+            3500
+          );
         },
         (err) => {
-          const reason = err && err.message ? err.message : String(err || "خطأ غير معروف");
-          showGlbDiagnostic(`فشل قراءة مجسم character.glb: ${reason}`);
+          const msg = err && err.message ? err.message : String(err || "خطأ غير معروف");
+          showStatusBadge(`فشل فك ضغط أو قراءة character.glb: ${msg}`, true);
         }
       );
     } catch (err) {
-      showGlbDiagnostic(`خطأ أثناء جلب ملف الشخصية: ${err.message || err}`);
+      showStatusBadge(`خطأ أثناء معالجة المجسم: ${err.message || err}`, true);
     }
   }
 
-  verifyAndLoadCharacter();
+  loadCharacterModel();
 
   function setBodyProportions(bustScale = 1.0, gluteScale = 1.0) {
     if (!loadedModel) return;
