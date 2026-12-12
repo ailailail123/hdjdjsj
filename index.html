@@ -44,7 +44,7 @@
       align-items: center;
       justify-content: center;
       padding: 18px;
-      background: rgba(9, 6, 13, 0.72);
+      background: rgba(9, 6, 13, 0.74);
       backdrop-filter: blur(4px);
     }
     #boot-card {
@@ -131,7 +131,7 @@
       font-size: 12px;
       min-width: 170px;
     }
-    .hud-right-col {
+    .hud-actions-top {
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -158,12 +158,15 @@
     .bar-hp { height: 100%; width: 100%; background: #ef4444; }
     .bar-mp { height: 100%; width: 100%; background: #3b82f6; }
     .bar-xp { height: 100%; width: 0%; background: #f59e0b; }
+
+    /* عصا الحركة في أسفل اليسار دائماً */
     #joystick-zone {
       position: absolute;
       bottom: 24px;
-      right: 24px;
-      width: 126px;
-      height: 126px;
+      left: 24px;
+      right: auto;
+      width: 128px;
+      height: 128px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.25);
@@ -178,21 +181,24 @@
       height: 48px;
       margin: -24px 0 0 -24px;
       border-radius: 50%;
-      background: rgba(255, 42, 85, 0.82);
+      background: rgba(255, 42, 85, 0.84);
       border: 2px solid #fff;
       pointer-events: none;
     }
+
+    /* أزرار الهجوم والاندفاع والمهارات في أسفل اليمين دائماً */
     #action-pad {
       position: absolute;
       bottom: 22px;
-      left: 22px;
+      right: 22px;
+      left: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
       align-items: flex-end;
       pointer-events: auto;
     }
-    .skills-row { display: flex; gap: 8px; }
+    .skills-row { display: flex; flex-direction: row-reverse; gap: 8px; }
     .pad-btn {
       border: 1px solid rgba(255, 255, 255, 0.22);
       border-radius: 12px;
@@ -206,12 +212,13 @@
     .skill-btn {
       padding: 10px 11px;
       font-size: 11px;
-      border-color: rgba(255, 42, 85, 0.7);
+      border-color: rgba(255, 42, 85, 0.72);
       min-width: 72px;
     }
-    .main-actions { display: flex; gap: 10px; }
+    .main-actions { display: flex; flex-direction: row-reverse; gap: 10px; align-items: center; }
     .dash-btn { padding: 13px 16px; font-size: 13px; background: rgba(30, 41, 59, 0.94); }
-    .atk-btn { padding: 15px 22px; font-size: 15px; background: linear-gradient(135deg, #e11d48, #9f1239); }
+    .atk-btn { padding: 16px 24px; font-size: 15px; background: linear-gradient(135deg, #e11d48, #9f1239); }
+
     #bag-modal {
       position: fixed;
       inset: 0;
@@ -288,7 +295,7 @@
         <div>الخبرة: <span id="hud-xp-txt">0/100</span></div>
         <div class="bar-track" style="margin-bottom:0;"><div id="hud-xp-bar" class="bar-xp"></div></div>
       </div>
-      <div class="hud-right-col">
+      <div class="hud-actions-top">
         <div class="hud-box" id="hud-status">الغرفة 1 — القاعة الملكية</div>
         <button class="bag-btn" id="btn-open-bag" type="button">🎒 الحقيبة</button>
       </div>
@@ -298,13 +305,13 @@
 
     <div id="action-pad">
       <div class="skills-row">
-        <button class="pad-btn skill-btn" id="btn-skill-1" type="button">مهارة 1</button>
-        <button class="pad-btn skill-btn" id="btn-skill-2" type="button">مهارة 2</button>
-        <button class="pad-btn skill-btn" id="btn-skill-3" type="button">مهارة 3</button>
+        <button class="pad-btn skill-btn" id="btn-skill-1" type="button">1: بانغ!</button>
+        <button class="pad-btn skill-btn" id="btn-skill-2" type="button">2: الأغلال</button>
+        <button class="pad-btn skill-btn" id="btn-skill-3" type="button">3: السحق</button>
       </div>
       <div class="main-actions">
-        <button class="pad-btn dash-btn" id="btn-dash" type="button">اندفاع</button>
         <button class="pad-btn atk-btn" id="btn-attack" type="button">هجوم</button>
+        <button class="pad-btn dash-btn" id="btn-dash" type="button">اندفاع</button>
       </div>
     </div>
   </div>
@@ -337,6 +344,6 @@
     });
   </script>
 
-  <script type="module" src="./src/main.js?v=20261212_importmap"></script>
+  <script type="module" src="./src/main.js?v=20261212_makima_final"></script>
 </body>
 </html>
