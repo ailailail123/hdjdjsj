@@ -1,7 +1,7 @@
 // =========================================
 // src/character.js
 // تحميل مجسم الشخصية الخارجي (.glb) واكتشاف مساره تلقائياً
-// مع دعم فك ضغط Draco و Meshopt وإضاءة خامات Sketchfab
+// مع تحسين الذاكرة والصور للآيباد وحذف الخلفية المدمجة
 // =========================================
 
 import * as THREE from "three";
@@ -18,13 +18,14 @@ const INITIAL_PATHS = [
 
 const TARGET_HEIGHT = 1.75;
 const FRONT_Y_OFFSET = 0; // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
+const MAX_TEXTURE_SIZE = 512; // الحد الأقصى لدقة الصور لحماية ذاكرة الآيباد
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
   root.position.set(0, 0, 0);
   scene.add(root);
 
-  // إضاءة محيطية مرافقة للشخصية حتى تظهر خامات Sketchfab المعدنية بوضوح في المشهد الليلي
+  // إضاءة محيطية مرافقة للشخصية حتى تظهر خامات Sketchfab بوضوح في المشهد الليلي
   const charLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.35);
   charLight.position.set(0, 3, 0);
   root.add(charLight);
@@ -130,6 +131,8 @@ export function createAnimeCharacter(scene, state) {
   const attackAnimDuration = 0.28;
   let walkCycle = 0;
 
+  const processedTextures = new WeakSet();
+
   function updatePill(text, isError = false, autoHideMs = 0) {
     const fill = document.getElementById("loading-bar-fill");
     const txt = document.getElementById("loading-text");
@@ -172,18 +175,82 @@ export function createAnimeCharacter(scene, state) {
     return found;
   }
 
+  function optimizeTextureForMobile(tex, isSRGB = false) {
+    if (!tex || processedTextures.has(tex)) return;
+    processedTextures.add(tex);
+
+    if (isSRGB) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+
+    const img = tex.image;
+    if (img && img.width && img.height) {
+      if (img.width > MAX_TEXTURE_SIZE || img.height > MAX_TEXTURE_SIZE) {
+        const scale = MAX_TEXTURE_SIZE / Math.max(img.width, img.height);
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          if (typeof img.close === "function") {
+            try {
+              img.close();
+            } catch (_) {}
+          }
+          tex.image = canvas;
+        }
+      }
+    }
+
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+  }
+
+  function disposeObjectResources(obj) {
+    if (obj.geometry) {
+      obj.geometry.dispose();
+    }
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat) continue;
+      for (const key of Object.keys(mat)) {
+        const val = mat[key];
+        if (val && val.isTexture) {
+          if (val.image && typeof val.image.close === "function") {
+            try {
+              val.image.close();
+            } catch (_) {}
+          }
+          val.dispose();
+        }
+      }
+      mat.dispose();
+    }
+  }
+
   function configureMaterials(obj) {
     if (!obj.isMesh && !obj.isSkinnedMesh) return;
     obj.visible = true;
     obj.frustumCulled = false;
-    obj.castShadow = true;
-    obj.receiveShadow = true;
+    // تعطيل حساب الظلال الثقيلة على المجسم عالي التفاصيل لحماية معالج الآيباد
+    obj.castShadow = false;
+    obj.receiveShadow = false;
 
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
       if (!mat) continue;
-      if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
-      if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+      if (mat.map) optimizeTextureForMobile(mat.map, true);
+      if (mat.emissiveMap) optimizeTextureForMobile(mat.emissiveMap, true);
+      if (mat.normalMap) optimizeTextureForMobile(mat.normalMap, false);
+      if (mat.roughnessMap) optimizeTextureForMobile(mat.roughnessMap, false);
+      if (mat.metalnessMap) optimizeTextureForMobile(mat.metalnessMap, false);
+
       mat.side = THREE.DoubleSide;
       if (typeof mat.metalness === "number" && mat.metalness > 0.7) {
         mat.metalness = 0.35;
@@ -326,7 +393,7 @@ export function createAnimeCharacter(scene, state) {
 
     try {
       updatePill(`تم العثور على ${usedPath} — جاري المعالجة...`, false);
-      const buffer = await response.arrayBuffer();
+      let buffer = await response.arrayBuffer();
 
       if (!buffer || buffer.byteLength < 20) {
         updatePill(`الملف ${usedPath} فارغ (0 بايت) — أعد رفعه`, true);
@@ -376,9 +443,27 @@ export function createAnimeCharacter(scene, state) {
         buffer,
         baseFolder,
         (gltf) => {
+          buffer = null; // تحرير الذاكرة المؤقتة للملف
           const model = gltf.scene;
-          let meshCount = 0;
 
+          // 1. اكتشاف وحذف الخلفية والأرضية المدمجة (object_0 و object_1) قبل القياس والعرض
+          const allMeshes = [];
+          model.traverse((obj) => {
+            if (obj.isMesh || obj.isSkinnedMesh) allMeshes.push(obj);
+          });
+
+          if (allMeshes.length >= 4) {
+            for (const mesh of allMeshes) {
+              const lowerName = (mesh.name || "").toLowerCase();
+              if (lowerName === "object_0" || lowerName === "object_1") {
+                if (mesh.parent) mesh.parent.remove(mesh);
+                disposeObjectResources(mesh);
+              }
+            }
+          }
+
+          // 2. ضغط وتصغير صور الخامات المتبقية للشخصية فقط
+          let meshCount = 0;
           model.traverse((obj) => {
             if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
             configureMaterials(obj);
@@ -389,6 +474,7 @@ export function createAnimeCharacter(scene, state) {
               `ملف ${usedPath} لا يحتوي على أي مجسمات مرئية (0 Meshes)`,
               true
             );
+            dracoLoader.dispose();
             return;
           }
 
@@ -410,17 +496,20 @@ export function createAnimeCharacter(scene, state) {
 
           setupAnimations(gltf);
           updateEquipmentVisuals(state);
+          dracoLoader.dispose();
 
           const fill = document.getElementById("loading-bar-fill");
           if (fill) fill.style.width = "100%";
 
           updatePill(
-            `تم تفعيل مجسم الشخصية بنجاح (${meshCount} أجزاء)`,
+            `تم تفعيل مجسم ماكيما بنجاح (${meshCount} أجزاء محسّنة)`,
             false,
             3500
           );
         },
         (err) => {
+          buffer = null;
+          dracoLoader.dispose();
           const msg = err && err.message ? err.message : String(err || "خطأ غير معروف");
           updatePill(`فشل قراءة المجسم ${usedPath}: ${msg}`, true);
         }
