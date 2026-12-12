@@ -120,7 +120,7 @@ export const GAME_CONFIG = {
     gravity: 24.0,
     hpRegen: 2.2,
     mpRegen: 5.5,
-    spawnPos: { x: 0, y: 0, z: 12 }
+    spawnPos: { x: 0, y: 0, z: 9.5 }
   },
 
   skills: SKILLS_LIST,
