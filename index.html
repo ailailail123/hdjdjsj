@@ -159,7 +159,7 @@
     .bar-mp { height: 100%; width: 100%; background: #3b82f6; }
     .bar-xp { height: 100%; width: 0%; background: #f59e0b; }
 
-    /* عصا الحركة في أسفل اليسار دائماً */
+    /* عصا الحركة في أسفل اليسار */
     #joystick-zone {
       position: absolute;
       bottom: 24px;
@@ -186,7 +186,7 @@
       pointer-events: none;
     }
 
-    /* أزرار الهجوم والاندفاع والمهارات في أسفل اليمين دائماً */
+    /* أزرار القتال والقفز والاندفاع والمهارات في أسفل اليمين */
     #action-pad {
       position: absolute;
       bottom: 22px;
@@ -206,7 +206,7 @@
       font-weight: 700;
       cursor: pointer;
       touch-action: manipulation;
-      background: rgba(15, 23, 42, 0.9);
+      background: rgba(15, 23, 42, 0.92);
     }
     .pad-btn:active { transform: scale(0.95); }
     .skill-btn {
@@ -215,9 +215,10 @@
       border-color: rgba(255, 42, 85, 0.72);
       min-width: 72px;
     }
-    .main-actions { display: flex; flex-direction: row-reverse; gap: 10px; align-items: center; }
-    .dash-btn { padding: 13px 16px; font-size: 13px; background: rgba(30, 41, 59, 0.94); }
-    .atk-btn { padding: 16px 24px; font-size: 15px; background: linear-gradient(135deg, #e11d48, #9f1239); }
+    .main-actions { display: flex; flex-direction: row-reverse; gap: 9px; align-items: center; }
+    .jump-btn { padding: 13px 15px; font-size: 13px; background: rgba(14, 116, 144, 0.92); border-color: rgba(56, 189, 248, 0.65); }
+    .dash-btn { padding: 13px 15px; font-size: 13px; background: rgba(30, 41, 59, 0.94); }
+    .atk-btn { padding: 16px 22px; font-size: 15px; background: linear-gradient(135deg, #e11d48, #9f1239); }
 
     #bag-modal {
       position: fixed;
@@ -311,6 +312,7 @@
       </div>
       <div class="main-actions">
         <button class="pad-btn atk-btn" id="btn-attack" type="button">هجوم</button>
+        <button class="pad-btn jump-btn" id="btn-jump" type="button">قفز</button>
         <button class="pad-btn dash-btn" id="btn-dash" type="button">اندفاع</button>
       </div>
     </div>
@@ -344,6 +346,6 @@
     });
   </script>
 
-  <script type="module" src="./src/main.js?v=20261212_makima_final"></script>
+  <script type="module" src="./src/main.js?v=20261212_joints_clean_bg"></script>
 </body>
 </html>
