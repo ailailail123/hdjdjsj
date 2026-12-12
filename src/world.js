@@ -1,217 +1,1022 @@
-// =========================================
-// src/world.js
-// بناء الغابة الضبابية، الإضاءة، الأشجار، والصخور
-// =========================================
-
 import * as THREE from "three";
 import { GAME_CONFIG } from "./config.js";
 
 export function createForestWorld(scene) {
-  const colliders = []; // { x, z, radius }
+  const worldGroup = new THREE.Group();
+  worldGroup.name = "GrandTwoRoomPalace";
+  scene.add(worldGroup);
 
-  // 1. الإضاءة المحيطية والشمس والضباب
+  // إضاءة وضباب القصر
+  scene.background = new THREE.Color(GAME_CONFIG.world.fogColor);
+  scene.fog = new THREE.FogExp2(
+    GAME_CONFIG.world.fogColor,
+    GAME_CONFIG.world.fogDensity
+  );
+
   const ambientLight = new THREE.AmbientLight(
     GAME_CONFIG.world.ambientColor,
     GAME_CONFIG.world.ambientIntensity
   );
-  scene.add(ambientLight);
+  worldGroup.add(ambientLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xc4b5fd, 0x23172b, 0.65);
+  worldGroup.add(hemiLight);
 
   const dirLight = new THREE.DirectionalLight(
-    GAME_CONFIG.world.sunColor,
-    GAME_CONFIG.world.sunIntensity
+    GAME_CONFIG.world.dirLightColor,
+    GAME_CONFIG.world.dirLightIntensity
   );
-  dirLight.position.set(18, 28, 14);
-  dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 1024;
-  dirLight.shadow.mapSize.height = 1024;
-  dirLight.shadow.camera.near = 2;
-  dirLight.shadow.camera.far = 85;
+  dirLight.position.set(18, 34, 16);
+  worldGroup.add(dirLight);
 
-  const d = 28;
-  dirLight.shadow.camera.left = -d;
-  dirLight.shadow.camera.right = d;
-  dirLight.shadow.camera.top = d;
-  dirLight.shadow.camera.bottom = -d;
-  dirLight.shadow.bias = -0.0005;
-  scene.add(dirLight);
-
-  // إضاءة خفيفة من الخلف لإبراز حواف الشخصية (Rim Light)
-  const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
-  rimLight.position.set(-14, 10, -16);
-  scene.add(rimLight);
-
-  // 2. أرضية الغابة
-  const groundGeo = new THREE.CircleGeometry(GAME_CONFIG.world.arenaRadius + 24, 64);
-  groundGeo.rotateX(-Math.PI / 2);
-  const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x1b2b21,
-    roughness: 0.92,
-    metalness: 0.05,
-  });
-  const ground = new THREE.Mesh(groundGeo, groundMat);
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  // مسار ترابي خفيف حول نقطة البداية
-  const pathGeo = new THREE.RingGeometry(1.8, 5.2, 48);
-  pathGeo.rotateX(-Math.PI / 2);
-  const pathMat = new THREE.MeshStandardMaterial({
-    color: 0x3a3228,
-    roughness: 0.96,
-    metalness: 0.02,
-  });
-  const centerClearing = new THREE.Mesh(pathGeo, pathMat);
-  centerClearing.position.y = 0.01;
-  centerClearing.receiveShadow = true;
-  scene.add(centerClearing);
-
-  // 3. بناء الأشجار (بمواقع شبه عشوائية ثابتة مع ترك ساحة قتال واضحة)
-  const trunkMat = new THREE.MeshStandardMaterial({
-    color: 0x3b281c,
-    roughness: 0.9,
-  });
-  const foliageMat1 = new THREE.MeshStandardMaterial({
-    color: 0x1f422b,
-    roughness: 0.8,
-  });
-  const foliageMat2 = new THREE.MeshStandardMaterial({
-    color: 0x285236,
-    roughness: 0.78,
-  });
-
-  // مولد أرقام عشوائية ثابت لثبات تصميم الغابة
-  let seed = 4219;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
+  // خامات مشتركة خفيفة وعالية التفاصيل لآيباد Safari
+  const mats = {
+    stoneWall: new THREE.MeshStandardMaterial({
+      color: 0x2a2433,
+      roughness: 0.78,
+      metalness: 0.12
+    }),
+    stoneTrim: new THREE.MeshStandardMaterial({
+      color: 0x423850,
+      roughness: 0.62,
+      metalness: 0.22
+    }),
+    obsidian: new THREE.MeshStandardMaterial({
+      color: 0x16121d,
+      roughness: 0.38,
+      metalness: 0.45
+    }),
+    ivoryMarble: new THREE.MeshStandardMaterial({
+      color: 0x5c536b,
+      roughness: 0.32,
+      metalness: 0.25
+    }),
+    gold: new THREE.MeshStandardMaterial({
+      color: 0xd4af37,
+      roughness: 0.28,
+      metalness: 0.85,
+      emissive: 0x3b2a06,
+      emissiveIntensity: 0.35
+    }),
+    crimsonCarpet: new THREE.MeshStandardMaterial({
+      color: 0x6b1024,
+      roughness: 0.88,
+      metalness: 0.05
+    }),
+    darkWood: new THREE.MeshStandardMaterial({
+      color: 0x231715,
+      roughness: 0.75,
+      metalness: 0.1
+    }),
+    iron: new THREE.MeshStandardMaterial({
+      color: 0x2b303a,
+      roughness: 0.35,
+      metalness: 0.85
+    }),
+    steelBlade: new THREE.MeshStandardMaterial({
+      color: 0xdbe4ee,
+      roughness: 0.2,
+      metalness: 0.92,
+      emissive: 0x222933,
+      emissiveIntensity: 0.25
+    }),
+    stainedCrimson: new THREE.MeshBasicMaterial({
+      color: 0xff2a55,
+      transparent: true,
+      opacity: 0.78
+    }),
+    stainedMoon: new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.72
+    }),
+    flameCore: new THREE.MeshBasicMaterial({
+      color: 0xffd166
+    }),
+    flameOuter: new THREE.MeshBasicMaterial({
+      color: 0xff4500,
+      transparent: true,
+      opacity: 0.78
+    }),
+    runeLocked: new THREE.MeshBasicMaterial({
+      color: 0xff1e42,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide
+    }),
+    runeUnlocked: new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide
+    })
   };
 
-  const treeCount = 42;
-  for (let i = 0; i < treeCount; i++) {
-    const angle = (i / treeCount) * Math.PI * 2 + (rand() - 0.5) * 0.25;
-    const dist = 10 + rand() * (GAME_CONFIG.world.arenaRadius - 11);
-    const x = Math.cos(angle) * dist;
-    const z = Math.sin(angle) * dist;
+  // نظام التصادمات (أسطوانات للأعمدة + مستطيلات للجدران والبوابة)
+  const colliders = [];
+  const boxColliders = [];
 
-    const scale = 0.8 + rand() * 0.65;
-    const treeGroup = new THREE.Group();
-    treeGroup.position.set(x, 0, z);
-
-    const trunkHeight = 4.2 * scale;
-    const trunkRadius = 0.36 * scale;
-    const trunkGeo = new THREE.CylinderGeometry(
-      trunkRadius * 0.75,
-      trunkRadius * 1.15,
-      trunkHeight,
-      8
-    );
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = trunkHeight / 2;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    treeGroup.add(trunk);
-
-    const crown1 = new THREE.Mesh(
-      new THREE.ConeGeometry(2.1 * scale, 3.4 * scale, 7),
-      i % 2 === 0 ? foliageMat1 : foliageMat2
-    );
-    crown1.position.y = trunkHeight + 1.0 * scale;
-    crown1.castShadow = true;
-    treeGroup.add(crown1);
-
-    const crown2 = new THREE.Mesh(
-      new THREE.ConeGeometry(1.55 * scale, 2.7 * scale, 7),
-      i % 2 === 0 ? foliageMat2 : foliageMat1
-    );
-    crown2.position.y = trunkHeight + 2.5 * scale;
-    crown2.castShadow = true;
-    treeGroup.add(crown2);
-
-    scene.add(treeGroup);
-    colliders.push({ x, z, radius: trunkRadius * 1.35 });
+  function addCylinderCollider(x, z, radius) {
+    colliders.push({ x, z, radius });
   }
 
-  // 4. صخور الغابة
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x4b5563,
-    roughness: 0.88,
-    flatShading: true,
-  });
+  function addBoxCollider(minX, maxX, minZ, maxZ, id = "wall") {
+    boxColliders.push({ minX, maxX, minZ, maxZ, id, enabled: true });
+  }
 
-  const rockCount = 16;
-  for (let i = 0; i < rockCount; i++) {
-    const angle = (i / rockCount) * Math.PI * 2 + 0.4;
-    const dist = 6.5 + rand() * (GAME_CONFIG.world.arenaRadius - 8);
-    const x = Math.cos(angle) * dist;
-    const z = Math.sin(angle) * dist;
+  // دوال مساعدة لبناء التفاصيل المعمارية
+  const pillarGeo = new THREE.CylinderGeometry(0.68, 0.78, 11.2, 12);
+  const pillarBaseGeo = new THREE.BoxGeometry(2.1, 1.1, 2.1);
+  const pillarCapGeo = new THREE.BoxGeometry(2.0, 0.9, 2.0);
+  const goldRingGeo = new THREE.TorusGeometry(0.76, 0.08, 8, 16);
 
-    const rockScale = 0.55 + rand() * 0.8;
-    const rock = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(rockScale, 0),
-      rockMat
+  function createOrnatePillar(x, z, height = 11.2, darkStyle = false) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+
+    const base = new THREE.Mesh(pillarBaseGeo, mats.stoneTrim);
+    base.position.y = 0.55;
+    g.add(base);
+
+    const shaft = new THREE.Mesh(
+      pillarGeo,
+      darkStyle ? mats.obsidian : mats.ivoryMarble
     );
-    rock.position.set(x, rockScale * 0.45, z);
-    rock.rotation.set(rand() * 0.4, rand() * Math.PI, rand() * 0.3);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    scene.add(rock);
+    shaft.scale.y = height / 11.2;
+    shaft.position.y = height * 0.5;
+    g.add(shaft);
 
-    colliders.push({ x, z, radius: rockScale * 0.95 });
+    const ringLow = new THREE.Mesh(goldRingGeo, mats.gold);
+    ringLow.rotation.x = Math.PI / 2;
+    ringLow.position.y = 1.25;
+    g.add(ringLow);
+
+    const ringHigh = new THREE.Mesh(goldRingGeo, mats.gold);
+    ringHigh.rotation.x = Math.PI / 2;
+    ringHigh.position.y = height - 1.0;
+    g.add(ringHigh);
+
+    const cap = new THREE.Mesh(pillarCapGeo, mats.stoneTrim);
+    cap.position.y = height - 0.35;
+    g.add(cap);
+
+    worldGroup.add(g);
+    addCylinderCollider(x, z, 1.12);
+    return g;
   }
 
-  // 5. جزيئات ضوء/غبار خفيفة في الغابة
-  const particleCount = 110;
-  const positions = new Float32Array(particleCount * 3);
-  for (let i = 0; i < particleCount; i++) {
-    positions[i * 3] = (rand() - 0.5) * 55;
-    positions[i * 3 + 1] = 0.6 + rand() * 6.5;
-    positions[i * 3 + 2] = (rand() - 0.5) * 55;
+  function createWallTorch(x, y, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+
+    const bracket = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.75, 0.25),
+      mats.iron
+    );
+    g.add(bracket);
+
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.1, 0.32, 8),
+      mats.gold
+    );
+    cup.position.set(0, 0.32, 0.22);
+    g.add(cup);
+
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.18, 0.52, 8),
+      mats.flameOuter
+    );
+    flame.position.set(0, 0.68, 0.22);
+    g.add(flame);
+
+    worldGroup.add(g);
+    return flame;
   }
-  const particleGeo = new THREE.BufferGeometry();
-  particleGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const particleMat = new THREE.PointsMaterial({
-    color: 0xfde68a,
-    size: 0.12,
-    transparent: true,
-    opacity: 0.55,
-  });
-  const particles = new THREE.Points(particleGeo, particleMat);
-  scene.add(particles);
 
-  let elapsed = 0;
+  function createChandelier(x, y, z, isDarkRoom = false) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
 
-  function update(dt) {
-    elapsed += dt;
-    particles.rotation.y = elapsed * 0.02;
-    particles.position.y = Math.sin(elapsed * 0.8) * 0.18;
-  }
+    const chain = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6),
+      mats.iron
+    );
+    chain.position.y = 1.6;
+    g.add(chain);
 
-  function resolveCollisions(pos, entityRadius = 0.45) {
-    // حدود الساحة الدائرية
-    const distFromCenter = Math.hypot(pos.x, pos.z);
-    const maxR = GAME_CONFIG.world.arenaRadius - entityRadius;
-    if (distFromCenter > maxR && distFromCenter > 0.0001) {
-      pos.x = (pos.x / distFromCenter) * maxR;
-      pos.z = (pos.z / distFromCenter) * maxR;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.1, 0.11, 8, 20),
+      isDarkRoom ? mats.iron : mats.gold
+    );
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring);
+
+    const candleGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.35, 6);
+    const tipGeo = new THREE.ConeGeometry(0.08, 0.22, 6);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const cx = Math.cos(a) * 2.1;
+      const cz = Math.sin(a) * 2.1;
+      const candle = new THREE.Mesh(candleGeo, mats.ivoryMarble);
+      candle.position.set(cx, 0.2, cz);
+      g.add(candle);
+
+      const tip = new THREE.Mesh(
+        tipGeo,
+        isDarkRoom ? mats.stainedMoon : mats.flameCore
+      );
+      tip.position.set(cx, 0.46, cz);
+      g.add(tip);
     }
 
-    // تصادم الأشجار والصخور
-    for (const col of colliders) {
-      const dx = pos.x - col.x;
-      const dz = pos.z - col.z;
-      const dist = Math.hypot(dx, dz);
-      const minDist = col.radius + entityRadius;
-      if (dist < minDist && dist > 0.0001) {
+    worldGroup.add(g);
+    return g;
+  }
+
+  const torchFlames = [];
+  const chandeliers = [];
+
+  // =========================================================================
+  // 1) الغرفة الأولى: القاعة الملكية الأولى (X: -17..+17, Z: +18..-22)
+  // =========================================================================
+  const r1W = 34;
+  const r1L = 40;
+  const r1CenterZ = -2;
+  const r1H = 13.5;
+
+  // أرضية رخامية منقوشة للغرفة الأولى
+  const tileGeo = new THREE.BoxGeometry(4, 0.2, 4);
+  for (let gx = -16; gx <= 12; gx += 4) {
+    for (let gz = -22; gz <= 14; gz += 4) {
+      const isDark = ((gx / 4 + gz / 4) & 1) === 0;
+      const tile = new THREE.Mesh(
+        tileGeo,
+        isDark ? mats.obsidian : mats.ivoryMarble
+      );
+      tile.position.set(gx + 2, -0.1, gz + 2);
+      worldGroup.add(tile);
+    }
+  }
+
+  // السجاد الملكي الأحمر وحوافه الذهبية
+  const r1Carpet = new THREE.Mesh(
+    new THREE.BoxGeometry(5.0, 0.05, 37.5),
+    mats.crimsonCarpet
+  );
+  r1Carpet.position.set(0, 0.025, -2.2);
+  worldGroup.add(r1Carpet);
+
+  for (const side of [-1, 1]) {
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.06, 37.5),
+      mats.gold
+    );
+    trim.position.set(side * 2.55, 0.03, -2.2);
+    worldGroup.add(trim);
+  }
+
+  // جدران الغرفة الأولى (الجنوبي، الشرقي، الغربي)
+  const southWall = new THREE.Mesh(
+    new THREE.BoxGeometry(r1W + 2, r1H, 1.6),
+    mats.stoneWall
+  );
+  southWall.position.set(0, r1H * 0.5, 18.5);
+  worldGroup.add(southWall);
+
+  for (const side of [-1, 1]) {
+    const sideWall = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, r1H, r1L + 1),
+      mats.stoneWall
+    );
+    sideWall.position.set(side * 17.5, r1H * 0.5, r1CenterZ);
+    worldGroup.add(sideWall);
+
+    // إفريز سفلي وعلوي مزخرف على الجدران الجانبية
+    const dado = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 2.2, r1L),
+      mats.stoneTrim
+    );
+    dado.position.set(side * 16.6, 1.1, r1CenterZ);
+    worldGroup.add(dado);
+
+    const cornice = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 1.0, r1L),
+      mats.gold
+    );
+    cornice.position.set(side * 16.5, r1H - 0.6, r1CenterZ);
+    worldGroup.add(cornice);
+
+    // دعامات حائطية ونوافذ زجاج ملون ومشاعل
+    for (let z = 12; z >= -18; z -= 10) {
+      const pilaster = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, r1H, 1.3),
+        mats.stoneTrim
+      );
+      pilaster.position.set(side * 16.55, r1H * 0.5, z);
+      worldGroup.add(pilaster);
+
+      // نافذة زجاج ملون قوطية عالية
+      const winFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 4.4, 2.5),
+        mats.gold
+      );
+      winFrame.position.set(side * 16.65, 7.6, z - 5);
+      worldGroup.add(winFrame);
+
+      const winGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(0.4, 3.9, 2.0),
+        mats.stainedCrimson
+      );
+      winGlass.position.set(side * 16.62, 7.6, z - 5);
+      worldGroup.add(winGlass);
+
+      torchFlames.push(
+        createWallTorch(side * 16.05, 4.2, z, side === -1 ? Math.PI / 2 : -Math.PI / 2)
+      );
+    }
+  }
+
+  // أعمدة داخلية للغرفة الأولى
+  for (const x of [-10.5, 10.5]) {
+    for (const z of [8, -4, -15]) {
+      createOrnatePillar(x, z, r1H - 0.8, false);
+    }
+  }
+
+  // سقف الغرفة الأولى المقبب مع العوارض والثريات
+  const r1Ceiling = new THREE.Mesh(
+    new THREE.BoxGeometry(r1W + 2, 0.9, r1L + 2),
+    mats.darkWood
+  );
+  r1Ceiling.position.set(0, r1H + 0.4, r1CenterZ);
+  worldGroup.add(r1Ceiling);
+
+  for (let z = 14; z >= -20; z -= 6.8) {
+    const beam = new THREE.Mesh(
+      new THREE.BoxGeometry(r1W, 1.1, 0.95),
+      mats.stoneTrim
+    );
+    beam.position.set(0, r1H - 0.45, z);
+    worldGroup.add(beam);
+  }
+
+  chandeliers.push(createChandelier(0, r1H - 3.2, 4, false));
+  chandeliers.push(createChandelier(0, r1H - 3.2, -11, false));
+
+  const r1Light1 = new THREE.PointLight(0xff9e44, 1.8, 34);
+  r1Light1.position.set(0, 8.5, 5);
+  worldGroup.add(r1Light1);
+
+  const r1Light2 = new THREE.PointLight(0xff7b54, 1.8, 34);
+  r1Light2.position.set(0, 8.5, -12);
+  worldGroup.add(r1Light2);
+
+  // تصادمات جدران الغرفة الأولى
+  addBoxCollider(-18, 18, 17.5, 19.5, "r1_south");
+  addBoxCollider(-18.5, -16.4, -23, 19, "r1_west");
+  addBoxCollider(16.4, 18.5, -23, 19, "r1_east");
+
+  // =========================================================================
+  // 2) الجدار الفاصل والبوابة الحديدية العملاقة (Z = -22)
+  // =========================================================================
+  // الجدار الأيسر والأيمن حول البوابة
+  const gateLeftWall = new THREE.Mesh(
+    new THREE.BoxGeometry(13.5, r1H + 1.5, 2.2),
+    mats.stoneWall
+  );
+  gateLeftWall.position.set(-10.5, (r1H + 1.5) * 0.5, -22.5);
+  worldGroup.add(gateLeftWall);
+
+  const gateRightWall = new THREE.Mesh(
+    new THREE.BoxGeometry(13.5, r1H + 1.5, 2.2),
+    mats.stoneWall
+  );
+  gateRightWall.position.set(10.5, (r1H + 1.5) * 0.5, -22.5);
+  worldGroup.add(gateRightWall);
+
+  // العتب العلوي فوق البوابة
+  const gateLint = new THREE.Mesh(
+    new THREE.BoxGeometry(8.2, 6.2, 2.4),
+    mats.stoneTrim
+  );
+  gateLint.position.set(0, 11.4, -22.5);
+  worldGroup.add(gateLint);
+
+  const gateArchGold = new THREE.Mesh(
+    new THREE.BoxGeometry(7.6, 0.55, 2.6),
+    mats.gold
+  );
+  gateArchGold.position.set(0, 8.3, -22.5);
+  worldGroup.add(gateArchGold);
+
+  // مصراعا البوابة الحديدية العملاقة
+  const gateGroup = new THREE.Group();
+  gateGroup.position.set(0, 0, -22.5);
+  worldGroup.add(gateGroup);
+
+  function buildGateLeaf(side) {
+    const leaf = new THREE.Group();
+    leaf.position.set(side * 3.55, 0, 0);
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(3.45, 8.1, 0.35),
+      mats.iron
+    );
+    frame.position.set(-side * 1.72, 4.05, 0);
+    leaf.add(frame);
+
+    // قضبان ذهبية عمودية وشعار البوابة
+    for (let i = 0; i < 4; i++) {
+      const bar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 7.8, 8),
+        mats.gold
+      );
+      bar.position.set(-side * (0.5 + i * 0.8), 4.05, 0.22);
+      leaf.add(bar);
+    }
+
+    const crest = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65, 0),
+      mats.gold
+    );
+    crest.position.set(-side * 2.9, 4.2, 0.28);
+    leaf.add(crest);
+
+    gateGroup.add(leaf);
+    return leaf;
+  }
+
+  const leftGateDoor = buildGateLeaf(-1);
+  const rightGateDoor = buildGateLeaf(1);
+
+  // ختم السحر المتوهج على البوابة
+  const gateSealRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.55, 24),
+    mats.runeLocked
+  );
+  gateSealRing.position.set(0, 4.2, -22.15);
+  worldGroup.add(gateSealRing);
+
+  // تصادمات الجدار الفاصل + تصادم البوابة القابل للفتح
+  addBoxCollider(-18, -3.5, -23.7, -21.3, "gate_wall_left");
+  addBoxCollider(3.5, 18, -23.7, -21.3, "gate_wall_right");
+  const gateDoorCollider = {
+    minX: -3.6,
+    maxX: 3.6,
+    minZ: -23.5,
+    maxZ: -21.5,
+    id: "iron_gate",
+    enabled: true
+  };
+  boxColliders.push(gateDoorCollider);
+
+  // =========================================================================
+  // 3) الغرفة الثانية: قاعة العرش المظلمة (X: -19..+19, Z: -23..-68)
+  // =========================================================================
+  const r2W = 38;
+  const r2L = 45;
+  const r2CenterZ = -45.5;
+  const r2H = 15.0;
+
+  for (let gx = -18; gx <= 14; gx += 4) {
+    for (let gz = -68; gz <= -24; gz += 4) {
+      const isDark = ((gx / 4 + gz / 4) & 1) === 0;
+      const tile = new THREE.Mesh(
+        tileGeo,
+        isDark ? mats.obsidian : mats.stoneTrim
+      );
+      tile.position.set(gx + 2, -0.1, gz + 2);
+      worldGroup.add(tile);
+    }
+  }
+
+  // بساط الغرفة الثانية المؤدي إلى العرش
+  const r2Carpet = new THREE.Mesh(
+    new THREE.BoxGeometry(5.4, 0.05, 41),
+    mats.crimsonCarpet
+  );
+  r2Carpet.position.set(0, 0.025, -44);
+  worldGroup.add(r2Carpet);
+
+  // جدران الغرفة الثانية
+  const northWall = new THREE.Mesh(
+    new THREE.BoxGeometry(r2W + 2, r2H, 1.8),
+    mats.stoneWall
+  );
+  northWall.position.set(0, r2H * 0.5, -68.5);
+  worldGroup.add(northWall);
+
+  for (const side of [-1, 1]) {
+    const r2SideWall = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, r2H, r2L + 2),
+      mats.stoneWall
+    );
+    r2SideWall.position.set(side * 19.5, r2H * 0.5, r2CenterZ);
+    worldGroup.add(r2SideWall);
+
+    for (let z = -28; z >= -64; z -= 12) {
+      const pilaster = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, r2H, 1.4),
+        mats.obsidian
+      );
+      pilaster.position.set(side * 18.5, r2H * 0.5, z);
+      worldGroup.add(pilaster);
+
+      const moonWin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 4.8, 2.3),
+        mats.stainedMoon
+      );
+      moonWin.position.set(side * 18.6, 8.5, z - 6);
+      worldGroup.add(moonWin);
+
+      torchFlames.push(
+        createWallTorch(side * 18.0, 4.5, z, side === -1 ? Math.PI / 2 : -Math.PI / 2)
+      );
+    }
+  }
+
+  // أعمدة الغرفة الثانية السوداء وتماثيل الغرغول
+  for (const x of [-11.5, 11.5]) {
+    for (const z of [-33, -46, -59]) {
+      createOrnatePillar(x, z, r2H - 1.0, true);
+    }
+  }
+
+  // منصة العرش في نهاية الغرفة الثانية
+  const dais1 = new THREE.Mesh(
+    new THREE.BoxGeometry(12, 0.5, 7),
+    mats.obsidian
+  );
+  dais1.position.set(0, 0.25, -64.5);
+  worldGroup.add(dais1);
+
+  const throneBack = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 5.4, 0.6),
+    mats.obsidian
+  );
+  throneBack.position.set(0, 3.2, -66.2);
+  worldGroup.add(throneBack);
+
+  const throneGoldTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(3.1, 5.7, 0.4),
+    mats.gold
+  );
+  throneGoldTrim.position.set(0, 3.2, -66.35);
+  worldGroup.add(throneGoldTrim);
+
+  const throneSeat = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 1.1, 1.8),
+    mats.crimsonCarpet
+  );
+  throneSeat.position.set(0, 1.05, -65.3);
+  worldGroup.add(throneSeat);
+
+  // سقف الغرفة الثانية وفتحات ضوء القمر
+  const r2Ceiling = new THREE.Mesh(
+    new THREE.BoxGeometry(r2W + 2, 0.9, r2L + 2),
+    mats.obsidian
+  );
+  r2Ceiling.position.set(0, r2H + 0.4, r2CenterZ);
+  worldGroup.add(r2Ceiling);
+
+  for (const z of [-36, -52]) {
+    const skylight = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.2, 0.3, 16),
+      mats.stainedMoon
+    );
+    skylight.position.set(0, r2H - 0.1, z);
+    worldGroup.add(skylight);
+  }
+
+  chandeliers.push(createChandelier(0, r2H - 3.5, -38, true));
+  chandeliers.push(createChandelier(0, r2H - 3.5, -54, true));
+
+  const r2Light1 = new THREE.PointLight(0xa855f7, 1.9, 38);
+  r2Light1.position.set(0, 9.5, -36);
+  worldGroup.add(r2Light1);
+
+  const r2Light2 = new THREE.PointLight(0xf43f5e, 1.9, 38);
+  r2Light2.position.set(0, 9.5, -56);
+  worldGroup.add(r2Light2);
+
+  // تصادمات الغرفة الثانية ومنصة العرش
+  addBoxCollider(-20.5, -18.4, -69, -23, "r2_west");
+  addBoxCollider(18.4, 20.5, -69, -23, "r2_east");
+  addBoxCollider(-20, 20, -69.5, -67.4, "r2_north");
+  addBoxCollider(-6.0, 6.0, -67.5, -61.2, "r2_throne_dais");
+
+  // =========================================================================
+  // 4) الأفخاخ التفاعلية (فخّان في الغرفة الأولى + فخّان في الغرفة الثانية)
+  // =========================================================================
+  const traps = [];
+
+  // --- أ) فخاخ الأشواك الأرضية في الغرفة الأولى (2 فخ) ---
+  function createFloorSpikeTrap(x, z, phaseOffset) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const width = 4.6;
+    const depth = 3.2;
+
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.08, depth),
+      mats.iron
+    );
+    plate.position.y = 0.04;
+    group.add(plate);
+
+    const borderMat = new THREE.MeshBasicMaterial({
+      color: 0x64748b
+    });
+    const border = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.25, 0.06, depth + 0.25),
+      borderMat
+    );
+    border.position.y = 0.03;
+    group.add(border);
+
+    const spikesGroup = new THREE.Group();
+    spikesGroup.position.y = -1.2;
+    group.add(spikesGroup);
+
+    const spikeGeo = new THREE.ConeGeometry(0.16, 1.45, 6);
+    for (let sx = -1.8; sx <= 1.81; sx += 0.9) {
+      for (let sz = -1.1; sz <= 1.11; sz += 1.1) {
+        const spike = new THREE.Mesh(spikeGeo, mats.steelBlade);
+        spike.position.set(sx, 0.72, sz);
+        spikesGroup.add(spike);
+      }
+    }
+
+    worldGroup.add(group);
+    traps.push({
+      type: "spikes",
+      label: "فخ الأشواك الأرضية",
+      x,
+      z,
+      halfW: width * 0.48,
+      halfD: depth * 0.48,
+      phaseOffset,
+      spikesGroup,
+      borderMat,
+      damage: GAME_CONFIG.palace.traps.spikeDamage
+    });
+  }
+
+  createFloorSpikeTrap(0, -5.5, 0.0);
+  createFloorSpikeTrap(0, -15.5, 2.0);
+
+  // --- ب) فخاخ قاذفات اللهب الجدارية في الغرفة الأولى (2 فخ مزدوج) ---
+  function createWallFlameTrap(z, phaseOffset) {
+    const group = new THREE.Group();
+    group.position.set(0, 1.15, z);
+
+    const beams = [];
+    const nozzles = [];
+    for (const side of [-1, 1]) {
+      const nozzle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.75, 0.75),
+        mats.gold
+      );
+      nozzle.position.set(side * 9.6, 0, 0);
+      group.add(nozzle);
+      nozzles.push(nozzle);
+
+      const jetLen = 9.0;
+      const jet = new THREE.Mesh(
+        new THREE.ConeGeometry(0.62, jetLen, 10, 1, true),
+        mats.flameOuter
+      );
+      jet.rotation.z = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+      jet.position.set(side * (9.2 - jetLen * 0.5), 0, 0);
+      jet.visible = false;
+      group.add(jet);
+      beams.push(jet);
+    }
+
+    worldGroup.add(group);
+    traps.push({
+      type: "flames",
+      label: "فخ قاذفات اللهب",
+      x: 0,
+      z,
+      halfW: 9.2,
+      halfD: 0.95,
+      phaseOffset,
+      beams,
+      nozzles,
+      damage: GAME_CONFIG.palace.traps.flameDamage
+    });
+  }
+
+  createWallFlameTrap(-9.5, 0.6);
+  createWallFlameTrap(-18.5, 2.8);
+
+  // --- ج) فخاخ المناشير الدوّارة في الغرفة الثانية (2 فخ) ---
+  function createSpinningSawTrap(z, phaseOffset, speedMult = 1.0) {
+    const group = new THREE.Group();
+    group.position.set(0, 0, z);
+
+    const track = new THREE.Mesh(
+      new THREE.BoxGeometry(22.0, 0.07, 0.65),
+      mats.obsidian
+    );
+    track.position.y = 0.035;
+    group.add(track);
+
+    const trackGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(21.8, 0.08, 0.14),
+      mats.runeLocked
+    );
+    trackGlow.position.y = 0.04;
+    group.add(trackGlow);
+
+    const sawPivot = new THREE.Group();
+    sawPivot.position.set(0, 0.95, 0);
+    group.add(sawPivot);
+
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.35, 1.35, 0.14, 18),
+      mats.steelBlade
+    );
+    disc.rotation.x = Math.PI / 2;
+    sawPivot.add(disc);
+
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.38, 0.22, 12),
+      mats.gold
+    );
+    hub.rotation.x = Math.PI / 2;
+    sawPivot.add(hub);
+
+    const toothGeo = new THREE.ConeGeometry(0.2, 0.45, 4);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const tooth = new THREE.Mesh(toothGeo, mats.steelBlade);
+      tooth.position.set(Math.cos(a) * 1.45, Math.sin(a) * 1.45, 0);
+      tooth.rotation.z = a - Math.PI / 2;
+      sawPivot.add(tooth);
+    }
+
+    worldGroup.add(group);
+    traps.push({
+      type: "saw",
+      label: "فخ المنشار الدوّار",
+      z,
+      radius: 1.55,
+      amplitude: 9.8,
+      speedMult,
+      phaseOffset,
+      sawPivot,
+      damage: GAME_CONFIG.palace.traps.sawDamage
+    });
+  }
+
+  createSpinningSawTrap(-35.0, 0.0, 1.35);
+  createSpinningSawTrap(-49.0, Math.PI, 1.6);
+
+  // --- د) فخاخ البندول القاطع في الغرفة الثانية (2 فخ) ---
+  function createPendulumTrap(z, phaseOffset) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, r2H - 0.5, z);
+
+    const chainLen = r2H - 1.9;
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.09, chainLen, 8),
+      mats.iron
+    );
+    rod.position.y = -chainLen * 0.5;
+    pivot.add(rod);
+
+    const blade = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.3, 2.3, 0.16, 16, 1, false, Math.PI * 0.15, Math.PI * 0.7),
+      mats.steelBlade
+    );
+    blade.rotation.x = Math.PI / 2;
+    blade.position.y = -chainLen;
+    pivot.add(blade);
+
+    const edge = new THREE.Mesh(
+      new THREE.TorusGeometry(2.3, 0.07, 6, 16, Math.PI * 0.7),
+      mats.gold
+    );
+    edge.rotation.z = Math.PI * 0.15;
+    edge.position.y = -chainLen;
+    pivot.add(edge);
+
+    worldGroup.add(pivot);
+    traps.push({
+      type: "pendulum",
+      label: "فخ البندول القاطع",
+      z,
+      chainLen,
+      phaseOffset,
+      pivot,
+      damage: GAME_CONFIG.palace.traps.pendulumDamage
+    });
+  }
+
+  createPendulumTrap(-42.0, 0.0);
+  createPendulumTrap(-56.0, 1.57);
+
+  // =========================================================================
+  // 5) حالة البوابة والتحديث وحل التصادمات
+  // =========================================================================
+  let gateTargetOpen = false;
+  let gateOpenProgress = 0;
+  let elapsedTime = 0;
+
+  function setGateOpen(isOpen) {
+    gateTargetOpen = Boolean(isOpen);
+    gateSealRing.material = gateTargetOpen ? mats.runeUnlocked : mats.runeLocked;
+  }
+
+  function resolveCollisions(pos, entityRadius = 0.6) {
+    if (!pos) return;
+
+    // 1. تصادم الأعمدة الأسطوانية
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      const dx = pos.x - c.x;
+      const dz = pos.z - c.z;
+      const minDist = c.radius + entityRadius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist && distSq > 1e-6) {
+        const dist = Math.sqrt(distSq);
         const push = (minDist - dist) / dist;
         pos.x += dx * push;
         pos.z += dz * push;
       }
     }
+
+    // 2. تصادم الجدران والبوابة والمنصة
+    for (let i = 0; i < boxColliders.length; i++) {
+      const b = boxColliders[i];
+      if (!b.enabled) continue;
+
+      const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+      const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+      const dx = pos.x - closestX;
+      const dz = pos.z - closestZ;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq < entityRadius * entityRadius) {
+        if (distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          const overlap = entityRadius - dist;
+          pos.x += (dx / dist) * overlap;
+          pos.z += (dz / dist) * overlap;
+        } else {
+          // في حال كان المركز داخل الصندوق
+          const leftPen = Math.abs(pos.x - b.minX);
+          const rightPen = Math.abs(b.maxX - pos.x);
+          const topPen = Math.abs(pos.z - b.minZ);
+          const botPen = Math.abs(b.maxZ - pos.z);
+          const minPen = Math.min(leftPen, rightPen, topPen, botPen);
+          if (minPen === leftPen) pos.x = b.minX - entityRadius;
+          else if (minPen === rightPen) pos.x = b.maxX + entityRadius;
+          else if (minPen === topPen) pos.z = b.minZ - entityRadius;
+          else pos.z = b.maxZ + entityRadius;
+        }
+      }
+    }
+  }
+
+  function updateTraps(dt, playerPos, onHitPlayer) {
+    elapsedTime += dt;
+
+    // تحريك البوابة الحديدية بسلاسة عند الفتح أو الإغلاق
+    const target = gateTargetOpen ? 1 : 0;
+    gateOpenProgress += (target - gateOpenProgress) * Math.min(1, dt * 3.2);
+    const swingAngle = gateOpenProgress * (Math.PI * 0.48);
+    leftGateDoor.rotation.y = swingAngle;
+    rightGateDoor.rotation.y = -swingAngle;
+    gateSealRing.rotation.z += dt * (gateTargetOpen ? 1.8 : -0.9);
+    gateSealRing.visible = gateOpenProgress < 0.92;
+    gateDoorCollider.enabled = gateOpenProgress < 0.78;
+
+    // وميض المشاعل ودوران الثريات الخفيف
+    for (let i = 0; i < torchFlames.length; i++) {
+      const f = torchFlames[i];
+      const pulse = 0.88 + Math.sin(elapsedTime * 11 + i * 1.7) * 0.18;
+      f.scale.set(pulse, 0.9 + Math.cos(elapsedTime * 14 + i) * 0.2, pulse);
+    }
+    for (let i = 0; i < chandeliers.length; i++) {
+      chandeliers[i].rotation.y += dt * 0.18;
+    }
+
+    // تحديث جميع الأفخاخ وفحص إصابة اللاعب
+    for (let i = 0; i < traps.length; i++) {
+      const t = traps[i];
+
+      if (t.type === "spikes") {
+        const cycle = (elapsedTime + t.phaseOffset) % 4.0;
+        let spikeY = -1.25;
+        let isDangerous = false;
+
+        if (cycle < 1.6) {
+          t.borderMat.color.setHex(0x475569);
+          spikeY = -1.25;
+        } else if (cycle < 2.6) {
+          // مرحلة التحذير
+          const warnPulse = Math.sin(elapsedTime * 22) > 0;
+          t.borderMat.color.setHex(warnPulse ? 0xff4500 : 0xffbe0b);
+          spikeY = -0.95;
+        } else {
+          // مرحلة الاندفاع القاتل
+          t.borderMat.color.setHex(0xff1e42);
+          const extend = Math.min(1, (cycle - 2.6) / 0.14);
+          spikeY = -1.25 + extend * 1.25;
+          isDangerous = true;
+        }
+
+        t.spikesGroup.position.y = spikeY;
+
+        if (
+          isDangerous &&
+          playerPos &&
+          playerPos.y < 1.1 &&
+          Math.abs(playerPos.x - t.x) <= t.halfW &&
+          Math.abs(playerPos.z - t.z) <= t.halfD
+        ) {
+          onHitPlayer?.(t.damage, t.label, t.x, t.z);
+        }
+      } else if (t.type === "flames") {
+        const cycle = (elapsedTime + t.phaseOffset) % 4.4;
+        let active = false;
+
+        if (cycle < 1.8) {
+          for (const b of t.beams) b.visible = false;
+        } else if (cycle < 2.8) {
+          // تحذير بالشرر قبل إطلاق اللهب
+          for (const b of t.beams) {
+            b.visible = true;
+            b.scale.set(0.35, 0.25, 0.35);
+          }
+        } else {
+          active = true;
+          const flicker = 0.92 + Math.sin(elapsedTime * 28) * 0.16;
+          for (const b of t.beams) {
+            b.visible = true;
+            b.scale.set(flicker, 1.0, flicker);
+          }
+        }
+
+        if (
+          active &&
+          playerPos &&
+          playerPos.y < 1.9 &&
+          Math.abs(playerPos.x - t.x) <= t.halfW &&
+          Math.abs(playerPos.z - t.z) <= t.halfD
+        ) {
+          onHitPlayer?.(t.damage, t.label, t.x, t.z);
+        }
+      } else if (t.type === "saw") {
+        const sawX = Math.sin(elapsedTime * t.speedMult + t.phaseOffset) * t.amplitude;
+        t.sawPivot.position.x = sawX;
+        t.sawPivot.rotation.z -= dt * 15;
+
+        if (playerPos && playerPos.y < 1.65) {
+          const dx = playerPos.x - sawX;
+          const dz = playerPos.z - t.z;
+          if (dx * dx + dz * dz <= t.radius * t.radius) {
+            onHitPlayer?.(t.damage, t.label, sawX, t.z);
+          }
+        }
+      } else if (t.type === "pendulum") {
+        const angle = Math.sin(elapsedTime * 2.15 + t.phaseOffset) * 0.88;
+        t.pivot.rotation.z = angle;
+
+        const bladeX = Math.sin(angle) * t.chainLen;
+        const bladeY = r2H - 0.5 - Math.cos(angle) * t.chainLen;
+
+        if (
+          playerPos &&
+          Math.abs(playerPos.z - t.z) <= 1.15 &&
+          Math.abs(playerPos.x - bladeX) <= 2.05 &&
+          playerPos.y <= bladeY + 1.1
+        ) {
+          onHitPlayer?.(t.damage, t.label, bladeX, t.z);
+        }
+      }
+    }
+  }
+
+  function update(dt) {
+    // في حال استُدعيت update(dt) مباشرة من main.js بدون تمرير اللاعب
+    updateTraps(dt, null, null);
   }
 
   return {
-    update,
-    resolveCollisions,
     colliders,
+    boxColliders,
+    resolveCollisions,
+    update,
+    updateTraps,
+    setGateOpen,
+    isGateOpen: () => gateTargetOpen
   };
 }
+
+export const createPalaceWorld = createForestWorld;
