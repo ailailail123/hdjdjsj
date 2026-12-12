@@ -1,17 +1,18 @@
 // =========================================
 // src/character.js
-// تحميل مجسم الشخصية الخارجي (.glb) مع دعم ضغط Draco
-// وربطه بالحركة، السيف، الدروع، والحقيبة
+// تحميل مجسم الشخصية الخارجي (.glb) مع دعم ضغط Draco و Meshopt
+// وحساب الأبعاد بدقة وتشخيص أي خطأ في الملف مباشرة على الشاشة
 // =========================================
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GAME_CONFIG } from "./config.js";
 
 const MODEL_PATH = "./assets/character.glb";
 const TARGET_HEIGHT = 1.75;
-const FRONT_Y_OFFSET = 0;
+const FRONT_Y_OFFSET = 0; // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
@@ -24,7 +25,7 @@ export function createAnimeCharacter(scene, state) {
   const modelContainer = new THREE.Group();
   bodyPivot.add(modelContainer);
 
-  // مجسم مؤقت أثناء تحميل ملف character.glb
+  // مجسم مؤقت يظهر فقط لحين اكتمال تحميل character.glb
   const fallbackCharacter = new THREE.Group();
   const bodyMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 0.85, 8, 16),
@@ -119,11 +120,25 @@ export function createAnimeCharacter(scene, state) {
   const attackAnimDuration = 0.28;
   let walkCycle = 0;
 
-  function setStatus(message, pct = null) {
-    const fill = document.getElementById("loading-bar-fill");
-    const txt = document.getElementById("loading-text");
-    if (pct !== null && fill) fill.style.width = `${pct}%`;
-    if (txt && message) txt.textContent = message;
+  // بطاقة تشخيص تظهر فقط إذا تعذّر تحميل character.glb
+  function showGlbDiagnostic(msg) {
+    let box = document.getElementById("glb-diagnostic-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "glb-diagnostic-box";
+      box.style.cssText =
+        "position:fixed;bottom:165px;left:50%;transform:translateX(-50%);z-index:150;" +
+        "background:rgba(127,29,29,0.95);color:#fff;border:1px solid #fca5a5;" +
+        "border-radius:12px;padding:10px 14px;font-size:13px;max-width:90vw;text-align:center;direction:rtl;";
+      document.body.appendChild(box);
+    }
+    box.textContent = msg;
+    box.style.display = "block";
+  }
+
+  function hideGlbDiagnostic() {
+    const box = document.getElementById("glb-diagnostic-box");
+    if (box) box.style.display = "none";
   }
 
   function findRightHandBone(loadedScene) {
@@ -148,6 +163,8 @@ export function createAnimeCharacter(scene, state) {
 
   function configureMaterials(obj) {
     if (!obj.isMesh) return;
+    obj.visible = true;
+    obj.frustumCulled = false;
     obj.castShadow = true;
     obj.receiveShadow = true;
 
@@ -157,8 +174,50 @@ export function createAnimeCharacter(scene, state) {
       if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
       if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
       mat.side = THREE.DoubleSide;
+      if (mat.opacity === 0) mat.opacity = 1;
       mat.needsUpdate = true;
     }
+  }
+
+  function computeMeshOnlyBox(object3D) {
+    const box = new THREE.Box3();
+    object3D.updateMatrixWorld(true);
+    object3D.traverse((child) => {
+      if (child.isMesh && child.geometry) {
+        child.geometry.computeBoundingBox();
+        if (child.geometry.boundingBox) {
+          const childBox = child.geometry.boundingBox.clone();
+          childBox.applyMatrix4(child.matrixWorld);
+          box.union(childBox);
+        }
+      }
+    });
+    return box;
+  }
+
+  function applyModelScaleAndGround(model) {
+    model.rotation.y = FRONT_Y_OFFSET;
+    const box = computeMeshOnlyBox(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const scaleFactor =
+      size.y > 0.0001
+        ? TARGET_HEIGHT / size.y
+        : maxDim > 0.0001
+        ? TARGET_HEIGHT / maxDim
+        : 1;
+
+    model.scale.setScalar(scaleFactor);
+
+    const scaledBox = computeMeshOnlyBox(model);
+    const scaledCenter = new THREE.Vector3();
+    scaledBox.getCenter(scaledCenter);
+
+    model.position.x = -scaledCenter.x;
+    model.position.z = -scaledCenter.z;
+    model.position.y = -scaledBox.min.y;
   }
 
   function setupAnimations(gltf) {
@@ -209,72 +268,90 @@ export function createAnimeCharacter(scene, state) {
     activeAction = nextAction;
   }
 
-  function applyModelScaleAndGround(model) {
-    model.rotation.y = FRONT_Y_OFFSET;
-    model.updateMatrixWorld(true);
+  async function verifyAndLoadCharacter() {
+    try {
+      const response = await fetch(MODEL_PATH);
+      if (!response.ok) {
+        showGlbDiagnostic(
+          `ملف الشخصية غير موجود (${response.status}) في المسار: ${MODEL_PATH} — تأكد من اسم الملف داخل مجلد assets`
+        );
+        return;
+      }
 
-    const box = new THREE.Box3().setFromObject(model);
-    const size = new THREE.Vector3();
-    box.getSize(size);
+      const buffer = await response.arrayBuffer();
+      const header = new Uint8Array(buffer.slice(0, 4));
+      const sig = String.fromCharCode(...header);
 
-    const scaleFactor = size.y > 0.0001 ? TARGET_HEIGHT / size.y : 1;
-    model.scale.setScalar(scaleFactor);
-    model.updateMatrixWorld(true);
+      if (header[0] === 0x50 && header[1] === 0x4b) {
+        showGlbDiagnostic(
+          "تنبيه: الملف المرفوع هو ملف ZIP أُعيدت تسميته إلى character.glb! حمّل صيغة GLB مباشرة من Sketchfab أو فك الضغط."
+        );
+        return;
+      }
 
-    const scaledBox = new THREE.Box3().setFromObject(model);
-    const scaledCenter = new THREE.Vector3();
-    scaledBox.getCenter(scaledCenter);
+      if (sig.startsWith("<")) {
+        showGlbDiagnostic(
+          "تنبيه: المسار أرجع صفحة HTML بدلاً من ملف المجسم — تحقق من وجود assets/character.glb"
+        );
+        return;
+      }
 
-    model.position.x = -scaledCenter.x;
-    model.position.z = -scaledCenter.z;
-    model.position.y = -scaledBox.min.y;
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/");
+
+      const loader = new GLTFLoader();
+      loader.setDRACOLoader(dracoLoader);
+      try {
+        loader.setMeshoptDecoder(MeshoptDecoder);
+      } catch (_) {}
+
+      loader.parse(
+        buffer,
+        "./assets/",
+        (gltf) => {
+          const model = gltf.scene;
+          let meshCount = 0;
+          model.traverse((obj) => {
+            if (obj.isMesh) meshCount++;
+            configureMaterials(obj);
+          });
+
+          if (meshCount === 0) {
+            showGlbDiagnostic("تم فتح ملف character.glb لكنه لا يحتوي على أي مجسمات مرئية (0 Meshes).");
+            return;
+          }
+
+          applyModelScaleAndGround(model);
+
+          modelContainer.remove(fallbackCharacter);
+          loadedModel = model;
+          modelContainer.add(loadedModel);
+
+          rightHandBone = findRightHandBone(loadedModel);
+          if (rightHandBone) {
+            swordGroup.position.set(0, 0.06, 0.02);
+            swordGroup.rotation.set(Math.PI * 0.45, 0, 0);
+            rightHandBone.add(swordGroup);
+            fallbackSwordMount.visible = false;
+          } else {
+            fallbackSwordMount.visible = true;
+          }
+
+          setupAnimations(gltf);
+          updateEquipmentVisuals(state);
+          hideGlbDiagnostic();
+        },
+        (err) => {
+          const reason = err && err.message ? err.message : String(err || "خطأ غير معروف");
+          showGlbDiagnostic(`فشل قراءة مجسم character.glb: ${reason}`);
+        }
+      );
+    } catch (err) {
+      showGlbDiagnostic(`خطأ أثناء جلب ملف الشخصية: ${err.message || err}`);
+    }
   }
 
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/");
-
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(dracoLoader);
-
-  loader.load(
-    MODEL_PATH,
-    (gltf) => {
-      const model = gltf.scene;
-      model.traverse(configureMaterials);
-      applyModelScaleAndGround(model);
-
-      modelContainer.remove(fallbackCharacter);
-      loadedModel = model;
-      modelContainer.add(loadedModel);
-
-      rightHandBone = findRightHandBone(loadedModel);
-      if (rightHandBone) {
-        swordGroup.position.set(0, 0.06, 0.02);
-        swordGroup.rotation.set(Math.PI * 0.45, 0, 0);
-        rightHandBone.add(swordGroup);
-        fallbackSwordMount.visible = false;
-      } else {
-        fallbackSwordMount.visible = true;
-      }
-
-      setupAnimations(gltf);
-      updateEquipmentVisuals(state);
-      setStatus("تم تحميل الشخصية بنجاح", 100);
-    },
-    (xhr) => {
-      if (xhr && xhr.total > 0) {
-        const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-        setStatus(`جاري تحميل مجسم الشخصية... ${pct}%`, pct);
-      } else {
-        setStatus("جاري تحميل مجسم الشخصية...");
-      }
-    },
-    (err) => {
-      const reason = err && err.message ? err.message : String(err || "خطأ غير معروف");
-      console.error("فشل تحميل GLB:", err);
-      setStatus(`تعذر تحميل المجسم (${reason})`, 100);
-    }
-  );
+  verifyAndLoadCharacter();
 
   function setBodyProportions(bustScale = 1.0, gluteScale = 1.0) {
     if (!loadedModel) return;
