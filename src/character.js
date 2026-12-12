@@ -1,7 +1,7 @@
 // =========================================
 // src/character.js
-// تحميل مجسم الشخصية الخارجي (.glb) واكتشاف مساره تلقائياً
-// مع تحسين الذاكرة والصور للآيباد وحذف الخلفية المدمجة
+// تحميل مجسم ماكيما (.glb) مع تنظيف الخلفية والأرضية هندسياً
+// وإصلاح الألوان والحدود الخارجية (Outline) وتفعيل الحركة البرمجية
 // =========================================
 
 import * as THREE from "three";
@@ -17,16 +17,16 @@ const INITIAL_PATHS = [
 ];
 
 const TARGET_HEIGHT = 1.75;
-const FRONT_Y_OFFSET = 0; // غيّرها إلى Math.PI إذا كانت الشخصية تعطي ظهرها للكاميرا
-const MAX_TEXTURE_SIZE = 512; // الحد الأقصى لدقة الصور لحماية ذاكرة الآيباد
+const FRONT_Y_OFFSET = 0; // الشخصية تواجه الكاميرا بشكل صحيح
+const MAX_TEXTURE_SIZE = 1024; // دقة عالية واضحة مع حماية ذاكرة الآيباد
 
 export function createAnimeCharacter(scene, state) {
   const root = new THREE.Group();
   root.position.set(0, 0, 0);
   scene.add(root);
 
-  // إضاءة محيطية مرافقة للشخصية حتى تظهر خامات Sketchfab بوضوح في المشهد الليلي
-  const charLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.35);
+  // إضاءة محيطية مرافقة للشخصية
+  const charLight = new THREE.HemisphereLight(0xffffff, 0x475569, 1.5);
   charLight.position.set(0, 3, 0);
   root.add(charLight);
 
@@ -43,7 +43,6 @@ export function createAnimeCharacter(scene, state) {
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
   );
   bodyMesh.position.y = 0.78;
-  bodyMesh.castShadow = true;
   fallbackCharacter.add(bodyMesh);
 
   const headMesh = new THREE.Mesh(
@@ -51,19 +50,11 @@ export function createAnimeCharacter(scene, state) {
     new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
   );
   headMesh.position.y = 1.48;
-  headMesh.castShadow = true;
   fallbackCharacter.add(headMesh);
-
-  const hairMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.195, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.55 })
-  );
-  hairMesh.position.set(0, 1.52, -0.03);
-  fallbackCharacter.add(hairMesh);
 
   modelContainer.add(fallbackCharacter);
 
-  // السيف
+  // السيف مضبوط على موضع اليد اليمنى لماكيما
   const swordGroup = new THREE.Group();
   const gripMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.015, 0.18, 12),
@@ -88,7 +79,7 @@ export function createAnimeCharacter(scene, state) {
     metalness: 0.88,
     roughness: 0.18,
     emissive: 0x38bdf8,
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.25,
   });
 
   const bladeMesh = new THREE.Mesh(
@@ -96,12 +87,11 @@ export function createAnimeCharacter(scene, state) {
     bladeMat
   );
   bladeMesh.position.y = 0.53;
-  bladeMesh.castShadow = true;
   swordGroup.add(bladeMesh);
 
   const fallbackSwordMount = new THREE.Group();
-  fallbackSwordMount.position.set(-0.34, 1.05, 0.22);
-  fallbackSwordMount.rotation.set(Math.PI * 0.35, 0, 0);
+  fallbackSwordMount.position.set(-0.38, 0.92, 0.08);
+  fallbackSwordMount.rotation.set(Math.PI * 0.42, 0.08, -0.22);
   bodyPivot.add(fallbackSwordMount);
   fallbackSwordMount.add(swordGroup);
 
@@ -128,8 +118,9 @@ export function createAnimeCharacter(scene, state) {
   let rightHandBone = null;
 
   let attackAnimTimer = 0;
-  const attackAnimDuration = 0.28;
+  const attackAnimDuration = 0.32;
   let walkCycle = 0;
+  let idleCycle = 0;
 
   const processedTextures = new WeakSet();
 
@@ -185,6 +176,7 @@ export function createAnimeCharacter(scene, state) {
 
     const img = tex.image;
     if (img && img.width && img.height) {
+      // تصغير الصور فقط إذا كانت أكبر من 1024 لحماية ذاكرة الآيباد دون التأثير على الألوان
       if (img.width > MAX_TEXTURE_SIZE || img.height > MAX_TEXTURE_SIZE) {
         const scale = MAX_TEXTURE_SIZE / Math.max(img.width, img.height);
         const targetW = Math.max(1, Math.round(img.width * scale));
@@ -212,25 +204,83 @@ export function createAnimeCharacter(scene, state) {
     tex.needsUpdate = true;
   }
 
-  function disposeObjectResources(obj) {
-    if (obj.geometry) {
-      obj.geometry.dispose();
+  // حذف الخلفية والأرضية المدمجة بناءً على شكلها الهندسي (المسطّح أو العريض جداً)
+  function removeBackdropAndFloorMeshes(model) {
+    model.updateMatrixWorld(true);
+    const meshes = [];
+    model.traverse((obj) => {
+      if (obj.isMesh || obj.isSkinnedMesh) {
+        meshes.push(obj);
+      }
+    });
+
+    if (meshes.length <= 1) return;
+
+    const metrics = meshes.map((mesh) => {
+      const box = new THREE.Box3().setFromObject(mesh);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      return { mesh, size };
+    });
+
+    const tallestY = Math.max(...metrics.map((m) => m.size.y), 0.001);
+    const toRemove = [];
+
+    for (const { mesh, size } of metrics) {
+      const minDim = Math.min(size.x, size.y, size.z);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.0001);
+      const flatness = minDim / maxDim;
+
+      // 1. أي مجسم مسطّح كالورقة (مثل اللوحة الخلفية أو الأرضية الدائرية)
+      const isFlatPlane = flatness < 0.04;
+      // 2. أي مجسم أعرض من طول الشخصية (خلفية أو أرضية كبيرة)
+      const isTooWide = size.x > tallestY * 1.15 || size.z > tallestY * 1.15;
+
+      if (isFlatPlane || isTooWide) {
+        toRemove.push(mesh);
+      }
     }
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (const mat of mats) {
-      if (!mat) continue;
-      for (const key of Object.keys(mat)) {
-        const val = mat[key];
-        if (val && val.isTexture) {
-          if (val.image && typeof val.image.close === "function") {
-            try {
-              val.image.close();
-            } catch (_) {}
+
+    // أمان: لا تحذف كل المجسمات أبداً
+    if (toRemove.length === 0 || toRemove.length >= meshes.length) return;
+
+    const removeSet = new Set(toRemove);
+    const keptTextures = new Set();
+
+    // جمع الصور المستخدمة في أجزاء الشخصية المتبقية حتى لا تُحذف بالخطأ
+    for (const mesh of meshes) {
+      if (removeSet.has(mesh)) continue;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        for (const key of Object.keys(mat)) {
+          if (mat[key] && mat[key].isTexture) {
+            keptTextures.add(mat[key]);
           }
-          val.dispose();
         }
       }
-      mat.dispose();
+    }
+
+    // حذف الخلفية والأرضية وتفريغ ذاكرتهما
+    for (const mesh of toRemove) {
+      if (mesh.parent) mesh.parent.remove(mesh);
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        for (const key of Object.keys(mat)) {
+          const tex = mat[key];
+          if (tex && tex.isTexture && !keptTextures.has(tex)) {
+            if (tex.image && typeof tex.image.close === "function") {
+              try {
+                tex.image.close();
+              } catch (_) {}
+            }
+            tex.dispose();
+          }
+        }
+        mat.dispose();
+      }
     }
   }
 
@@ -238,22 +288,42 @@ export function createAnimeCharacter(scene, state) {
     if (!obj.isMesh && !obj.isSkinnedMesh) return;
     obj.visible = true;
     obj.frustumCulled = false;
-    // تعطيل حساب الظلال الثقيلة على المجسم عالي التفاصيل لحماية معالج الآيباد
     obj.castShadow = false;
     obj.receiveShadow = false;
+
+    // إزالة ألوان النقاط السوداء الناتجة عن تصدير FBX إن وُجدت
+    if (obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color) {
+      const colAttr = obj.geometry.attributes.color;
+      let sum = 0;
+      const sampleCount = Math.min(colAttr.count, 30);
+      for (let i = 0; i < sampleCount; i++) {
+        sum += colAttr.getX(i) + colAttr.getY(i) + colAttr.getZ(i);
+      }
+      if (sampleCount > 0 && sum / (sampleCount * 3) < 0.15) {
+        obj.geometry.deleteAttribute("color");
+      }
+    }
 
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
       if (!mat) continue;
-      if (mat.map) optimizeTextureForMobile(mat.map, true);
+
+      if (mat.map) {
+        optimizeTextureForMobile(mat.map, true);
+        // ضمان ظهور ألوان الصورة كاملة دون تعتيم
+        if (mat.color) mat.color.setHex(0xffffff);
+      }
       if (mat.emissiveMap) optimizeTextureForMobile(mat.emissiveMap, true);
       if (mat.normalMap) optimizeTextureForMobile(mat.normalMap, false);
       if (mat.roughnessMap) optimizeTextureForMobile(mat.roughnessMap, false);
       if (mat.metalnessMap) optimizeTextureForMobile(mat.metalnessMap, false);
 
-      mat.side = THREE.DoubleSide;
+      // ملاحظة حاسمة: نحافظ على mat.side الأصلي للمجسم ولا نغيّره إلى DoubleSide
+      // لأن غلاف الحدود الخارجية للأنمي (Outline) أسود ومصمم ليُرى من الخلف فقط (FrontSide)!
+      mat.toneMapped = false;
+
       if (typeof mat.metalness === "number" && mat.metalness > 0.7) {
-        mat.metalness = 0.35;
+        mat.metalness = 0.25;
       }
       if (mat.transparent && mat.opacity === 0) {
         mat.opacity = 1;
@@ -443,26 +513,13 @@ export function createAnimeCharacter(scene, state) {
         buffer,
         baseFolder,
         (gltf) => {
-          buffer = null; // تحرير الذاكرة المؤقتة للملف
+          buffer = null;
           const model = gltf.scene;
 
-          // 1. اكتشاف وحذف الخلفية والأرضية المدمجة (object_0 و object_1) قبل القياس والعرض
-          const allMeshes = [];
-          model.traverse((obj) => {
-            if (obj.isMesh || obj.isSkinnedMesh) allMeshes.push(obj);
-          });
+          // 1. حذف اللوحة الخلفية والأرضية المدمجة هندسياً قبل القياس والتوسيط
+          removeBackdropAndFloorMeshes(model);
 
-          if (allMeshes.length >= 4) {
-            for (const mesh of allMeshes) {
-              const lowerName = (mesh.name || "").toLowerCase();
-              if (lowerName === "object_0" || lowerName === "object_1") {
-                if (mesh.parent) mesh.parent.remove(mesh);
-                disposeObjectResources(mesh);
-              }
-            }
-          }
-
-          // 2. ضغط وتصغير صور الخامات المتبقية للشخصية فقط
+          // 2. ضبط الخامات والألوان دون إغلاق الحدود الخارجية للأنمي
           let meshCount = 0;
           model.traverse((obj) => {
             if (obj.isMesh || obj.isSkinnedMesh) meshCount++;
@@ -478,6 +535,7 @@ export function createAnimeCharacter(scene, state) {
             return;
           }
 
+          // 3. توسيط ماكيما وحدها وضبط طولها على 1.75m فوق الأرض مباشرة
           normalizeAndCenterModel(model);
 
           modelContainer.remove(fallbackCharacter);
@@ -502,7 +560,7 @@ export function createAnimeCharacter(scene, state) {
           if (fill) fill.style.width = "100%";
 
           updatePill(
-            `تم تفعيل مجسم ماكيما بنجاح (${meshCount} أجزاء محسّنة)`,
+            `تم تفعيل ماكيما بالألوان الكاملة (${meshCount} أجزاء)`,
             false,
             3500
           );
@@ -545,7 +603,7 @@ export function createAnimeCharacter(scene, state) {
       bladeMat.color.setHex(weaponItem.bladeColor || 0xe2e8f0);
       bladeMat.emissive.setHex(weaponItem.glowColor || 0x38bdf8);
       bladeMat.emissiveIntensity =
-        0.22 + ((currentState.weaponLevel || 1) - 1) * 0.08;
+        0.25 + ((currentState.weaponLevel || 1) - 1) * 0.08;
     }
 
     const armorItem = currentState.equipped.armor
@@ -590,29 +648,60 @@ export function createAnimeCharacter(scene, state) {
       }
     }
 
+    // تحريك برمجي حيوي وواضح للمجسمات الثابتة
     if (!mixer) {
+      idleCycle += safeDt * 2.6;
+
       if (isDashing) {
-        bodyPivot.rotation.x = 0.24;
-        modelContainer.position.y = 0;
+        // انحناء اندفاع سريع للأمام
+        bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, 0.42, 0.25);
+        bodyPivot.rotation.z = THREE.MathUtils.lerp(bodyPivot.rotation.z, 0, 0.25);
+        modelContainer.position.y = 0.04;
+        modelContainer.scale.set(0.96, 0.96, 1.06);
       } else if (isMoving) {
-        walkCycle += safeDt * 10;
-        bodyPivot.rotation.x = 0.05;
-        modelContainer.position.y = Math.abs(Math.sin(walkCycle)) * 0.04;
+        // حركة خطوات جري واضح مع تمايل الكتفين والارتداد للأعلى والأسفل
+        walkCycle += safeDt * 12;
+        const stepBounce = Math.abs(Math.sin(walkCycle));
+        const sideSway = Math.sin(walkCycle * 0.5);
+
+        bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, 0.18, 0.2);
+        bodyPivot.rotation.z = sideSway * 0.09;
+        modelContainer.rotation.y = sideSway * 0.11;
+        modelContainer.position.y = stepBounce * 0.11;
+        modelContainer.scale.set(
+          1 + (1 - stepBounce) * 0.02,
+          1 - (1 - stepBounce) * 0.02,
+          1
+        );
       } else {
-        walkCycle += safeDt * 2.2;
-        bodyPivot.rotation.x = 0;
-        modelContainer.position.y = Math.sin(walkCycle) * 0.012;
+        // وقفة تنفس وتمايل هادئ لشخصية ماكيما
+        const breath = Math.sin(idleCycle);
+        bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, 0.02 * breath, 0.12);
+        bodyPivot.rotation.z = Math.sin(idleCycle * 0.5) * 0.035;
+        modelContainer.rotation.y = Math.cos(idleCycle * 0.4) * 0.05;
+        modelContainer.position.y = (breath * 0.5 + 0.5) * 0.03;
+        modelContainer.scale.set(1, 1 + breath * 0.015, 1);
+      }
+
+      // اندفاع والتفاف كامل للجسم عند الهجوم أو المهارات
+      if (attackProgress > 0) {
+        const swingArc = Math.sin(attackProgress * Math.PI);
+        bodyPivot.rotation.x += 0.25 * swingArc;
+        modelContainer.rotation.y -= 0.55 * swingArc;
+        modelContainer.position.z = 0.14 * swingArc;
+      } else {
+        modelContainer.position.z = THREE.MathUtils.lerp(modelContainer.position.z, 0, 0.25);
       }
     }
 
     if (!rightHandBone) {
       if (attackProgress > 0) {
         const arc = Math.sin(attackProgress * Math.PI);
-        fallbackSwordMount.rotation.x = Math.PI * 0.35 - 1.15 * arc;
-        fallbackSwordMount.rotation.z = -0.65 * arc;
+        fallbackSwordMount.rotation.x = Math.PI * 0.42 - 1.35 * arc;
+        fallbackSwordMount.rotation.z = -0.85 * arc;
       } else {
-        fallbackSwordMount.rotation.x = Math.PI * 0.35;
-        fallbackSwordMount.rotation.z = 0;
+        fallbackSwordMount.rotation.x = Math.PI * 0.42;
+        fallbackSwordMount.rotation.z = -0.22;
       }
     }
   }
