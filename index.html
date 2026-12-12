@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Crimson Blade: القصر والقدرات</title>
+  <title>Crimson Blade: القصر</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -33,7 +33,7 @@
       align-items: center;
       justify-content: center;
       padding: 18px;
-      background: rgba(9, 6, 13, 0.82);
+      background: rgba(9, 6, 13, 0.78);
     }
     #boot-card {
       width: 100%;
@@ -43,7 +43,7 @@
       border-radius: 16px;
       padding: 20px;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
     }
     #boot-title {
       margin: 0 0 8px;
@@ -57,7 +57,7 @@
       color: #cbd5e1;
     }
     #boot-counter-box {
-      background: rgba(15, 23, 42, 0.9);
+      background: rgba(15, 23, 42, 0.92);
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 12px;
       padding: 12px;
@@ -65,17 +65,18 @@
       text-align: right;
       font-size: 13px;
       line-height: 1.7;
+      word-break: break-word;
     }
     #boot-progress-wrap {
       width: 100%;
       height: 10px;
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.12);
       border-radius: 999px;
       overflow: hidden;
       margin-bottom: 16px;
     }
     #boot-progress-bar {
-      width: 0%;
+      width: 5%;
       height: 100%;
       background: linear-gradient(90deg, #ff1e42, #fb7185);
       transition: width 0.2s ease;
@@ -91,10 +92,6 @@
       font-size: 16px;
       font-weight: 800;
       cursor: pointer;
-    }
-    #start-adventure-btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
     }
     #hud-layer {
       position: fixed;
@@ -114,7 +111,7 @@
       gap: 10px;
     }
     .hud-box {
-      background: rgba(15, 23, 42, 0.82);
+      background: rgba(15, 23, 42, 0.84);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 12px;
       padding: 10px 12px;
@@ -164,10 +161,7 @@
       align-items: flex-end;
       pointer-events: auto;
     }
-    .skills-row {
-      display: flex;
-      gap: 8px;
-    }
+    .skills-row { display: flex; gap: 8px; }
     .pad-btn {
       border: 1px solid rgba(255, 255, 255, 0.22);
       border-radius: 12px;
@@ -177,25 +171,10 @@
       touch-action: manipulation;
       background: rgba(15, 23, 42, 0.88);
     }
-    .skill-btn {
-      padding: 10px 12px;
-      font-size: 12px;
-      border-color: rgba(255, 42, 85, 0.65);
-    }
-    .main-actions {
-      display: flex;
-      gap: 10px;
-    }
-    .dash-btn {
-      padding: 12px 14px;
-      font-size: 13px;
-      background: rgba(30, 41, 59, 0.92);
-    }
-    .atk-btn {
-      padding: 14px 20px;
-      font-size: 14px;
-      background: linear-gradient(135deg, #e11d48, #9f1239);
-    }
+    .skill-btn { padding: 10px 12px; font-size: 12px; border-color: rgba(255, 42, 85, 0.65); }
+    .main-actions { display: flex; gap: 10px; }
+    .dash-btn { padding: 12px 14px; font-size: 13px; background: rgba(30, 41, 59, 0.92); }
+    .atk-btn { padding: 14px 20px; font-size: 14px; background: linear-gradient(135deg, #e11d48, #9f1239); }
     #toast-banner {
       position: fixed;
       top: 68px;
@@ -216,18 +195,17 @@
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
-
   <div id="toast-banner"></div>
 
   <div id="boot-screen">
     <div id="boot-card">
       <h1 id="boot-title">Crimson Blade: القصر</h1>
       <p id="boot-sub">لن يُفتح زر البدء حتى يكتمل تحميل جميع الملفات والشخصية</p>
-      <div id="boot-counter-box">جاري فحص البيانات...</div>
+      <div id="boot-counter-box">⏳ جاري بدء تشغيل المحرك وقراءة الملفات...</div>
       <div id="boot-progress-wrap">
         <div id="boot-progress-bar"></div>
       </div>
-      <button id="start-adventure-btn" type="button" disabled>ابدأ المغامرة</button>
+      <button id="start-adventure-btn" type="button" disabled>⚔️ ابدأ المغامرة</button>
     </div>
   </div>
 
@@ -243,9 +221,7 @@
       <div class="hud-box" id="hud-status">الغرفة 1 — القاعة الملكية</div>
     </div>
 
-    <div id="joystick-zone">
-      <div id="joystick-knob"></div>
-    </div>
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
 
     <div id="action-pad">
       <div class="skills-row">
@@ -260,6 +236,25 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261212_fixed"></script>
+  <script>
+    // التقاط أي خطأ في تحميل الوحدات أو تشغيل السكربت وعرضه فوراً داخل صندوق التحميل
+    window.__bootErrors = [];
+    window.addEventListener("error", function (ev) {
+      var msg = (ev && (ev.message || (ev.error && ev.error.message))) || "خطأ غير معروف في تحميل الملفات";
+      var src = (ev && ev.filename) ? ev.filename.split("/").pop() : "";
+      var line = (ev && ev.lineno) ? ":" + ev.lineno : "";
+      window.__bootErrors.push((src ? src + line + " — " : "") + msg);
+      var box = document.getElementById("boot-counter-box");
+      if (box && !window.__gameStarted) {
+        box.innerHTML =
+          '<div style="color:#f87171;font-weight:800;">⚠️ تم رصد خطأ في أحد الملفات:</div>' +
+          '<div style="color:#fecaca;font-size:12px;margin-top:4px;">' +
+          window.__bootErrors.join("<br>") +
+          "</div>";
+      }
+    });
+  </script>
+
+  <script type="module" src="./src/main.js?v=20261212_r1"></script>
 </body>
 </html>
