@@ -71,6 +71,142 @@
       <canvas id="engine-canvas"></canvas>
       <div id="ui-root"></div>
     </div>
+    <script>
+      (function () {
+        var watchdogRoot = null;
+        var errorLines = [];
+        var resolved = false;
+
+        function ensureOverlay() {
+          if (watchdogRoot) return watchdogRoot;
+          var panel = document.createElement('div');
+          panel.id = 'boot-watchdog';
+          panel.style.position = 'fixed';
+          panel.style.inset = '16px';
+          panel.style.zIndex = '10000';
+          panel.style.display = 'flex';
+          panel.style.alignItems = 'center';
+          panel.style.justifyContent = 'center';
+          panel.style.pointerEvents = 'auto';
+
+          var card = document.createElement('div');
+          card.style.maxWidth = '480px';
+          card.style.width = '100%';
+          card.style.padding = '18px';
+          card.style.borderRadius = '14px';
+          card.style.background = 'rgba(15, 23, 42, 0.96)';
+          card.style.border = '1px solid rgba(251, 191, 36, 0.55)';
+          card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.55)';
+          card.style.color = '#f8fafc';
+          card.style.fontSize = '13px';
+          card.style.lineHeight = '1.55';
+          card.style.userSelect = 'text';
+          card.style.webkitUserSelect = 'text';
+
+          panel.appendChild(card);
+          document.body.appendChild(panel);
+          watchdogRoot = card;
+          return card;
+        }
+
+        function renderReport(titleText) {
+          if (resolved || window.__ANIME_ENGINE__) {
+            cleanup();
+            return;
+          }
+          var card = ensureOverlay();
+          var scripts = Array.prototype.slice.call(
+            document.querySelectorAll('script[type="module"]')
+          );
+          var scriptSrcs = scripts.map(function (s) {
+            return s.getAttribute('src') || '(inline)';
+          });
+          var isRawSource = scriptSrcs.some(function (src) {
+            return src.indexOf('/src/main.ts') !== -1;
+          });
+
+          var diagnosis = isRawSource
+            ? 'GitHub Pages is serving raw unbuilt index.html (/src/main.ts). Set Settings -> Pages -> Source to "GitHub Actions" and wait for the green build.'
+            : 'Built bundle detected (' +
+              (scriptSrcs.join(', ') || 'none') +
+              '), but Engine did not finish booting.';
+
+          var detailText =
+            errorLines.length > 0
+              ? errorLines.join('\n')
+              : 'No uncaught JS error captured yet.';
+
+          card.innerHTML =
+            '<div style="font-weight:700;color:#fbbf24;font-size:15px;margin-bottom:8px;">' +
+            titleText +
+            '</div>' +
+            '<div style="color:#e2e8f0;margin-bottom:10px;">' +
+            diagnosis +
+            '</div>' +
+            '<pre style="white-space:pre-wrap;word-break:break-word;background:#020617;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);color:#fca5a5;font-size:11.5px;margin-bottom:12px;">' +
+            detailText.replace(/</g, '&lt;') +
+            '</pre>' +
+            '<button id="watchdog-reload-btn" type="button" style="cursor:pointer;padding:8px 14px;border-radius:8px;border:1px solid #60a5fa;background:#2563eb;color:#fff;font-weight:600;font-size:12px;">Force Reload Page</button>';
+
+          var btn = document.getElementById('watchdog-reload-btn');
+          if (btn) {
+            btn.onclick = function () {
+              var url = new URL(window.location.href);
+              url.searchParams.set('v', String(Date.now()));
+              window.location.replace(url.toString());
+            };
+          }
+        }
+
+        function cleanup() {
+          resolved = true;
+          var existing = document.getElementById('boot-watchdog');
+          if (existing && existing.parentNode) {
+            existing.parentNode.removeChild(existing);
+          }
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (window.__ANIME_ENGINE__) return;
+            var target = event && event.target;
+            if (target && target.tagName === 'SCRIPT') {
+              errorLines.push(
+                'Script load failed: ' + (target.src || target.getAttribute('src') || 'unknown')
+              );
+            } else if (event && event.message) {
+              errorLines.push('Error: ' + event.message);
+            }
+            renderReport('Boot Diagnostic Alert');
+          },
+          true
+        );
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (window.__ANIME_ENGINE__) return;
+          var reason = event && event.reason;
+          errorLines.push(
+            'Promise rejection: ' + (reason && reason.message ? reason.message : String(reason))
+          );
+          renderReport('Boot Diagnostic Alert');
+        });
+
+        var pollCount = 0;
+        var pollTimer = window.setInterval(function () {
+          pollCount += 1;
+          if (window.__ANIME_ENGINE__) {
+            window.clearInterval(pollTimer);
+            cleanup();
+            return;
+          }
+          if (pollCount >= 12) {
+            window.clearInterval(pollTimer);
+            renderReport('Engine Boot Timeout (3s)');
+          }
+        }, 250);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
