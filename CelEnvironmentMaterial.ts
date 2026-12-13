@@ -59,7 +59,8 @@ const VERTEX_SHADER = /* glsl */ `
     #include <shadowmap_vertex>
     #include <fog_vertex>
 
-    vWorldPosition = worldPosition.xyz;
+    vec4 celWorldPosition = modelMatrix * vec4(transformed, 1.0);
+    vWorldPosition = celWorldPosition.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
   }
 `;
