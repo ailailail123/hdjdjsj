@@ -32,7 +32,6 @@
 
     init: function (scene) {
       this.scene = scene;
-      // 1. Mentor Kairos at Starter Shrine
       const kairosRig = G.CharacterBuilder.buildAnimeHero(
         { hairStyle: 'noble', hairColor: '#e2e8f0', eyeColor: '#fbbf24', outfitColor: '#1e3a8a', capeColor: '#f59e0b', skinColor: '#fde0c8' },
         { color: 0xfbbf24, type: 'staff' },
@@ -49,7 +48,6 @@
         rig: kairosRig
       });
 
-      // 2. AI Companion Lyra (follows player & assists in combat)
       const lyraRig = G.CharacterBuilder.buildAnimeHero(
         { hairStyle: 'twintails', hairColor: '#f472b6', eyeColor: '#38bdf8', outfitColor: '#0284c7', capeColor: '#ec4899', skinColor: '#fde0c8' },
         { color: 0x38bdf8, type: 'staff' },
@@ -62,10 +60,10 @@
         rig: lyraRig,
         pos: lyraRig.root.position,
         cooldown: 0,
+        healCooldown: 0,
         walkPhase: 0
       };
 
-      // Initial enemies around world
       for (let i = 0; i < 6; i++) {
         this.spawnEnemyNearPlayer(new THREE.Vector3(0, 0, 0), 22 + i * 7);
       }
@@ -103,9 +101,8 @@
         xp: def.xp,
         gold: def.gold,
         aiState: 'PATROL',
-        stateTimer: 0,
         attackCooldown: 0,
-        patrolTarget: new THREE.Vector3(x, y, z),
+        bossPhase2: false,
         walkPhase: Math.random() * 6
       });
     },
@@ -133,6 +130,14 @@
         G.VFX.spawnDamageText(enemy.pos, (isCrit ? '💥 ' : '') + dmg, isCrit ? '#fbbf24' : '#ffffff');
       }
       if (G.Audio) G.Audio.hit();
+
+      if (enemy.isBoss && !enemy.bossPhase2 && enemy.hp > 0 && enemy.hp < enemy.maxHp * 0.5) {
+        enemy.bossPhase2 = true;
+        enemy.speed *= 1.25;
+        if (G.VFX) G.VFX.shockwave(enemy.pos, 0xf43f5e, 9.0);
+        if (G.UI) G.UI.toast('🔥 دخل لورد الهاوية في طور الغضب!');
+        this.spawnEnemyNearPlayer(enemy.pos, 6, 'stalker');
+      }
 
       if (enemy.hp <= 0) {
         disposeObject3D(enemy.rig.root, this.scene);
@@ -167,10 +172,9 @@
       });
     },
 
-    update: function (dt, playerPos) {
+    update: function (dt, playerPos, timeSec) {
       if (!playerPos) return;
 
-      // Spawn Boss automatically when Chapter 5 is active
       if (!G.StoryManager.isStoryCompleted()) {
         const ch = G.StoryManager.getCurrentChapter();
         if (ch.type === 'boss' && !this.bossSpawned) {
@@ -178,7 +182,6 @@
         }
       }
 
-      // Respawn ambient enemies to keep open world lively
       this.spawnTimer += dt;
       if (this.spawnTimer > 4.5) {
         this.spawnTimer = 0;
@@ -187,9 +190,10 @@
         }
       }
 
-      // Update AI Companion Lyra
+      // AI Companion Lyra: Follow, Attack, and Emergency Heal
       if (this.companion) {
         const c = this.companion;
+        G.CharacterBuilder.animateBlink(c.rig, timeSec + 1.1);
         const followTarget = new THREE.Vector3(playerPos.x - 2.6, playerPos.y, playerPos.z - 2.2);
         const distToPlayer = c.pos.distanceTo(followTarget);
         if (distToPlayer > 1.8) {
@@ -208,7 +212,19 @@
         }
         c.pos.y = G.WorldTerrain.getHeightAt(c.pos.x, c.pos.z);
 
-        // Companion AI attacks nearest enemy
+        // Emergency Heal when player HP < 45%
+        if (c.healCooldown > 0) c.healCooldown -= dt;
+        const stats = G.Arsenal.getTotalStats();
+        if (c.healCooldown <= 0 && G.state.player.hp < stats.maxHp * 0.45) {
+          c.healCooldown = 12.0;
+          const healAmt = Math.round(stats.maxHp * 0.25);
+          G.state.player.hp = Math.min(stats.maxHp, G.state.player.hp + healAmt);
+          if (G.VFX) {
+            G.VFX.burst(playerPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x4ade80, 16, 7, 0.6);
+            G.VFX.spawnDamageText(playerPos, '💚 +' + healAmt, '#4ade80');
+          }
+        }
+
         c.cooldown -= dt;
         if (c.cooldown <= 0 && this.enemies.length > 0) {
           let nearest = null;
@@ -226,13 +242,11 @@
         }
       }
 
-      // Update Enemies AI
       let activeBoss = null;
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
         const dist = e.pos.distanceTo(playerPos);
 
-        // Despawn super far regular enemies
         if (dist > 95 && !e.isBoss) {
           disposeObject3D(e.rig.root, this.scene);
           this.enemies.splice(i, 1);
@@ -242,11 +256,7 @@
         if (e.isBoss) activeBoss = e;
         if (e.attackCooldown > 0) e.attackCooldown -= dt;
 
-        if (dist < 24 || e.isBoss) {
-          e.aiState = 'CHASE';
-        } else {
-          e.aiState = 'PATROL';
-        }
+        e.aiState = (dist < 24 || e.isBoss) ? 'CHASE' : 'PATROL';
 
         if (e.aiState === 'CHASE') {
           const toPlayer = playerPos.clone().sub(e.pos);
@@ -256,7 +266,6 @@
 
           e.rig.root.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
 
-          // Frost mage kites if too close; others close distance
           if (e.type === 'frost' && dFlat < 5.5) {
             e.pos.addScaledVector(toPlayer, -e.speed * 0.7 * dt);
           } else if (dFlat > e.range * 0.85) {
@@ -267,8 +276,7 @@
               e.rig.rightLegPivot.rotation.x = -Math.sin(e.walkPhase) * 0.5;
             }
           } else if (e.attackCooldown <= 0) {
-            // Execute Archetype-specific Attack & VFX!
-            e.attackCooldown = e.isBoss ? 2.0 : 2.4;
+            e.attackCooldown = e.isBoss ? (e.bossPhase2 ? 1.4 : 2.0) : 2.4;
             if (e.type === 'frost' || e.isBoss) {
               this.fireProjectile(e.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), toPlayer, 15, e.color, e.atk, false);
               if (e.isBoss && G.VFX) {
@@ -285,7 +293,6 @@
         e.pos.y = G.WorldTerrain.getHeightAt(e.pos.x, e.pos.z);
       }
 
-      // Boss HUD
       const bossHud = document.getElementById('boss-hud');
       if (bossHud) {
         if (activeBoss) {
@@ -297,7 +304,6 @@
         }
       }
 
-      // Update Projectiles
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const pr = this.projectiles[i];
         pr.life -= dt;

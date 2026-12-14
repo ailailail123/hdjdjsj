@@ -8,7 +8,9 @@
   let fpsFrames = 0;
   let fpsTimer = 0;
   let hudTimer = 0;
+  let lowFpsStreak = 0;
   let isRunning = false;
+  let isPaused = false;
 
   G.PlayerEntity = {
     rig: null,
@@ -49,14 +51,15 @@
       }
     },
 
-    update: function (dt) {
+    update: function (dt, timeSec) {
       if (!this.rig) return;
+      G.CharacterBuilder.animateBlink(this.rig, timeSec);
+
       const move = G.Controls.getMoveInput();
       const stats = G.Arsenal.getTotalStats();
       const isDashing = G.Combat && G.Combat.dashTimer > 0;
       const spd = isDashing ? G.CONFIG.DASH_SPEED : stats.speed;
 
-      // Camera-relative movement vectors
       const camYaw = G.Controls.camYaw;
       const forwardX = -Math.sin(camYaw);
       const forwardZ = -Math.cos(camYaw);
@@ -80,7 +83,6 @@
         this.yaw = Math.atan2(moveDirX, moveDirZ);
         this.rig.root.rotation.y = this.yaw;
 
-        // Running animation & flowing cape
         this.walkPhase += dt * (isDashing ? 18 : 11);
         this.rig.leftLegPivot.rotation.x = Math.sin(this.walkPhase) * 0.65;
         this.rig.rightLegPivot.rotation.x = -Math.sin(this.walkPhase) * 0.65;
@@ -90,10 +92,9 @@
         this.rig.leftLegPivot.rotation.x *= 0.82;
         this.rig.rightLegPivot.rotation.x *= 0.82;
         this.rig.leftArmPivot.rotation.x *= 0.82;
-        this.rig.capePivot.rotation.x = 0.08 + Math.sin(performance.now() * 0.002) * 0.04;
+        this.rig.capePivot.rotation.x = 0.08 + Math.sin(timeSec * 2.0) * 0.04;
       }
 
-      // Weapon swing animation
       if (this.swingTimer > 0) {
         this.swingTimer -= dt;
         this.rig.rightArmPivot.rotation.x = -1.6 + Math.sin((1 - this.swingTimer / 0.24) * Math.PI) * 2.2;
@@ -101,7 +102,6 @@
         this.rig.rightArmPivot.rotation.x = mag > 0.05 ? Math.sin(this.walkPhase) * 0.4 : -0.15;
       }
 
-      // Gravity & Terrain collision
       this.velY += G.CONFIG.GRAVITY * dt;
       this.pos.y += this.velY * dt;
       const groundY = G.WorldTerrain.getHeightAt(this.pos.x, this.pos.z);
@@ -135,11 +135,11 @@
 
   function animate(now) {
     requestAnimationFrame(animate);
-    if (!isRunning) return;
+    if (!isRunning || isPaused) return;
     const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
     lastTime = now;
+    const timeSec = now * 0.001;
 
-    // FPS Counter
     fpsFrames++;
     fpsTimer += dt;
     if (fpsTimer >= 0.5) {
@@ -148,28 +148,39 @@
       if (fpsEl) fpsEl.textContent = fps + ' FPS';
       fpsFrames = 0;
       fpsTimer = 0;
+
+      // Auto-step down quality if Safari/Android drops below 30 FPS consistently
+      if (fps < 30 && G.state.quality === 'high') {
+        lowFpsStreak++;
+        if (lowFpsStreak >= 4) {
+          G.state.quality = 'medium';
+          G.applyQualityPreset('medium');
+          lowFpsStreak = 0;
+        }
+      } else {
+        lowFpsStreak = 0;
+      }
     }
 
-    G.PlayerEntity.update(dt);
+    G.PlayerEntity.update(dt, timeSec);
     G.Combat.update(dt);
     G.WorldTerrain.update(G.PlayerEntity.pos);
-    G.Entities.update(dt, G.PlayerEntity.pos);
+    G.Entities.update(dt, G.PlayerEntity.pos, timeSec);
     G.VFX.update(dt);
 
     const biome = G.WorldTerrain.getBiomeAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.z);
-    const biomeEl = document.getElementById('hud-biome');
-    if (biomeEl) biomeEl.textContent = biome.name;
-
-    G.Lighting.update(dt, G.PlayerEntity.pos, scene, biome.fog);
     hudTimer += dt;
     if (hudTimer >= 0.08) {
       hudTimer = 0;
+      const biomeEl = document.getElementById('hud-biome');
+      if (biomeEl) biomeEl.textContent = biome.name;
       G.UI.updateInteractPrompt(G.PlayerEntity.pos);
       G.UI.updateHUD();
       G.UI.updateMinimap(G.PlayerEntity.pos);
     }
 
-    // Smooth 3rd-person Anime Camera
+    G.Lighting.update(dt, G.PlayerEntity.pos, scene, biome.fog);
+
     const dist = G.Controls.camDist;
     const pitch = G.Controls.camPitch;
     const yaw = G.Controls.camYaw;
@@ -188,76 +199,94 @@
   }
 
   function bootGame() {
-    setProgress(20, 'جاري استعادة بيانات المغامرة...');
-    G.loadGame();
-    G.StoryManager.syncAbilitiesWithStory();
+    try {
+      if (typeof THREE === 'undefined') {
+        setProgress(10, 'تعذر تحميل مكتبة الرسوميات Three.js — تحقق من الاتصال بالإنترنت');
+        return;
+      }
+      setProgress(20, 'جاري استعادة بيانات المغامرة...');
+      G.loadGame();
+      G.StoryManager.syncAbilitiesWithStory();
 
-    const canvas = document.getElementById('game-canvas');
-    const preset = G.CONFIG.QUALITY_PRESETS[G.state.quality] || G.CONFIG.QUALITY_PRESETS.medium;
+      const canvas = document.getElementById('game-canvas');
+      const preset = G.CONFIG.QUALITY_PRESETS[G.state.quality] || G.CONFIG.QUALITY_PRESETS.medium;
 
-    setProgress(40, 'جاري تشغيل محرك WebGL والظلال...');
-    renderer = new THREE.WebGLRenderer({
-      canvas: canvas,
-      antialias: G.state.quality !== 'low',
-      powerPreference: 'high-performance'
-    });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
-    renderer.shadowMap.enabled = preset.shadows;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-
-    canvas.addEventListener('webglcontextlost', function (e) {
-      e.preventDefault();
-      isRunning = false;
-    });
-    canvas.addEventListener('webglcontextrestored', function () {
-      isRunning = true;
-    });
-
-    scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 260);
-    G.camera = camera;
-
-    window.addEventListener('resize', function () {
-      if (!renderer || !camera) return;
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
+      setProgress(40, 'جاري تشغيل محرك WebGL والظلال...');
+      renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: G.state.quality !== 'low',
+        powerPreference: 'high-performance'
+      });
       renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
+      renderer.shadowMap.enabled = preset.shadows;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
 
-    setProgress(65, 'جاري بناء العالم المفتوح والشخصيات...');
-    G.Lighting.init(scene, G.state.quality);
-    G.VFX.init(scene);
-    G.WorldTerrain.init(scene);
-    G.WorldProps.init(scene);
-    G.PlayerEntity.init(scene);
-    G.WorldTerrain.update(G.PlayerEntity.pos);
-    G.Entities.init(scene);
+      canvas.addEventListener('webglcontextlost', function (e) {
+        e.preventDefault();
+        isRunning = false;
+      });
+      canvas.addEventListener('webglcontextrestored', function () {
+        isRunning = true;
+        lastTime = performance.now();
+      });
 
-    setProgress(90, 'جاري تجهيز أزرار التحكم والواجهة...');
-    G.Controls.init();
-    G.UI.init();
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          isPaused = true;
+          G.saveGame();
+        } else {
+          isPaused = false;
+          lastTime = performance.now();
+        }
+      });
 
-    // Auto-save every 20s
-    setInterval(function () {
-      if (isRunning) G.saveGame();
-    }, 20000);
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 260);
+      G.camera = camera;
 
-    setProgress(100, 'العالم جاهز للمغامرة!');
-    const startBtn = document.getElementById('btn-start-game');
-    startBtn.classList.remove('hidden');
-    startBtn.addEventListener('click', function () {
-      G.Audio.unlock();
-      document.getElementById('loading-screen').classList.add('hidden');
-      document.getElementById('game-hud').classList.remove('hidden');
-      isRunning = true;
-      lastTime = performance.now();
-      requestAnimationFrame(animate);
-      G.UI.showStoryBanner('مرحباً بك في إيثيريا', G.StoryManager.getCurrentChapter().title);
-    });
+      window.addEventListener('resize', function () {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      setProgress(65, 'جاري بناء العالم المفتوح والشخصيات...');
+      G.Lighting.init(scene, G.state.quality);
+      G.VFX.init(scene);
+      G.WorldTerrain.init(scene);
+      G.WorldProps.init(scene);
+      G.PlayerEntity.init(scene);
+      G.WorldTerrain.update(G.PlayerEntity.pos);
+      G.Entities.init(scene);
+
+      setProgress(90, 'جاري تجهيز أزرار التحكم والواجهة...');
+      G.Controls.init();
+      G.UI.init();
+
+      setInterval(function () {
+        if (isRunning && !isPaused) G.saveGame();
+      }, 20000);
+
+      setProgress(100, 'العالم جاهز للمغامرة!');
+      const startBtn = document.getElementById('btn-start-game');
+      startBtn.classList.remove('hidden');
+      startBtn.addEventListener('click', function () {
+        G.Audio.unlock();
+        document.getElementById('loading-screen').classList.add('hidden');
+        document.getElementById('game-hud').classList.remove('hidden');
+        isRunning = true;
+        lastTime = performance.now();
+        requestAnimationFrame(animate);
+        G.UI.showStoryBanner('مرحباً بك في إيثيريا', G.StoryManager.getCurrentChapter().title);
+      });
+    } catch (err) {
+      setProgress(0, 'حدث خطأ أثناء التشغيل: ' + (err && err.message ? err.message : err));
+    }
   }
 
   window.addEventListener('load', bootGame);

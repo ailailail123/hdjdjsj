@@ -33,7 +33,15 @@
         self.keys[e.code] = false;
       });
 
-      // Virtual Joystick (Bottom-Left) - Pointer Events for Safari iPadOS & Android
+      // Prevent stuck movement keys if Safari/browser loses focus
+      window.addEventListener('blur', function () {
+        self.keys = {};
+        self.moveX = 0;
+        self.moveY = 0;
+        self.joyPointerId = null;
+        self.camPointerId = null;
+      });
+
       const joyZone = document.getElementById('joystick-zone');
       const joyKnob = document.getElementById('joystick-knob');
       const maxR = 38;
@@ -41,9 +49,10 @@
       if (joyZone && joyKnob) {
         joyZone.addEventListener('pointerdown', function (e) {
           e.preventDefault();
+          e.stopPropagation();
           if (G.Audio) G.Audio.unlock();
           self.joyPointerId = e.pointerId;
-          joyZone.setPointerCapture(e.pointerId);
+          try { joyZone.setPointerCapture(e.pointerId); } catch (err) {}
           updateJoystick(e);
         });
 
@@ -80,11 +89,11 @@
         }
       }
 
-      // Camera Orbit on Canvas (Drag anywhere outside buttons/joystick)
       const canvas = document.getElementById('game-canvas');
       if (canvas) {
         canvas.addEventListener('pointerdown', function (e) {
           if (G.Audio) G.Audio.unlock();
+          if (e.pointerId === self.joyPointerId) return;
           if (self.camPointerId === null) {
             self.camPointerId = e.pointerId;
             self.lastCamX = e.clientX;
@@ -115,7 +124,6 @@
         }, { passive: true });
       }
 
-      // Action Pad Buttons
       const bindTap = function (id, fn) {
         const el = document.getElementById(id);
         if (!el) return;
