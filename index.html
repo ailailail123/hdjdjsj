@@ -12,15 +12,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 </head>
 <body>
-  <!-- WebGL Game Canvas -->
   <canvas id="game-canvas"></canvas>
-
-  <!-- Floating Damage & Status Numbers Layer -->
   <div id="floating-text-layer" aria-hidden="true"></div>
 
-  <!-- Loading Gate Screen -->
   <div id="loading-screen" class="overlay-screen active">
     <div class="loading-card">
       <div class="anime-emblem">✦</div>
@@ -34,11 +31,8 @@
     </div>
   </div>
 
-  <!-- Main In-Game HUD -->
   <div id="game-hud" class="hud-layer hidden">
-    <!-- Top Bar: Player Stats + Quest + Mini-Map + System Buttons -->
     <div class="hud-top">
-      <!-- Player Status Panel (Right in RTL) -->
       <div class="player-panel glass-panel">
         <div class="player-header">
           <div class="level-badge" id="hud-level">1</div>
@@ -71,23 +65,22 @@
         </div>
       </div>
 
-      <!-- Active Quest & Story Tracker (Center) -->
       <div class="quest-panel glass-panel" id="hud-quest-box">
         <div class="quest-chapter" id="hud-chapter">الفصل الأول: صحوة النصل</div>
         <div class="quest-objective" id="hud-objective">تحدث مع المعلم كايروس عند المزار</div>
         <div class="quest-progress" id="hud-quest-progress"></div>
       </div>
 
-      <!-- Top-Left Controls: Mini-map + Menu Buttons -->
       <div class="hud-top-left">
         <div class="minimap-wrap glass-panel">
           <canvas id="minimap-canvas" width="120" height="120"></canvas>
-          <div class="biome-tag" id="hud-biome">سهول الساكورا</div>
+          <div class="biome-tag" id="hud-biome">قرية إيثيريا</div>
         </div>
         <div class="system-buttons">
           <button class="sys-btn" id="btn-open-story" type="button" title="القصة والمهام">📜<span>القصة</span></button>
-          <button class="sys-btn" id="btn-open-forge" type="button" title="الأسلحة والحدادة">⚔️<span>الأسلحة</span></button>
+          <button class="sys-btn" id="btn-open-forge" type="button" title="الأسلحة والحدادة">⚔️<span>الحداد</span></button>
           <button class="sys-btn" id="btn-open-skills" type="button" title="شجرة المهارات">✨<span>المهارات</span></button>
+          <button class="sys-btn" id="btn-open-travel" type="button" title="الانتقال السريع">🧭<span>السفر</span></button>
           <button class="sys-btn" id="btn-open-char" type="button" title="تخصيص الشخصية">🎨<span>الشخصية</span></button>
           <button class="sys-btn" id="btn-open-settings" type="button" title="الإعدادات والأداء">⚙️<span>الإعدادات</span></button>
           <button class="sys-btn" id="btn-toggle-audio" type="button" title="الصوت">🔊</button>
@@ -96,7 +89,6 @@
       </div>
     </div>
 
-    <!-- Boss Health Bar (Center Top, shown during boss fight) -->
     <div id="boss-hud" class="boss-hud glass-panel hidden">
       <div class="boss-title" id="boss-name">لورد الهاوية مالاكور</div>
       <div class="boss-bar-track">
@@ -104,30 +96,29 @@
       </div>
     </div>
 
-    <!-- Interaction Prompt (e.g., Open Chest / Talk to NPC) -->
     <button id="btn-interact" class="interact-prompt hidden" type="button">
       <span class="interact-icon">✨</span>
-      <span id="interact-label">فتح الصندوق</span>
+      <span id="interact-label">تفاعل</span>
     </button>
 
-    <!-- Story Banner Notification -->
     <div id="story-banner" class="story-banner hidden">
       <div class="story-banner-tag" id="story-banner-tag">فصل جديد</div>
       <div class="story-banner-title" id="story-banner-title"></div>
     </div>
 
-    <!-- Bottom Controls: ALWAYS Joystick Bottom-Left, Actions Bottom-Right (even in RTL) -->
     <div class="controls-layer">
-      <!-- Virtual Analog Joystick (Bottom-Left) -->
       <div id="joystick-zone" class="joystick-zone" aria-label="عصا التحكم">
         <div class="joystick-base">
           <div id="joystick-knob" class="joystick-knob"></div>
         </div>
       </div>
 
-      <!-- Action & Ability Pad (Bottom-Right) -->
       <div class="action-pad">
         <div class="skills-arc">
+          <button class="skill-btn" id="btn-potion-hp" type="button" title="جرعة شفاء (H)">
+            <span class="skill-icon">🧪</span>
+            <span class="skill-key" id="hud-potions">3</span>
+          </button>
           <button class="skill-btn locked" id="btn-skill-1" data-skill="0" type="button">
             <span class="skill-icon">💨</span>
             <span class="skill-key">1</span>
@@ -158,7 +149,6 @@
     </div>
   </div>
 
-  <!-- NPC / Story Dialogue Box -->
   <div id="dialogue-modal" class="dialogue-overlay hidden">
     <div class="dialogue-box glass-panel">
       <div class="dialogue-speaker" id="dialogue-speaker">المعلم كايروس</div>
@@ -169,7 +159,6 @@
     </div>
   </div>
 
-  <!-- Game Modals (Weapons Forge, Skill Tree, Character Builder, Story Log, Settings) -->
   <div id="game-modal" class="modal-overlay hidden">
     <div class="modal-card glass-panel">
       <div class="modal-header">
@@ -180,10 +169,8 @@
     </div>
   </div>
 
-  <!-- Toast Notification -->
   <div id="toast-container" class="toast-container"></div>
 
-  <!-- 15 Modular Game Scripts in Dependency Order -->
   <script defer src="js/config.js"></script>
   <script defer src="js/state.js"></script>
   <script defer src="js/audio.js"></script>
@@ -192,6 +179,7 @@
   <script defer src="js/lighting_shadows.js"></script>
   <script defer src="js/vfx_particles.js"></script>
   <script defer src="js/anime_character_builder.js"></script>
+  <script defer src="js/custom_characters.js"></script>
   <script defer src="js/world_terrain.js"></script>
   <script defer src="js/world_props.js"></script>
   <script defer src="js/companions_enemies.js"></script>
@@ -201,4 +189,3 @@
   <script defer src="js/main.js"></script>
 </body>
 </html>
-
