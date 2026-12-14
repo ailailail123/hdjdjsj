@@ -1,0 +1,264 @@
+(function () {
+  const G = (window.AETHERIA = window.AETHERIA || {});
+
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let lastTime = 0;
+  let fpsFrames = 0;
+  let fpsTimer = 0;
+  let hudTimer = 0;
+  let isRunning = false;
+
+  G.PlayerEntity = {
+    rig: null,
+    pos: new THREE.Vector3(0, 2, 8),
+    velY: 0,
+    yaw: 0,
+    grounded: false,
+    walkPhase: 0,
+    swingTimer: 0,
+
+    init: function (sc) {
+      this.pos.set(G.state.player.x || 0, G.state.player.y || 2, G.state.player.z || 8);
+      this.rebuildMesh(sc);
+    },
+
+    rebuildMesh: function (sc) {
+      const targetScene = sc || scene;
+      if (!targetScene) return;
+      if (this.rig && this.rig.root) {
+        targetScene.remove(this.rig.root);
+      }
+      const wDef = G.Arsenal.getWeaponDef(G.state.equippedWeaponId);
+      const wOwned = G.state.weapons[G.state.equippedWeaponId];
+      this.rig = G.CharacterBuilder.buildAnimeHero(
+        G.state.player.appearance,
+        wDef,
+        wOwned ? wOwned.level : 1
+      );
+      this.rig.root.position.copy(this.pos);
+      this.rig.root.rotation.y = this.yaw;
+      targetScene.add(this.rig.root);
+    },
+
+    jump: function () {
+      if (this.grounded) {
+        this.velY = G.CONFIG.JUMP_FORCE;
+        this.grounded = false;
+      }
+    },
+
+    update: function (dt) {
+      if (!this.rig) return;
+      const move = G.Controls.getMoveInput();
+      const stats = G.Arsenal.getTotalStats();
+      const isDashing = G.Combat && G.Combat.dashTimer > 0;
+      const spd = isDashing ? G.CONFIG.DASH_SPEED : stats.speed;
+
+      // Camera-relative movement vectors
+      const camYaw = G.Controls.camYaw;
+      const forwardX = -Math.sin(camYaw);
+      const forwardZ = -Math.cos(camYaw);
+      const rightX = Math.cos(camYaw);
+      const rightZ = -Math.sin(camYaw);
+
+      let moveDirX = rightX * move.x - forwardX * move.y;
+      let moveDirZ = rightZ * move.x - forwardZ * move.y;
+
+      if (isDashing && Math.hypot(moveDirX, moveDirZ) < 0.05) {
+        moveDirX = Math.sin(this.yaw);
+        moveDirZ = Math.cos(this.yaw);
+      }
+
+      const mag = Math.hypot(moveDirX, moveDirZ);
+      if (mag > 0.05) {
+        moveDirX /= mag;
+        moveDirZ /= mag;
+        this.pos.x += moveDirX * spd * dt;
+        this.pos.z += moveDirZ * spd * dt;
+        this.yaw = Math.atan2(moveDirX, moveDirZ);
+        this.rig.root.rotation.y = this.yaw;
+
+        // Running animation & flowing cape
+        this.walkPhase += dt * (isDashing ? 18 : 11);
+        this.rig.leftLegPivot.rotation.x = Math.sin(this.walkPhase) * 0.65;
+        this.rig.rightLegPivot.rotation.x = -Math.sin(this.walkPhase) * 0.65;
+        this.rig.leftArmPivot.rotation.x = -Math.sin(this.walkPhase) * 0.5;
+        this.rig.capePivot.rotation.x = 0.35 + Math.sin(this.walkPhase * 1.3) * 0.12;
+      } else {
+        this.rig.leftLegPivot.rotation.x *= 0.82;
+        this.rig.rightLegPivot.rotation.x *= 0.82;
+        this.rig.leftArmPivot.rotation.x *= 0.82;
+        this.rig.capePivot.rotation.x = 0.08 + Math.sin(performance.now() * 0.002) * 0.04;
+      }
+
+      // Weapon swing animation
+      if (this.swingTimer > 0) {
+        this.swingTimer -= dt;
+        this.rig.rightArmPivot.rotation.x = -1.6 + Math.sin((1 - this.swingTimer / 0.24) * Math.PI) * 2.2;
+      } else {
+        this.rig.rightArmPivot.rotation.x = mag > 0.05 ? Math.sin(this.walkPhase) * 0.4 : -0.15;
+      }
+
+      // Gravity & Terrain collision
+      this.velY += G.CONFIG.GRAVITY * dt;
+      this.pos.y += this.velY * dt;
+      const groundY = G.WorldTerrain.getHeightAt(this.pos.x, this.pos.z);
+      if (this.pos.y <= groundY) {
+        this.pos.y = groundY;
+        this.velY = 0;
+        this.grounded = true;
+      }
+
+      this.rig.root.position.copy(this.pos);
+      G.state.player.x = this.pos.x;
+      G.state.player.y = this.pos.y;
+      G.state.player.z = this.pos.z;
+    }
+  };
+
+  G.applyQualityPreset = function (qualityKey) {
+    if (!renderer) return;
+    const preset = G.CONFIG.QUALITY_PRESETS[qualityKey] || G.CONFIG.QUALITY_PRESETS.medium;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
+    renderer.shadowMap.enabled = preset.shadows;
+    if (G.Lighting) G.Lighting.applyQuality(qualityKey);
+  };
+
+  function setProgress(pct, text) {
+    const bar = document.getElementById('loading-bar');
+    const st = document.getElementById('loading-status');
+    if (bar) bar.style.width = pct + '%';
+    if (st) st.textContent = text;
+  }
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    if (!isRunning) return;
+    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+    lastTime = now;
+
+    // FPS Counter
+    fpsFrames++;
+    fpsTimer += dt;
+    if (fpsTimer >= 0.5) {
+      const fps = Math.round(fpsFrames / fpsTimer);
+      const fpsEl = document.getElementById('hud-fps');
+      if (fpsEl) fpsEl.textContent = fps + ' FPS';
+      fpsFrames = 0;
+      fpsTimer = 0;
+    }
+
+    G.PlayerEntity.update(dt);
+    G.Combat.update(dt);
+    G.WorldTerrain.update(G.PlayerEntity.pos);
+    G.Entities.update(dt, G.PlayerEntity.pos);
+    G.VFX.update(dt);
+
+    const biome = G.WorldTerrain.getBiomeAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.z);
+    const biomeEl = document.getElementById('hud-biome');
+    if (biomeEl) biomeEl.textContent = biome.name;
+
+    G.Lighting.update(dt, G.PlayerEntity.pos, scene, biome.fog);
+    hudTimer += dt;
+    if (hudTimer >= 0.08) {
+      hudTimer = 0;
+      G.UI.updateInteractPrompt(G.PlayerEntity.pos);
+      G.UI.updateHUD();
+      G.UI.updateMinimap(G.PlayerEntity.pos);
+    }
+
+    // Smooth 3rd-person Anime Camera
+    const dist = G.Controls.camDist;
+    const pitch = G.Controls.camPitch;
+    const yaw = G.Controls.camYaw;
+    const targetCamPos = new THREE.Vector3(
+      G.PlayerEntity.pos.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      G.PlayerEntity.pos.y + 1.8 + Math.sin(pitch) * dist,
+      G.PlayerEntity.pos.z + Math.cos(yaw) * Math.cos(pitch) * dist
+    );
+    const groundCam = G.WorldTerrain.getHeightAt(targetCamPos.x, targetCamPos.z) + 0.8;
+    if (targetCamPos.y < groundCam) targetCamPos.y = groundCam;
+
+    camera.position.lerp(targetCamPos, 0.18);
+    camera.lookAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.y + 1.45, G.PlayerEntity.pos.z);
+
+    renderer.render(scene, camera);
+  }
+
+  function bootGame() {
+    setProgress(20, 'جاري استعادة بيانات المغامرة...');
+    G.loadGame();
+    G.StoryManager.syncAbilitiesWithStory();
+
+    const canvas = document.getElementById('game-canvas');
+    const preset = G.CONFIG.QUALITY_PRESETS[G.state.quality] || G.CONFIG.QUALITY_PRESETS.medium;
+
+    setProgress(40, 'جاري تشغيل محرك WebGL والظلال...');
+    renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: G.state.quality !== 'low',
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
+    renderer.shadowMap.enabled = preset.shadows;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+
+    canvas.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      isRunning = false;
+    });
+    canvas.addEventListener('webglcontextrestored', function () {
+      isRunning = true;
+    });
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 260);
+    G.camera = camera;
+
+    window.addEventListener('resize', function () {
+      if (!renderer || !camera) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    setProgress(65, 'جاري بناء العالم المفتوح والشخصيات...');
+    G.Lighting.init(scene, G.state.quality);
+    G.VFX.init(scene);
+    G.WorldTerrain.init(scene);
+    G.WorldProps.init(scene);
+    G.PlayerEntity.init(scene);
+    G.WorldTerrain.update(G.PlayerEntity.pos);
+    G.Entities.init(scene);
+
+    setProgress(90, 'جاري تجهيز أزرار التحكم والواجهة...');
+    G.Controls.init();
+    G.UI.init();
+
+    // Auto-save every 20s
+    setInterval(function () {
+      if (isRunning) G.saveGame();
+    }, 20000);
+
+    setProgress(100, 'العالم جاهز للمغامرة!');
+    const startBtn = document.getElementById('btn-start-game');
+    startBtn.classList.remove('hidden');
+    startBtn.addEventListener('click', function () {
+      G.Audio.unlock();
+      document.getElementById('loading-screen').classList.add('hidden');
+      document.getElementById('game-hud').classList.remove('hidden');
+      isRunning = true;
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+      G.UI.showStoryBanner('مرحباً بك في إيثيريا', G.StoryManager.getCurrentChapter().title);
+    });
+  }
+
+  window.addEventListener('load', bootGame);
+})();
