@@ -20,12 +20,14 @@
         baseAtk: 22,
         baseDef: 8,
         critChance: 0.12,
-        gold: 120,
+        gold: 160,
         shards: 3,
         skillPoints: 1,
+        potionsHp: 3,
+        potionsMp: 2,
         x: 0,
         y: 2,
-        z: 8,
+        z: 10,
         appearance: {
           hairStyle: 'spiky',
           hairColor: '#1e293b',
@@ -46,7 +48,8 @@
         arcane: 0,
         critMastery: 0
       },
-      unlockedAbilities: [false, false, false, false], // Unlocked via Story Chapters!
+      unlockedAbilities: [false, false, false, false],
+      unlockedWaypoints: { village: true },
       story: {
         chapterIndex: 0,
         stepIndex: 0,
@@ -64,9 +67,7 @@
   G.saveGame = function () {
     try {
       localStorage.setItem(G.CONFIG.STORAGE_KEY, JSON.stringify(G.state));
-    } catch (e) {
-      // Ignore storage quota / private mode errors safely
-    }
+    } catch (e) {}
   };
 
   G.loadGame = function () {
@@ -83,14 +84,13 @@
         G.state.skills = Object.assign(def.skills, parsed.skills || {});
         G.state.weapons = Object.assign(def.weapons, parsed.weapons || {});
         G.state.openedChests = parsed.openedChests || {};
+        G.state.unlockedWaypoints = Object.assign({ village: true }, parsed.unlockedWaypoints || {});
         if (!Array.isArray(G.state.unlockedAbilities) || G.state.unlockedAbilities.length !== 4) {
           G.state.unlockedAbilities = [false, false, false, false];
         }
         return true;
       }
-    } catch (e) {
-      // Ignore parse/storage errors
-    }
+    } catch (e) {}
     return false;
   };
 

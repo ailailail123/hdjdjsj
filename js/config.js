@@ -3,17 +3,18 @@
 
   G.CONFIG = {
     GAME_TITLE: 'أسطورة شظايا السماء',
-    STORAGE_KEY: 'aetheria_sky_shards_save_v1',
-    CHUNK_SIZE: 64,
-    CHUNK_SEGMENTS: 24,
-    VIEW_RADIUS: 2, // 5x5 chunks = 320x320 active area streaming infinitely
+    STORAGE_KEY: 'aetheria_sky_shards_save_v2',
+    WORLD_HALF_SIZE: 1200, // 2400m x 2400m fixed Erangel-scale continent
+    CHUNK_SIZE: 80,
+    CHUNK_SEGMENTS: 36,
+    VIEW_RADIUS: 2,
     GRAVITY: -26,
-    PLAYER_SPEED: 11.5,
-    DASH_SPEED: 26,
-    JUMP_FORCE: 11.8,
-    CAMERA_DISTANCE: 10.5,
+    PLAYER_SPEED: 12.5,
+    DASH_SPEED: 28,
+    JUMP_FORCE: 12.0,
+    CAMERA_DISTANCE: 11.5,
     CAMERA_MIN_DIST: 5.5,
-    CAMERA_MAX_DIST: 18,
+    CAMERA_MAX_DIST: 20,
     DAY_CYCLE_SECONDS: 240,
     QUALITY_PRESETS: {
       high: {
@@ -41,12 +42,79 @@
         viewRadius: 1
       }
     },
-    BIOMES: [
-      { id: 'sakura', name: 'سهول الساكورا', color: 0x4ade80, ground: [0.32, 0.72, 0.42], fog: 0x93c5fd },
-      { id: 'crystal', name: 'وادي البلورات', color: 0x38bdf8, ground: [0.28, 0.48, 0.78], fog: 0x67e8f9 },
-      { id: 'azure', name: 'غابة الضباب الأزرق', color: 0x2dd4bf, ground: [0.16, 0.45, 0.46], fog: 0x5eead4 },
-      { id: 'ember', name: 'تلال الرماد البركاني', color: 0xf97316, ground: [0.36, 0.22, 0.20], fog: 0xfdba74 },
-      { id: 'ruins', name: 'أطلال السماء المنسية', color: 0xc084fc, ground: [0.42, 0.38, 0.56], fog: 0xd8b4fe }
+    REGIONS: [
+      {
+        id: 'sakura',
+        name: 'عاصمة الساكورا الكبرى',
+        regionName: 'سهول الساكورا',
+        cx: 0,
+        cz: 0,
+        ground: [0.30, 0.70, 0.40],
+        fog: 0x93c5fd,
+        roofColor: 0x2563eb,
+        wallColor: 0xf5f5f4,
+        treeColor: 0xf472b6
+      },
+      {
+        id: 'snow',
+        name: 'مدينة القمم المتجمدة',
+        regionName: 'جبال الثلوج',
+        cx: 0,
+        cz: -680,
+        ground: [0.86, 0.92, 0.98],
+        fog: 0xe0f2fe,
+        roofColor: 0x0284c7,
+        wallColor: 0xe2e8f0,
+        treeColor: 0xbae6fd
+      },
+      {
+        id: 'forest',
+        name: 'مدينة الغابة الخضراء',
+        regionName: 'غابات الضباب الكثيفة',
+        cx: -680,
+        cz: 0,
+        ground: [0.16, 0.48, 0.30],
+        fog: 0x6ee7b7,
+        roofColor: 0x059669,
+        wallColor: 0xecfdf5,
+        treeColor: 0x10b981
+      },
+      {
+        id: 'desert',
+        name: 'مدينة الواحة الذهبية',
+        regionName: 'صحراء الرمال الذهبية',
+        cx: 680,
+        cz: 0,
+        ground: [0.86, 0.72, 0.44],
+        fog: 0xfde68a,
+        roofColor: 0xd97706,
+        wallColor: 0xfef3c7,
+        treeColor: 0x65a30d
+      },
+      {
+        id: 'volcanic',
+        name: 'حصن الجمر البركاني',
+        regionName: 'أراضي الجمر البركانية',
+        cx: 600,
+        cz: 620,
+        ground: [0.32, 0.18, 0.18],
+        fog: 0xfdba74,
+        roofColor: 0x991b1b,
+        wallColor: 0x44403c,
+        treeColor: 0xf97316
+      },
+      {
+        id: 'crystal',
+        name: 'قلعة البلورات السماوية',
+        regionName: 'أطلال البلورات',
+        cx: -600,
+        cz: -620,
+        ground: [0.38, 0.36, 0.62],
+        fog: 0xd8b4fe,
+        roofColor: 0x7c3aed,
+        wallColor: 0xf3e8ff,
+        treeColor: 0x38bdf8
+      }
     ]
   };
 })();

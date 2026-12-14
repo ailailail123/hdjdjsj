@@ -32,47 +32,169 @@
     return val;
   }
 
+  const WATER_VERT = `
+    uniform float uTime;
+    varying vec3 vWorldPos;
+    void main() {
+      vec3 pos = position;
+      vec4 wp = modelMatrix * vec4(pos, 1.0);
+      float wave = sin(wp.x * 0.45 + uTime * 2.2) * 0.06 + cos(wp.z * 0.55 - uTime * 1.7) * 0.06;
+      wp.y += wave;
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `;
+
+  const WATER_FRAG = `
+    uniform float uTime;
+    uniform vec3 uPlayerPos;
+    uniform vec3 uSunColor;
+    varying vec3 vWorldPos;
+    void main() {
+      float w1 = sin(vWorldPos.x * 0.9 + uTime * 2.4) * cos(vWorldPos.z * 0.8 - uTime * 1.9);
+      float w2 = sin((vWorldPos.x + vWorldPos.z) * 1.4 - uTime * 3.1);
+      float caustic = smoothstep(0.35, 0.95, (w1 + w2) * 0.5 + 0.5);
+
+      vec3 deepCol = vec3(0.03, 0.24, 0.48);
+      vec3 glowCol = vec3(0.16, 0.72, 0.98);
+      vec3 col = mix(deepCol, glowCol, 0.35 + caustic * 0.45);
+      col += uSunColor * pow(caustic, 3.0) * 0.35;
+
+      float distP = length(vWorldPos.xz - uPlayerPos.xz);
+      float reflMask = exp(-distP * 0.42);
+      float rippleRing = sin(distP * 4.5 - uTime * 6.0) * 0.5 + 0.5;
+      col += vec3(0.45, 0.85, 1.0) * reflMask * (0.38 + rippleRing * 0.25);
+
+      gl_FragColor = vec4(col, 0.78);
+    }
+  `;
+
   G.WorldTerrain = {
     chunks: {},
     scene: null,
     waterMesh: null,
+    waterMat: null,
+
     init: function (scene) {
       this.scene = scene;
-      const waterGeo = new THREE.PlaneGeometry(460, 460);
+      const waterGeo = new THREE.PlaneGeometry(520, 520, 48, 48);
       waterGeo.rotateX(-Math.PI / 2);
-      const waterMat = new THREE.MeshStandardMaterial({
-        color: 0x0ea5e9,
+      this.waterMat = new THREE.ShaderMaterial({
+        vertexShader: WATER_VERT,
+        fragmentShader: WATER_FRAG,
         transparent: true,
-        opacity: 0.72,
-        roughness: 0.15,
-        metalness: 0.35
+        uniforms: {
+          uTime: { value: 0 },
+          uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
+          uSunColor: { value: new THREE.Color(0xfff5e4) }
+        }
       });
-      this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
-      this.waterMesh.position.y = -1.6;
-      this.waterMesh.receiveShadow = true;
+      this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
+      this.waterMesh.position.y = -0.85;
       scene.add(this.waterMesh);
     },
+
+    getNearestRegion: function (x, z) {
+      let best = G.CONFIG.REGIONS[0];
+      let bestD = Infinity;
+      for (let i = 0; i < G.CONFIG.REGIONS.length; i++) {
+        const reg = G.CONFIG.REGIONS[i];
+        const d = Math.hypot(x - reg.cx, z - reg.cz);
+        if (d < bestD) {
+          bestD = d;
+          best = reg;
+        }
+      }
+      return { region: best, dist: bestD };
+    },
+
     getBiomeAt: function (x, z) {
-      const dist = Math.hypot(x, z);
-      if (dist < 52) return G.CONFIG.BIOMES[0]; // Sakura Plains starter zone
-      const n = valueNoise(x * 0.006 + 10.3, z * 0.006 - 5.7);
-      if (n < 0.22) return G.CONFIG.BIOMES[1]; // Crystal Valley
-      if (n < 0.44) return G.CONFIG.BIOMES[2]; // Azure Mist Forest
-      if (n < 0.68) return G.CONFIG.BIOMES[0]; // Sakura Plains
-      if (n < 0.85) return G.CONFIG.BIOMES[3]; // Ember Highlands
-      return G.CONFIG.BIOMES[4]; // Forgotten Sky Ruins
+      const info = this.getNearestRegion(x, z);
+      const reg = info.region;
+      const inCity = info.dist < 220;
+      return {
+        id: reg.id,
+        name: inCity ? reg.name : reg.regionName,
+        ground: reg.ground,
+        fog: reg.fog,
+        region: reg,
+        inCity: inCity
+      };
     },
+
+    getRiverCenterZ: function (x) {
+      return 34.0 + Math.sin(x * 0.055) * 6.5;
+    },
+
+    isOnCityRoad: function (x, z, reg) {
+      const lx = x - reg.cx;
+      const lz = z - reg.cz;
+      const dist = Math.hypot(lx, lz);
+      if (dist > 225) return false;
+      // 40-meter grid avenues + Main Cross Avenues + Ring Roads
+      if (Math.abs(lx) < 5.0 || Math.abs(lz) < 5.0) return true;
+      if (Math.abs(Math.abs(lx) % 56 - 28) < 3.0 && dist < 200) return true;
+      if (Math.abs(Math.abs(lz) % 56 - 28) < 3.0 && dist < 200) return true;
+      if (Math.abs(dist - 120) < 4.5 || Math.abs(dist - 205) < 4.5) return true;
+      if (dist < 24) return true;
+      return false;
+    },
+
+    isOnVillageRoad: function (x, z) {
+      const info = this.getNearestRegion(x, z);
+      return this.isOnCityRoad(x, z, info.region);
+    },
+
     getHeightAt: function (x, z) {
-      const dist = Math.hypot(x, z);
-      // Flat starter shrine plateau near origin
-      if (dist < 18) return 0.2;
-      const flatten = Math.min(1, (dist - 18) / 28);
-      const h1 = fbm(x * 0.012, z * 0.012) * 10.5;
-      const h2 = fbm(x * 0.045 + 31, z * 0.045 - 17) * 2.2;
-      let h = (h1 + h2 + 1.8) * flatten;
-      if (h < -2.2) h = -2.2;
-      return h;
+      const bound = G.CONFIG.WORLD_HALF_SIZE;
+      const edgeDist = Math.max(Math.abs(x), Math.abs(z));
+      // Island ocean drop-off at map border (Erangel-style bounded continent)
+      if (edgeDist > bound - 80) {
+        const t = Math.min(1, (edgeDist - (bound - 80)) / 80);
+        return 0.25 - t * 4.5;
+      }
+
+      const info = this.getNearestRegion(x, z);
+      const reg = info.region;
+      const d = info.dist;
+
+      // Carve river in Capital Sakura region
+      if (reg.id === 'sakura' && d < 180) {
+        const riverZ = this.getRiverCenterZ(x);
+        const riverDist = Math.abs(z - riverZ);
+        if (riverDist < 6.0) {
+          return 0.25 - (1 - riverDist / 6.0) * 2.4;
+        }
+      }
+
+      // Massive flat-to-gentle City Plateau for each of the 6 Mega-Cities (radius 220m!)
+      if (d < 215) return 0.25;
+
+      const flatten = Math.min(1, (d - 215) / 55);
+      let h = 0;
+      if (reg.id === 'snow') {
+        // Steep alpine mountain peaks
+        h = (Math.abs(fbm(x * 0.009, z * 0.009)) * 26.0 + fbm(x * 0.03, z * 0.03) * 4.0);
+      } else if (reg.id === 'desert') {
+        // Smooth sweeping sand dunes
+        h = Math.sin(x * 0.025 + z * 0.015) * 4.5 + fbm(x * 0.014, z * 0.014) * 6.5 + 1.5;
+      } else if (reg.id === 'volcanic') {
+        // Jagged basalt ridges
+        h = Math.abs(fbm(x * 0.016, z * 0.016)) * 18.0 - 1.0;
+      } else if (reg.id === 'crystal') {
+        // Terraced crystal plateaus
+        const raw = fbm(x * 0.012, z * 0.012) * 14.0 + 3.0;
+        h = Math.round(raw / 3.0) * 3.0;
+      } else {
+        // Forest & Sakura rolling hills
+        h = fbm(x * 0.011, z * 0.011) * 11.0 + fbm(x * 0.04, z * 0.04) * 2.2 + 1.8;
+      }
+
+      let finalH = h * flatten + 0.25 * (1 - flatten);
+      if (finalH < -2.2) finalH = -2.2;
+      return finalH;
     },
+
     buildChunk: function (cx, cz) {
       const key = cx + ',' + cz;
       if (this.chunks[key]) return;
@@ -96,10 +218,11 @@
         let r = biome.ground[0];
         let g = biome.ground[1];
         let b = biome.ground[2];
-        // Slight height shading for anime depth
-        const shade = Math.max(0.75, Math.min(1.22, 0.92 + h * 0.025));
-        if (h < -1.0) {
-          // Sandy/stone shore
+        const shade = Math.max(0.75, Math.min(1.25, 0.92 + h * 0.02));
+
+        if (this.isOnCityRoad(vx, vz, biome.region) && h > -0.4) {
+          r = 0.58; g = 0.55; b = 0.50;
+        } else if (h < -0.5) {
           r = 0.72; g = 0.66; b = 0.52;
         } else {
           r *= shade; g *= shade; b *= shade;
@@ -114,6 +237,7 @@
 
       const mat = new THREE.MeshToonMaterial({
         vertexColors: true,
+        map: G.Textures ? G.Textures.get('terrain') : null,
         gradientMap: G.CharacterBuilder.getToonGradient()
       });
 
@@ -125,11 +249,18 @@
       const propsGroup = G.WorldProps ? G.WorldProps.populateChunk(cx, cz, size) : null;
       this.chunks[key] = { mesh: mesh, propsGroup: propsGroup };
     },
-    update: function (playerPos) {
+
+    update: function (playerPos, timeSec) {
       if (!playerPos || !this.scene) return;
+      if (this.waterMat) {
+        this.waterMat.uniforms.uTime.value = timeSec || 0;
+        this.waterMat.uniforms.uPlayerPos.value.copy(playerPos);
+      }
+
       const preset = G.CONFIG.QUALITY_PRESETS[G.state.quality] || G.CONFIG.QUALITY_PRESETS.medium;
       const radius = preset.viewRadius;
       const size = G.CONFIG.CHUNK_SIZE;
+      const maxChunk = Math.ceil(G.CONFIG.WORLD_HALF_SIZE / size);
       const pcx = Math.round(playerPos.x / size);
       const pcz = Math.round(playerPos.z / size);
 
@@ -143,6 +274,7 @@
         for (let dz = -radius; dz <= radius; dz++) {
           const cx = pcx + dx;
           const cz = pcz + dz;
+          if (Math.abs(cx) > maxChunk || Math.abs(cz) > maxChunk) continue;
           const key = cx + ',' + cz;
           needed[key] = true;
           if (!this.chunks[key]) {
@@ -151,7 +283,6 @@
         }
       }
 
-      // Unload far chunks to keep Safari/iPad memory clean
       const keys = Object.keys(this.chunks);
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];

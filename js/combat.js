@@ -6,6 +6,8 @@
     attackTimer: 0,
     dashTimer: 0,
     invulnTimer: 0,
+    slowMoTimer: 0,
+    counterBuffTimer: 0,
     abilityCooldowns: [0, 0, 0, 0],
 
     basicAttack: function () {
@@ -17,7 +19,6 @@
       const wDef = G.Arsenal.getWeaponDef(G.state.equippedWeaponId);
       const stats = G.Arsenal.getTotalStats();
 
-      // Auto-face nearest enemy within 6.5m for smooth iPad/Android combat
       let nearest = null;
       let minD = 6.5;
       for (let i = 0; i < G.Entities.enemies.length; i++) {
@@ -31,14 +32,12 @@
         G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
       }
 
-      // Swing animation & VFX
       G.PlayerEntity.swingTimer = 0.24;
       if (G.VFX) {
         G.VFX.slashArc(pPos, G.PlayerEntity.yaw, wDef.color, this.comboIndex === 2 ? 1.35 : 1.0);
       }
       if (G.Audio) G.Audio.slash(this.comboIndex);
 
-      // Hit enemies in front arc
       const forward = new THREE.Vector3(Math.sin(G.PlayerEntity.yaw), 0, Math.cos(G.PlayerEntity.yaw));
       const range = this.comboIndex === 2 ? 4.3 : 3.6;
 
@@ -50,8 +49,9 @@
         if (dist <= range) {
           const dot = dist < 0.5 ? 1 : forward.dot(toEn.normalize());
           if (dot > 0.15) {
-            const isCrit = Math.random() < stats.crit;
-            const mult = (this.comboIndex === 2 ? 1.35 : 1.0) * (isCrit ? 1.65 : 1.0);
+            const isCrit = Math.random() < stats.crit || this.counterBuffTimer > 0;
+            const buffMult = this.counterBuffTimer > 0 ? 1.5 : 1.0;
+            const mult = (this.comboIndex === 2 ? 1.35 : 1.0) * (isCrit ? 1.65 : 1.0) * buffMult;
             const dmg = Math.round(stats.atk * mult);
             G.Entities.damageEnemy(en, dmg, isCrit);
           }
@@ -63,10 +63,43 @@
       if (!G.PlayerEntity || this.dashTimer > 0) return;
       if (G.state.player.sp < 20) return;
       G.state.player.sp -= 20;
-      this.dashTimer = 0.26;
-      this.invulnTimer = 0.35;
+      this.dashTimer = 0.28;
+      this.invulnTimer = 0.42;
+
+      // Perfect Dodge check when dodging out of a red telegraph!
+      if (G.Entities && G.Entities.hasActiveTelegraphNear(G.PlayerEntity.pos)) {
+        this.slowMoTimer = 0.75;
+        this.counterBuffTimer = 3.0;
+        if (G.VFX) G.VFX.spawnDamageText(G.PlayerEntity.pos, '⚡ مراوغة مثالية!', '#38bdf8');
+      }
+
       if (G.Audio) G.Audio.dash();
       if (G.VFX) G.VFX.burst(G.PlayerEntity.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x7dd3fc, 10, 5, 0.35);
+    },
+
+    usePotion: function (type) {
+      const p = G.state.player;
+      const stats = G.Arsenal.getTotalStats();
+      if (type === 'hp') {
+        if ((p.potionsHp || 0) <= 0) {
+          if (G.UI) G.UI.toast('🧪 لا تملك جرعات شفاء! اشترِ من التاجرة ميرا في القرية.');
+          return;
+        }
+        p.potionsHp--;
+        const heal = Math.round(stats.maxHp * 0.45);
+        p.hp = Math.min(stats.maxHp, p.hp + heal);
+        if (G.VFX && G.PlayerEntity) {
+          G.VFX.burst(G.PlayerEntity.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0x4ade80, 14, 6, 0.5);
+          G.VFX.spawnDamageText(G.PlayerEntity.pos, '🧪 +' + heal, '#4ade80');
+        }
+      } else {
+        if ((p.potionsMp || 0) <= 0) return;
+        p.potionsMp--;
+        p.mp = Math.min(stats.maxMp, p.mp + 50);
+      }
+      if (G.Audio) G.Audio.ui();
+      G.saveGame();
+      if (G.UI) G.UI.updateHUD();
     },
 
     useAbility: function (idx) {
@@ -91,14 +124,12 @@
       const forward = new THREE.Vector3(Math.sin(G.PlayerEntity.yaw), 0, Math.cos(G.PlayerEntity.yaw));
 
       if (idx === 0) {
-        // 1. Wind Dash
         this.dashTimer = 0.34;
         this.invulnTimer = 0.45;
         G.VFX.shockwave(pPos, 0x34d399, 5.5);
         G.VFX.burst(pPos.clone().add(new THREE.Vector3(0, 1, 0)), 0x34d399, 18, 9, 0.5);
         this.aoeDamage(pPos, 5.2, Math.round(stats.atk * 1.6));
       } else if (idx === 1) {
-        // 2. Blade Wave Projectile
         G.VFX.slashArc(pPos, G.PlayerEntity.yaw, 0x38bdf8, 1.5);
         G.Entities.fireProjectile(
           pPos.clone().add(new THREE.Vector3(0, 1.2, 0)),
@@ -109,7 +140,6 @@
           true
         );
       } else if (idx === 2) {
-        // 3. Crystal Aegis (Heal + Nova)
         const heal = Math.round(stats.maxHp * 0.35);
         G.state.player.hp = Math.min(stats.maxHp, G.state.player.hp + heal);
         G.VFX.spawnDamageText(pPos, '+' + heal + ' HP', '#4ade80');
@@ -117,7 +147,6 @@
         G.VFX.burst(pPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x93c5fd, 24, 9, 0.65);
         this.aoeDamage(pPos, 7.0, Math.round(stats.atk * 1.9));
       } else if (idx === 3) {
-        // 4. Starfall Ultimate
         G.VFX.shockwave(pPos, 0xfbbf24, 11.0);
         G.VFX.burst(pPos.clone().add(new THREE.Vector3(0, 3.5, 0)), 0xf472b6, 35, 13, 0.85);
         this.aoeDamage(pPos, 11.5, Math.round(stats.atk * 3.4));
@@ -143,14 +172,13 @@
         G.VFX.spawnDamageText(G.PlayerEntity.pos, '-' + dmg, '#ef4444');
       }
       if (G.state.player.hp <= 0) {
-        // Safe respawn at Sakura Shrine without losing progress
         const stats = G.Arsenal.getTotalStats();
         G.state.player.hp = stats.maxHp;
         G.state.player.mp = stats.maxMp;
         if (G.PlayerEntity) {
-          G.PlayerEntity.pos.set(0, G.WorldTerrain.getHeightAt(0, 8) + 1, 8);
+          G.PlayerEntity.pos.set(0, G.WorldTerrain.getHeightAt(0, 10) + 1, 10);
         }
-        if (G.UI) G.UI.toast('💫 تمت استعادة طاقتك في مزار الساكورا!');
+        if (G.UI) G.UI.toast('💫 تمت استعادة طاقتك في قرية إيثيريا!');
       }
       if (G.UI) G.UI.updateHUD();
     },
@@ -182,13 +210,14 @@
       if (this.attackTimer > 0) this.attackTimer -= dt;
       if (this.dashTimer > 0) this.dashTimer -= dt;
       if (this.invulnTimer > 0) this.invulnTimer -= dt;
+      if (this.slowMoTimer > 0) this.slowMoTimer -= dt;
+      if (this.counterBuffTimer > 0) this.counterBuffTimer -= dt;
       for (let i = 0; i < 4; i++) {
         if (this.abilityCooldowns[i] > 0) {
           this.abilityCooldowns[i] = Math.max(0, this.abilityCooldowns[i] - dt);
         }
       }
 
-      // Natural MP & SP regeneration
       const stats = G.Arsenal.getTotalStats();
       G.state.player.maxHp = stats.maxHp;
       G.state.player.maxMp = stats.maxMp;

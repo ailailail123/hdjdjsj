@@ -23,6 +23,7 @@
         if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') G.Combat && G.Combat.dash();
         if (e.code === 'KeyJ') G.Combat && G.Combat.basicAttack();
         if (e.code === 'KeyE') G.UI && G.UI.triggerInteract();
+        if (e.code === 'KeyH') G.Combat && G.Combat.usePotion('hp');
         if (e.code === 'Digit1') G.Combat && G.Combat.useAbility(0);
         if (e.code === 'Digit2') G.Combat && G.Combat.useAbility(1);
         if (e.code === 'Digit3') G.Combat && G.Combat.useAbility(2);
@@ -135,6 +136,7 @@
         });
       };
 
+      bindTap('btn-potion-hp', function () { G.Combat && G.Combat.usePotion('hp'); });
       bindTap('btn-attack', function () { G.Combat && G.Combat.basicAttack(); });
       bindTap('btn-dash', function () { G.Combat && G.Combat.dash(); });
       bindTap('btn-jump', function () { G.PlayerEntity && G.PlayerEntity.jump(); });

@@ -22,6 +22,7 @@
       document.getElementById('btn-open-story').addEventListener('click', function () { self.openStoryModal(); });
       document.getElementById('btn-open-forge').addEventListener('click', function () { self.openForgeModal(); });
       document.getElementById('btn-open-skills').addEventListener('click', function () { self.openSkillsModal(); });
+      document.getElementById('btn-open-travel').addEventListener('click', function () { self.openTravelModal(); });
       document.getElementById('btn-open-char').addEventListener('click', function () { self.openCharModal(); });
       document.getElementById('btn-open-settings').addEventListener('click', function () { self.openSettingsModal(); });
 
@@ -84,7 +85,7 @@
       const btn = document.getElementById('btn-interact');
       const lbl = document.getElementById('interact-label');
 
-      const npc = G.Entities.getNearestNpc(playerPos, 4.2);
+      const npc = G.Entities.getNearestNpc(playerPos, 4.4);
       if (npc) {
         currentInteractTarget = { kind: 'npc', data: npc };
         lbl.textContent = 'تحدث مع ' + npc.name;
@@ -110,15 +111,61 @@
         G.WorldProps.openChest(currentInteractTarget.data);
       } else if (currentInteractTarget.kind === 'npc') {
         const npc = currentInteractTarget.data;
+        if (npc.id === 'blacksmith' || npc.id === 'merchant' || npc.id === 'captain') {
+          this.handleNpcQuestAndService(npc);
+          return;
+        }
         const ch = G.StoryManager.getCurrentChapter();
         if (!G.StoryManager.isStoryCompleted() && ch.type === 'talk' && ch.targetNpc === npc.id) {
           G.StoryManager.recordTalk(npc.id);
         } else {
           this.showDialogue([
-            { speaker: npc.name, text: 'استمر في استكشاف العالم وفتح الصناديق؛ كل فصل قصة يمنحك قدرة سماوية جديدة!' }
+            { speaker: npc.name, text: 'استكشف قرية إيثيريا؛ تجد الحدّاد غارون غرب الساحة، والتاجرة ميرا شرقها، والجسور تقودك للمناطق المفتوحة!' }
           ]);
         }
       }
+    },
+
+    handleNpcQuestAndService: function (npc) {
+      const self = this;
+      const qDef = G.NPC_QUESTS && G.NPC_QUESTS[npc.id];
+      if (!qDef) return;
+      if (!G.state.sideQuests) G.state.sideQuests = {};
+      const sq = G.state.sideQuests[npc.id];
+
+      const openService = function () {
+        if (npc.id === 'blacksmith') self.openForgeModal();
+        else if (npc.id === 'merchant') self.openMerchantModal();
+        else if (npc.id === 'captain') self.toast('⚔️ القائد ليون: استعد للمعركة، وحوش البلورات بانتظارك!');
+      };
+
+      if (!sq) {
+        G.state.sideQuests[npc.id] = { status: 'active', progress: 0 };
+        G.saveGame();
+        this.showDialogue(qDef.introDialogue, function () {
+          self.toast('📜 مهمة جديدة: ' + qDef.title);
+          openService();
+        });
+        return;
+      }
+
+      const target = qDef.targetKills || qDef.targetChests || 1;
+      if (sq.status === 'active' && (sq.progress || 0) >= target) {
+        sq.status = 'completed';
+        G.state.player.gold += (qDef.rewardGold || 0);
+        G.state.player.shards += (qDef.rewardShards || 0);
+        G.state.player.potionsHp = (G.state.player.potionsHp || 0) + (qDef.rewardPotions || 0);
+        if (qDef.rewardXp && G.Combat) G.Combat.gainXp(qDef.rewardXp);
+        G.saveGame();
+        this.showDialogue(qDef.completeDialogue, function () {
+          self.toast('🎉 أتممت مهمة: ' + qDef.title + '!');
+          self.updateHUD();
+          openService();
+        });
+        return;
+      }
+
+      openService();
     },
 
     updateHUD: function () {
@@ -132,6 +179,9 @@
       document.getElementById('hud-gold').textContent = p.gold;
       document.getElementById('hud-shards').textContent = p.shards;
 
+      const potEl = document.getElementById('hud-potions');
+      if (potEl) potEl.textContent = p.potionsHp || 0;
+
       document.getElementById('bar-hp').style.width = Math.max(0, (p.hp / stats.maxHp) * 100) + '%';
       document.getElementById('val-hp').textContent = Math.ceil(p.hp) + '/' + stats.maxHp;
 
@@ -141,7 +191,6 @@
       document.getElementById('bar-sp').style.width = Math.max(0, (p.sp / p.maxSp) * 100) + '%';
       document.getElementById('bar-xp').style.width = Math.min(100, (p.xp / p.xpNext) * 100) + '%';
 
-      // Quest tracker
       if (G.StoryManager.isStoryCompleted()) {
         document.getElementById('hud-chapter').textContent = 'القصة مكتملة ✦ العالم الحر';
         document.getElementById('hud-objective').textContent = 'استكشف المناطق الـ 5 وطور أسلحتك للمستوى الأسطوري';
@@ -156,7 +205,6 @@
         document.getElementById('hud-quest-progress').textContent = prog;
       }
 
-      // Ability buttons & cooldowns
       for (let i = 0; i < 4; i++) {
         const btn = document.getElementById('btn-skill-' + (i + 1));
         if (!btn) continue;
@@ -188,7 +236,6 @@
       const cx = w / 2;
       const cy = h / 2;
 
-      // Chests
       ctx.fillStyle = '#fbbf24';
       G.WorldProps.chests.forEach(function (ch) {
         if (ch.opened) return;
@@ -199,7 +246,15 @@
         }
       });
 
-      // Enemies
+      ctx.fillStyle = '#4ade80';
+      G.Entities.npcs.forEach(function (npc) {
+        const dx = (npc.pos.x - playerPos.x) * scale;
+        const dz = (npc.pos.z - playerPos.z) * scale;
+        if (Math.hypot(dx, dz) < cx - 4) {
+          ctx.fillRect(cx + dx - 2, cy + dz - 2, 4, 4);
+        }
+      });
+
       G.Entities.enemies.forEach(function (en) {
         const dx = (en.pos.x - playerPos.x) * scale;
         const dz = (en.pos.z - playerPos.z) * scale;
@@ -211,7 +266,6 @@
         }
       });
 
-      // Player center arrow
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
       ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
@@ -227,6 +281,62 @@
 
     closeModal: function () {
       document.getElementById('game-modal').classList.add('hidden');
+    },
+
+    openMerchantModal: function () {
+      const self = this;
+      const p = G.state.player;
+      const html =
+        '<div style="margin-bottom:10px;font-size:13px">الذهب المتاح: <b style="color:#fbbf24">' + p.gold + ' 🪙</b></div>' +
+        '<div class="grid-cards">' +
+        '<div class="item-card"><b>🧪 جرعة شفاء كبرى</b><span style="font-size:12px;color:#cbd5e1">تستعيد 45% من نقاط الحياة فوراً (لديك: ' + (p.potionsHp || 0) + ')</span><button class="btn-sm" id="buy-hp-pot">شراء (50 🪙)</button></div>' +
+        '<div class="item-card"><b>💎 شظية نجم لامعة</b><span style="font-size:12px;color:#cbd5e1">مادة نادرة لتطوير الأسلحة الأسطورية</span><button class="btn-sm" id="buy-shard">شراء (150 🪙)</button></div>' +
+        '</div>';
+      this.openModal('🧪 متجر التاجرة ميرا للجرعات', html);
+      document.getElementById('buy-hp-pot').addEventListener('click', function () {
+        if (p.gold < 50) { self.toast('الذهب غير كافٍ!'); return; }
+        p.gold -= 50;
+        p.potionsHp = (p.potionsHp || 0) + 1;
+        G.saveGame();
+        self.toast('🧪 اشتريت جرعة شفاء!');
+        self.openMerchantModal();
+        self.updateHUD();
+      });
+      document.getElementById('buy-shard').addEventListener('click', function () {
+        if (p.gold < 150) { self.toast('الذهب غير كافٍ!'); return; }
+        p.gold -= 150;
+        p.shards++;
+        G.saveGame();
+        self.toast('💎 اشتريت شظية نجم!');
+        self.openMerchantModal();
+        self.updateHUD();
+      });
+    },
+
+    openTravelModal: function () {
+      const self = this;
+      let html = '<div class="grid-cards">';
+      G.WAYPOINTS.forEach(function (wp) {
+        html += '<div class="item-card"><b>🧭 ' + wp.name + '</b>' +
+          '<span style="font-size:11px;color:#94a3b8">إحداثيات: (' + wp.x + ', ' + wp.z + ')</span>' +
+          '<button class="btn-sm" data-tp-x="' + wp.x + '" data-tp-z="' + wp.z + '" data-tp-name="' + wp.name + '">انتقال فوري ✦</button></div>';
+      });
+      html += '</div>';
+      this.openModal('🧭 السفر السريع عبر العالم', html);
+      document.querySelectorAll('[data-tp-x]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const tx = parseFloat(btn.getAttribute('data-tp-x'));
+          const tz = parseFloat(btn.getAttribute('data-tp-z'));
+          const tname = btn.getAttribute('data-tp-name');
+          if (G.PlayerEntity) {
+            const ty = G.WorldTerrain.getHeightAt(tx, tz) + 1.2;
+            G.PlayerEntity.pos.set(tx, ty, tz);
+            if (G.VFX) G.VFX.burst(G.PlayerEntity.pos, 0x38bdf8, 22, 9, 0.7);
+          }
+          self.closeModal();
+          self.toast('✦ تم الانتقال إلى: ' + tname);
+        });
+      });
     },
 
     openStoryModal: function () {

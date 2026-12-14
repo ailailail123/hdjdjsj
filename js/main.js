@@ -32,16 +32,9 @@
       if (this.rig && this.rig.root) {
         targetScene.remove(this.rig.root);
       }
-      const wDef = G.Arsenal.getWeaponDef(G.state.equippedWeaponId);
-      const wOwned = G.state.weapons[G.state.equippedWeaponId];
-      this.rig = G.CharacterBuilder.buildAnimeHero(
-        G.state.player.appearance,
-        wDef,
-        wOwned ? wOwned.level : 1
-      );
+      this.rig = G.CustomCharLoader.buildSlot('hero', targetScene);
       this.rig.root.position.copy(this.pos);
       this.rig.root.rotation.y = this.yaw;
-      targetScene.add(this.rig.root);
     },
 
     jump: function () {
@@ -78,33 +71,42 @@
       if (mag > 0.05) {
         moveDirX /= mag;
         moveDirZ /= mag;
-        this.pos.x += moveDirX * spd * dt;
-        this.pos.z += moveDirZ * spd * dt;
+        const bound = G.CONFIG.WORLD_HALF_SIZE - 15;
+        this.pos.x = Math.max(-bound, Math.min(bound, this.pos.x + moveDirX * spd * dt));
+        this.pos.z = Math.max(-bound, Math.min(bound, this.pos.z + moveDirZ * spd * dt));
         this.yaw = Math.atan2(moveDirX, moveDirZ);
         this.rig.root.rotation.y = this.yaw;
 
         this.walkPhase += dt * (isDashing ? 18 : 11);
-        this.rig.leftLegPivot.rotation.x = Math.sin(this.walkPhase) * 0.65;
-        this.rig.rightLegPivot.rotation.x = -Math.sin(this.walkPhase) * 0.65;
-        this.rig.leftArmPivot.rotation.x = -Math.sin(this.walkPhase) * 0.5;
-        this.rig.capePivot.rotation.x = 0.35 + Math.sin(this.walkPhase * 1.3) * 0.12;
+        if (this.rig.leftLegPivot) {
+          this.rig.leftLegPivot.rotation.x = Math.sin(this.walkPhase) * 0.65;
+          this.rig.rightLegPivot.rotation.x = -Math.sin(this.walkPhase) * 0.65;
+          this.rig.leftArmPivot.rotation.x = -Math.sin(this.walkPhase) * 0.5;
+          this.rig.capePivot.rotation.x = 0.35 + Math.sin(this.walkPhase * 1.3) * 0.12;
+        }
       } else {
-        this.rig.leftLegPivot.rotation.x *= 0.82;
-        this.rig.rightLegPivot.rotation.x *= 0.82;
-        this.rig.leftArmPivot.rotation.x *= 0.82;
-        this.rig.capePivot.rotation.x = 0.08 + Math.sin(timeSec * 2.0) * 0.04;
+        if (this.rig.leftLegPivot) {
+          this.rig.leftLegPivot.rotation.x *= 0.82;
+          this.rig.rightLegPivot.rotation.x *= 0.82;
+          this.rig.leftArmPivot.rotation.x *= 0.82;
+          this.rig.capePivot.rotation.x = 0.08 + Math.sin(timeSec * 2.0) * 0.04;
+        }
       }
 
       if (this.swingTimer > 0) {
         this.swingTimer -= dt;
-        this.rig.rightArmPivot.rotation.x = -1.6 + Math.sin((1 - this.swingTimer / 0.24) * Math.PI) * 2.2;
-      } else {
+        if (this.rig.rightArmPivot) this.rig.rightArmPivot.rotation.x = -1.6 + Math.sin((1 - this.swingTimer / 0.24) * Math.PI) * 2.2;
+      } else if (this.rig.rightArmPivot) {
         this.rig.rightArmPivot.rotation.x = mag > 0.05 ? Math.sin(this.walkPhase) * 0.4 : -0.15;
+      }
+      if (this.rig.core) {
+        this.rig.core.rotation.y = timeSec * 1.8;
+        this.rig.core.position.y = 1.25 + Math.sin(timeSec * 3.0) * 0.12;
       }
 
       this.velY += G.CONFIG.GRAVITY * dt;
       this.pos.y += this.velY * dt;
-      const groundY = G.WorldTerrain.getHeightAt(this.pos.x, this.pos.z);
+      const groundY = G.WorldProps.getWalkableHeightAt(this.pos.x, this.pos.z);
       if (this.pos.y <= groundY) {
         this.pos.y = groundY;
         this.velY = 0;
@@ -162,10 +164,13 @@
       }
     }
 
+    const worldDt = (G.Combat && G.Combat.slowMoTimer > 0) ? dt * 0.42 : dt;
     G.PlayerEntity.update(dt, timeSec);
     G.Combat.update(dt);
-    G.WorldTerrain.update(G.PlayerEntity.pos);
-    G.Entities.update(dt, G.PlayerEntity.pos, timeSec);
+    G.WorldTerrain.update(G.PlayerEntity.pos, timeSec);
+    G.WorldProps.update(timeSec, G.PlayerEntity.pos);
+    G.Entities.update(worldDt, G.PlayerEntity.pos, timeSec);
+    G.CustomCharLoader.update(dt, camera);
     G.VFX.update(dt);
 
     const biome = G.WorldTerrain.getBiomeAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.z);
@@ -179,7 +184,7 @@
       G.UI.updateMinimap(G.PlayerEntity.pos);
     }
 
-    G.Lighting.update(dt, G.PlayerEntity.pos, scene, biome.fog);
+    G.Lighting.update(dt, G.PlayerEntity.pos, scene, biome.fog, timeSec);
 
     const dist = G.Controls.camDist;
     const pitch = G.Controls.camPitch;
