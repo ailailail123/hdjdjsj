@@ -48,37 +48,347 @@
   function initSharedAssets(windTimeUniform) {
     if (SHARED) return SHARED;
 
-    // 1. Shared Tree Assets (Trunk + Merged 4-Puff Canopy with GPU Wind Sway)
-    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 3.2, 6);
-    trunkGeo.translate(0, 1.6, 0);
+    // 1. High-Detail Shared Tree Assets (512x512 Bark + Normal, Golden-Angle Non-Tangled Branches, Alpha-Cutout Leaf Sprays)
+    function buildTreeTextures() {
+      // A) 512x512 Detailed Bark Albedo + Normal Map
+      const bSize = 512;
+      const barkCanvas = document.createElement('canvas');
+      barkCanvas.width = bSize;
+      barkCanvas.height = bSize;
+      const bCtx = barkCanvas.getContext('2d');
 
-    const puffSpecs = [
-      [0, 3.6, 0, 1.45],
-      [0.8, 3.1, 0.4, 1.0],
-      [-0.75, 3.2, -0.35, 1.05],
-      [0.1, 4.3, -0.2, 0.95]
-    ];
-    const puffGeos = puffSpecs.map(function (p) {
-      const pg = new THREE.DodecahedronGeometry(p[3], 0);
-      pg.translate(p[0], p[1], p[2]);
-      return pg;
+      const barkHeight = new Float32Array(bSize * bSize);
+      const imgData = bCtx.createImageData(bSize, bSize);
+      const d = imgData.data;
+
+      for (let y = 0; y < bSize; y++) {
+        const ny = y / bSize;
+        for (let x = 0; x < bSize; x++) {
+          const nx = x / bSize;
+          // Tileable vertical bark furrows + organic ridges + knots
+          const a1 = nx * Math.PI * 2;
+          const ridge1 = Math.sin(a1 * 14 + Math.sin(ny * Math.PI * 6) * 1.4);
+          const ridge2 = Math.sin(a1 * 29 + Math.cos(ny * Math.PI * 14 + a1 * 3) * 1.8) * 0.55;
+          const ridge3 = Math.sin(a1 * 64 + ny * Math.PI * 28) * 0.25;
+          const grain = (seededRand(x * 37 + y * 131) - 0.5) * 0.28;
+          // Subtle wood knot
+          const kx = ((nx - 0.5 + 1) % 1) - 0.5;
+          const ky = ((ny - 0.42 + 1) % 1) - 0.5;
+          const kd = Math.hypot(kx * 2.2, ky * 1.2);
+          const knot = kd < 0.14 ? Math.cos((kd / 0.14) * Math.PI * 0.5) * 0.45 : 0;
+
+          let h = 0.5 + ridge1 * 0.26 + ridge2 * 0.16 + ridge3 * 0.08 + grain * 0.12 + knot;
+          h = Math.max(0.0, Math.min(1.0, h));
+          barkHeight[y * bSize + x] = h;
+
+          // Rich warm wood tones: deep crevice shadow -> mid bark -> sunlit ridge
+          const r = Math.round(52 + h * 76 + knot * 22);
+          const g = Math.round(36 + h * 54 + knot * 12);
+          const b = Math.round(24 + h * 36);
+          const idx = (y * bSize + x) * 4;
+          d[idx] = Math.min(255, r);
+          d[idx + 1] = Math.min(255, g);
+          d[idx + 2] = Math.min(255, b);
+          d[idx + 3] = 255;
+        }
+      }
+      bCtx.putImageData(imgData, 0, 0);
+
+      // Sobel Normal Map from barkHeight
+      const nCanvas = document.createElement('canvas');
+      nCanvas.width = bSize;
+      nCanvas.height = bSize;
+      const nCtx = nCanvas.getContext('2d');
+      const nImg = nCtx.createImageData(bSize, bSize);
+      const nd = nImg.data;
+      const strength = 4.2;
+      for (let y = 0; y < bSize; y++) {
+        const ym = (y - 1 + bSize) % bSize;
+        const yp = (y + 1) % bSize;
+        for (let x = 0; x < bSize; x++) {
+          const xm = (x - 1 + bSize) % bSize;
+          const xp = (x + 1) % bSize;
+          const dx = (barkHeight[y * bSize + xp] - barkHeight[y * bSize + xm]) * strength;
+          const dy = (barkHeight[yp * bSize + x] - barkHeight[ym * bSize + x]) * strength;
+          const invLen = 1.0 / Math.sqrt(dx * dx + dy * dy + 1.0);
+          const idx = (y * bSize + x) * 4;
+          nd[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+          nd[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+          nd[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+          nd[idx + 3] = 255;
+        }
+      }
+      nCtx.putImageData(nImg, 0, 0);
+
+      const barkMap = new THREE.CanvasTexture(barkCanvas);
+      barkMap.wrapS = THREE.RepeatWrapping;
+      barkMap.wrapT = THREE.RepeatWrapping;
+      barkMap.repeat.set(2, 3);
+      barkMap.encoding = THREE.sRGBEncoding;
+
+      const barkNormal = new THREE.CanvasTexture(nCanvas);
+      barkNormal.wrapS = THREE.RepeatWrapping;
+      barkNormal.wrapT = THREE.RepeatWrapping;
+      barkNormal.repeat.set(2, 3);
+
+      // B) 512x512 High-Detail Botanical Leaf-Spray Alpha-Cutout Texture + Normal Map
+      const lSize = 512;
+      const leafCanvas = document.createElement('canvas');
+      leafCanvas.width = lSize;
+      leafCanvas.height = lSize;
+      const lCtx = leafCanvas.getContext('2d');
+      lCtx.clearRect(0, 0, lSize, lSize);
+
+      // Draw fine central twig stems
+      lCtx.strokeStyle = 'rgba(130, 120, 105, 0.95)';
+      lCtx.lineCap = 'round';
+      const stemPaths = [
+        [256, 465, 256, 250, 256, 75],
+        [256, 355, 165, 285, 85, 210],
+        [256, 355, 347, 285, 427, 210],
+        [256, 235, 175, 170, 115, 110],
+        [256, 235, 337, 170, 397, 110]
+      ];
+      stemPaths.forEach(function (sp) {
+        lCtx.lineWidth = 5;
+        lCtx.beginPath();
+        lCtx.moveTo(sp[0], sp[1]);
+        lCtx.quadraticCurveTo(sp[2], sp[3], sp[4], sp[5]);
+        lCtx.stroke();
+      });
+
+      function drawBotanicalLeaf(cx, cy, angle, len, wid, shade) {
+        lCtx.save();
+        lCtx.translate(cx, cy);
+        lCtx.rotate(angle);
+
+        const grad = lCtx.createLinearGradient(0, 0, 0, -len);
+        const cBase = Math.round(145 + shade * 60);
+        const cTip = Math.min(255, Math.round(215 + shade * 40));
+        grad.addColorStop(0, 'rgb(' + cBase + ',' + cBase + ',' + cBase + ')');
+        grad.addColorStop(1, 'rgb(' + cTip + ',' + cTip + ',' + cTip + ')');
+
+        lCtx.fillStyle = grad;
+        lCtx.beginPath();
+        lCtx.moveTo(0, 0);
+        lCtx.bezierCurveTo(-wid, -len * 0.28, -wid * 0.85, -len * 0.72, 0, -len);
+        lCtx.bezierCurveTo(wid * 0.85, -len * 0.72, wid, -len * 0.28, 0, 0);
+        lCtx.closePath();
+        lCtx.fill();
+
+        // Subtle midrib vein
+        lCtx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        lCtx.lineWidth = 1.4;
+        lCtx.beginPath();
+        lCtx.moveTo(0, -2);
+        lCtx.lineTo(0, -len * 0.86);
+        lCtx.stroke();
+
+        lCtx.restore();
+      }
+
+      // Layer 1: Inner shaded leaves for volumetric depth
+      for (let i = 0; i < 64; i++) {
+        const r1 = seededRand(i * 19 + 7);
+        const r2 = seededRand(i * 43 + 11);
+        const r3 = seededRand(i * 71 + 23);
+        const ang = r1 * Math.PI * 2;
+        const rad = 24 + r2 * 140;
+        const lx = 256 + Math.cos(ang) * rad;
+        const ly = 260 + Math.sin(ang) * rad * 0.92;
+        const leafAng = ang + Math.PI * 0.5 + (r3 - 0.5) * 0.9;
+        drawBotanicalLeaf(lx, ly, leafAng, 48 + r3 * 28, 17 + r1 * 8, 0.15 + r2 * 0.35);
+      }
+
+      // Layer 2: Sunlit outer crisp leaves arranged around branch tips
+      for (let i = 0; i < 72; i++) {
+        const r1 = seededRand(i * 29 + 101);
+        const r2 = seededRand(i * 53 + 211);
+        const r3 = seededRand(i * 89 + 307);
+        const ang = (i / 72) * Math.PI * 2 + (r1 - 0.5) * 0.22;
+        const rad = 75 + r2 * 128;
+        const lx = 256 + Math.cos(ang) * rad;
+        const ly = 256 + Math.sin(ang) * rad * 0.94;
+        const leafAng = ang + Math.PI * 0.5 + (r3 - 0.5) * 0.7;
+        drawBotanicalLeaf(lx, ly, leafAng, 44 + r3 * 26, 15 + r1 * 7, 0.55 + r2 * 0.45);
+      }
+
+      const leafMap = new THREE.CanvasTexture(leafCanvas);
+      leafMap.encoding = THREE.sRGBEncoding;
+
+      // Leaf Normal Map from luminance
+      const lImg = lCtx.getImageData(0, 0, lSize, lSize).data;
+      const lnCanvas = document.createElement('canvas');
+      lnCanvas.width = lSize;
+      lnCanvas.height = lSize;
+      const lnCtx = lnCanvas.getContext('2d');
+      const lnImg = lnCtx.createImageData(lSize, lSize);
+      const lnd = lnImg.data;
+      const lStrength = 2.6;
+      for (let y = 0; y < lSize; y++) {
+        const ym = Math.max(0, y - 1);
+        const yp = Math.min(lSize - 1, y + 1);
+        for (let x = 0; x < lSize; x++) {
+          const xm = Math.max(0, x - 1);
+          const xp = Math.min(lSize - 1, x + 1);
+          const hL = lImg[(y * lSize + xm) * 4] / 255;
+          const hR = lImg[(y * lSize + xp) * 4] / 255;
+          const hU = lImg[(ym * lSize + x) * 4] / 255;
+          const hD = lImg[(yp * lSize + x) * 4] / 255;
+          const dx = (hR - hL) * lStrength;
+          const dy = (hD - hU) * lStrength;
+          const inv = 1.0 / Math.sqrt(dx * dx + dy * dy + 1.0);
+          const idx = (y * lSize + x) * 4;
+          lnd[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+          lnd[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+          lnd[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+          lnd[idx + 3] = 255;
+        }
+      }
+      lnCtx.putImageData(lnImg, 0, 0);
+      const leafNormal = new THREE.CanvasTexture(lnCanvas);
+
+      return { barkMap: barkMap, barkNormal: barkNormal, leafMap: leafMap, leafNormal: leafNormal };
+    }
+
+    const treeTex = buildTreeTextures();
+
+    // Build Non-Tangled, Tapered Tree Skeleton (Main Trunk + 4 Root Buttresses + 5 Golden-Angle Limbs + Secondary Twigs)
+    const woodParts = [];
+    const branchTips = [];
+
+    function makeOrientedLimb(p0, p1, rBottom, rTop, radSegs) {
+      const dir = new THREE.Vector3().subVectors(p1, p0);
+      const len = dir.length();
+      const g = new THREE.CylinderGeometry(rTop, rBottom, len, radSegs, 2);
+      g.translate(0, len * 0.5, 0);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      const m = new THREE.Matrix4().compose(p0, q, new THREE.Vector3(1, 1, 1));
+      g.applyMatrix4(m);
+      return g;
+    }
+
+    // Main curved & root-flared trunk
+    const mainTrunk = new THREE.CylinderGeometry(0.105, 0.30, 3.35, 12, 6);
+    mainTrunk.translate(0, 1.675, 0);
+    const tPos = mainTrunk.attributes.position;
+    for (let i = 0; i < tPos.count; i++) {
+      const y = tPos.getY(i);
+      const t = Math.max(0, Math.min(1, y / 3.35));
+      let x = tPos.getX(i);
+      let z = tPos.getZ(i);
+      if (t < 0.22) {
+        const flare = 1.0 + Math.pow(1.0 - t / 0.22, 2) * 0.55;
+        x *= flare;
+        z *= flare;
+      }
+      x += Math.sin(t * Math.PI) * 0.12;
+      z += Math.cos(t * Math.PI * 0.85) * 0.06 - 0.06;
+      tPos.setXYZ(i, x, y, z);
+    }
+    mainTrunk.computeVertexNormals();
+    woodParts.push(mainTrunk);
+
+    // 4 Ground-anchoring root buttresses
+    for (let r = 0; r < 4; r++) {
+      const ra = (r / 4) * Math.PI * 2 + 0.35;
+      const rStart = new THREE.Vector3(Math.cos(ra) * 0.14, 0.52, Math.sin(ra) * 0.14);
+      const rEnd = new THREE.Vector3(Math.cos(ra) * 0.62, -0.08, Math.sin(ra) * 0.62);
+      woodParts.push(makeOrientedLimb(rStart, rEnd, 0.12, 0.045, 7));
+    }
+
+    // 5 Primary limbs spaced by Golden Angle (137.5 deg) so branches NEVER tangle
+    const goldenAngle = 2.39996323;
+    for (let b = 0; b < 5; b++) {
+      const t = 0.56 + b * 0.095;
+      const startY = t * 3.35;
+      const startX = Math.sin(t * Math.PI) * 0.12;
+      const startZ = Math.cos(t * Math.PI * 0.85) * 0.06 - 0.06;
+      const az = b * goldenAngle + 0.4;
+      const reach = 1.28 - b * 0.08;
+      const rise = 0.92 + b * 0.10;
+
+      const p0 = new THREE.Vector3(startX, startY, startZ);
+      const p1 = new THREE.Vector3(
+        startX + Math.cos(az) * reach,
+        startY + rise,
+        startZ + Math.sin(az) * reach
+      );
+      woodParts.push(makeOrientedLimb(p0, p1, 0.095 - b * 0.008, 0.042, 8));
+      branchTips.push({ pos: p1.clone(), size: 1.55 - b * 0.05 });
+
+      // 2 Clean outward-forking secondary twigs per primary limb (never crossing inward)
+      const forkBase = new THREE.Vector3().lerpVectors(p0, p1, 0.58);
+      for (let s = -1; s <= 1; s += 2) {
+        const subAz = az + s * 0.58;
+        const subEnd = new THREE.Vector3(
+          forkBase.x + Math.cos(subAz) * (reach * 0.58),
+          forkBase.y + rise * 0.56,
+          forkBase.z + Math.sin(subAz) * (reach * 0.58)
+        );
+        woodParts.push(makeOrientedLimb(forkBase, subEnd, 0.046, 0.022, 6));
+        branchTips.push({ pos: subEnd.clone(), size: 1.25 });
+      }
+    }
+
+    // Crown leader branch
+    const crownStart = new THREE.Vector3(0.02, 3.22, -0.04);
+    const crownEnd = new THREE.Vector3(0.05, 4.18, 0.02);
+    woodParts.push(makeOrientedLimb(crownStart, crownEnd, 0.085, 0.032, 7));
+    branchTips.push({ pos: crownEnd.clone(), size: 1.65 });
+
+    const trunkGeo = mergeGeos(woodParts);
+    woodParts.forEach(function (g) { g.dispose(); });
+
+    // Build Curved Crossed Leaf-Card Rosettes anchored directly to every branch tip
+    const leafCardGeos = [];
+    function makeCurvedLeafCard(size, rotY, tiltX, pos) {
+      const cg = new THREE.PlaneGeometry(size, size, 2, 2);
+      const cPos = cg.attributes.position;
+      for (let i = 0; i < cPos.count; i++) {
+        const px = cPos.getX(i);
+        const py = cPos.getY(i);
+        const dist = Math.hypot(px, py) / (size * 0.707);
+        cPos.setZ(i, (1.0 - dist * dist) * size * 0.16);
+      }
+      cg.computeVertexNormals();
+      cg.rotateX(tiltX);
+      cg.rotateY(rotY);
+      cg.translate(pos.x, pos.y, pos.z);
+      return cg;
+    }
+
+    branchTips.forEach(function (tip, idx) {
+      const baseRot = idx * 1.13;
+      leafCardGeos.push(makeCurvedLeafCard(tip.size, baseRot, 0.28, tip.pos));
+      leafCardGeos.push(makeCurvedLeafCard(tip.size * 0.96, baseRot + Math.PI * 0.36, -0.32, tip.pos));
+      leafCardGeos.push(makeCurvedLeafCard(tip.size * 0.90, baseRot + Math.PI * 0.72, 1.05, tip.pos));
     });
-    const canopyGeo = mergeGeos(puffGeos);
-    puffGeos.forEach(function (g) { g.dispose(); });
+
+    const canopyGeo = mergeGeos(leafCardGeos);
+    leafCardGeos.forEach(function (g) { g.dispose(); });
 
     const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x5c4033,
-      normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
-      roughness: 0.88,
+      color: 0xffffff,
+      map: treeTex.barkMap,
+      normalMap: treeTex.barkNormal,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughness: 0.90,
       metalness: 0.02,
-      envMapIntensity: 0.22
+      envMapIntensity: 0.24
     });
 
     const canopyMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.78,
-      metalness: 0.04,
-      envMapIntensity: 0.25
+      map: treeTex.leafMap,
+      normalMap: treeTex.leafNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      alphaTest: 0.38,
+      transparent: false,
+      side: THREE.DoubleSide,
+      roughness: 0.72,
+      metalness: 0.03,
+      envMapIntensity: 0.32
     });
     canopyMat.onBeforeCompile = function (shader) {
       shader.uniforms.uWindTime = windTimeUniform;
@@ -86,10 +396,10 @@
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-         float hFactor = max(0.0, position.y - 2.2) * 0.055;
+         float hFactor = max(0.0, position.y - 2.0) * 0.045;
          float tPhase = instanceMatrix[3][0] * 0.23 + instanceMatrix[3][2] * 0.31;
-         transformed.x += sin(uWindTime * 1.8 + tPhase) * hFactor;
-         transformed.z += cos(uWindTime * 1.4 + tPhase) * hFactor * 0.7;`
+         transformed.x += sin(uWindTime * 1.85 + tPhase + position.y * 0.6) * hFactor;
+         transformed.z += cos(uWindTime * 1.45 + tPhase + position.x * 0.5) * hFactor * 0.7;`
       );
     };
 
