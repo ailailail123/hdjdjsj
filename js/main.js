@@ -4,6 +4,10 @@
   let renderer = null;
   let composer = null;
   let bloomPass = null;
+  let motionBlurPass = null;
+  let lastCamYaw = 0;
+  let lastCamPitch = 0;
+  let lastFrameCapTime = 0;
   let scene = null;
   let camera = null;
   let lastTime = 0;
@@ -69,18 +73,21 @@
         moveDirZ = Math.cos(this.yaw);
       }
 
+      const rawInputMag = Math.min(1, Math.hypot(move.x, move.y));
+      const analog = isDashing ? 1.0 : Math.max(0.28, rawInputMag);
+      const actualSpd = isDashing ? spd : spd * (0.36 + 0.64 * analog);
       const mag = Math.hypot(moveDirX, moveDirZ);
       if (mag > 0.05) {
         moveDirX /= mag;
         moveDirZ /= mag;
         const bound = G.CONFIG.WORLD_HALF_SIZE - 15;
-        this.pos.x = Math.max(-bound, Math.min(bound, this.pos.x + moveDirX * spd * dt));
-        this.pos.z = Math.max(-bound, Math.min(bound, this.pos.z + moveDirZ * spd * dt));
+        this.pos.x = Math.max(-bound, Math.min(bound, this.pos.x + moveDirX * actualSpd * dt));
+        this.pos.z = Math.max(-bound, Math.min(bound, this.pos.z + moveDirZ * actualSpd * dt));
         if (G.WorldProps && G.WorldProps.resolveCollision) G.WorldProps.resolveCollision(this.pos, 0.48);
         this.yaw = Math.atan2(moveDirX, moveDirZ);
         this.rig.root.rotation.y = this.yaw;
 
-        this.walkPhase += dt * (isDashing ? 18 : 11);
+        this.walkPhase += dt * (isDashing ? 17.5 : (5.4 + analog * 6.8));
         if (this.rig.leftLegPivot) {
           const s = Math.sin(this.walkPhase);
           this.rig.leftLegPivot.rotation.x = s * 0.62;
@@ -134,14 +141,75 @@
     }
   };
 
-  G.applyQualityPreset = function (qualityKey) {
+  G.applyGraphicsSettings = function () {
     if (!renderer) return;
-    const preset = G.CONFIG.QUALITY_PRESETS[qualityKey] || G.CONFIG.QUALITY_PRESETS.medium;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
-    renderer.shadowMap.enabled = preset.shadows;
-    if (bloomPass) bloomPass.enabled = (qualityKey === 'high');
-    if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
-    if (G.Lighting) G.Lighting.applyQuality(qualityKey);
+    const gfx = (G.state && G.state.graphics) ? G.state.graphics : {};
+    const dpr = window.devicePixelRatio || 1;
+    const resScale = Math.max(0.5, Math.min(1.5, gfx.resolutionScale || 1.0));
+    const targetRatio = Math.min(dpr * resScale, 2.25);
+
+    renderer.setPixelRatio(targetRatio);
+    if (composer) composer.setPixelRatio(targetRatio);
+
+    const sh = gfx.shadows || 'medium';
+    renderer.shadowMap.enabled = (sh !== 'off');
+    if (G.Lighting && G.Lighting.applyQuality) {
+      const qMap = sh === 'high' ? 'high' : (sh === 'off' ? 'low' : 'medium');
+      G.Lighting.applyQuality(qMap);
+    }
+
+    if (bloomPass) {
+      bloomPass.enabled = !!gfx.bloom;
+      bloomPass.strength = (gfx.bloomStrength !== undefined) ? gfx.bloomStrength : 0.25;
+    }
+    if (motionBlurPass) {
+      motionBlurPass.enabled = (gfx.motionBlur || 0) > 0.01;
+    }
+
+    if (camera) {
+      const vd = gfx.viewDistance || 2;
+      camera.far = vd === 1 ? 180 : (vd === 3 ? 340 : 260);
+      camera.updateProjectionMatrix();
+    }
+    if (G.CONFIG && G.CONFIG.QUALITY_PRESETS && G.state.quality) {
+      const vd = gfx.viewDistance || 2;
+      const p = G.CONFIG.QUALITY_PRESETS[G.state.quality];
+      if (p) p.viewRadius = vd;
+    }
+
+    const fpsEl = document.getElementById('hud-fps');
+    if (fpsEl) {
+      fpsEl.style.display = (gfx.showFps !== false) ? 'block' : 'none';
+    }
+  };
+
+  G.applyQualityPreset = function (qualityKey) {
+    const gfx = G.state.graphics || (G.state.graphics = {});
+    if (qualityKey === 'low') {
+      gfx.resolutionScale = 0.75;
+      gfx.shadows = 'off';
+      gfx.bloom = false;
+      gfx.motionBlur = 0;
+      gfx.viewDistance = 1;
+      gfx.waterReflection = false;
+    } else if (qualityKey === 'high') {
+      gfx.resolutionScale = 1.15;
+      gfx.shadows = 'high';
+      gfx.bloom = true;
+      gfx.bloomStrength = 0.26;
+      gfx.motionBlur = 0.45;
+      gfx.viewDistance = 3;
+      gfx.waterReflection = true;
+    } else {
+      gfx.resolutionScale = 1.0;
+      gfx.shadows = 'medium';
+      gfx.bloom = true;
+      gfx.bloomStrength = 0.22;
+      gfx.motionBlur = 0.30;
+      gfx.viewDistance = 2;
+      gfx.waterReflection = true;
+    }
+    G.applyGraphicsSettings();
   };
 
   function setProgress(pct, text) {
@@ -154,6 +222,13 @@
   function animate(now) {
     requestAnimationFrame(animate);
     if (!isRunning || isPaused) return;
+    const gfx = (G.state && G.state.graphics) ? G.state.graphics : {};
+    const fpsLimit = gfx.fpsLimit || 0;
+    if (fpsLimit > 0) {
+      const interval = 1000 / fpsLimit;
+      if ((now - lastFrameCapTime) < interval * 0.92) return;
+      lastFrameCapTime = now;
+    }
     const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
     lastTime = now;
     const timeSec = now * 0.001;
@@ -226,7 +301,22 @@
     camera.position.lerp(targetCamPos, 0.18);
     camera.lookAt(G.PlayerEntity.pos.x, focusY, G.PlayerEntity.pos.z);
 
-    if (composer && G.state.quality === 'high') {
+    if (motionBlurPass && motionBlurPass.enabled) {
+      const dyaw = yaw - lastCamYaw;
+      const dpitch = pitch - lastCamPitch;
+      const mbAmt = (gfx.motionBlur || 0) * 0.028;
+      const dashBoost = (G.Combat && G.Combat.dashTimer > 0) ? 1.8 : 1.0;
+      motionBlurPass.uniforms.uVelocity.value.set(
+        Math.max(-0.03, Math.min(0.03, -dyaw * mbAmt * 18 * dashBoost)),
+        Math.max(-0.025, Math.min(0.025, dpitch * mbAmt * 18))
+      );
+      motionBlurPass.uniforms.uRadial.value = (G.Combat && G.Combat.dashTimer > 0) ? (gfx.motionBlur || 0) * 0.018 : 0.0;
+    }
+    lastCamYaw = yaw;
+    lastCamPitch = pitch;
+
+    const useComposer = composer && ((bloomPass && bloomPass.enabled) || (motionBlurPass && motionBlurPass.enabled));
+    if (useComposer) {
       composer.render();
     } else {
       renderer.render(scene, camera);
@@ -296,8 +386,36 @@
             0.30,
             0.94
           );
-          bloomPass.enabled = (G.state.quality === 'high');
+          bloomPass.enabled = !!(G.state.graphics && G.state.graphics.bloom);
           composer.addPass(bloomPass);
+
+          if (THREE.ShaderPass) {
+            motionBlurPass = new THREE.ShaderPass({
+              uniforms: {
+                tDiffuse: { value: null },
+                uVelocity: { value: new THREE.Vector2(0, 0) },
+                uRadial: { value: 0.0 }
+              },
+              vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+              fragmentShader: [
+                'uniform sampler2D tDiffuse;',
+                'uniform vec2 uVelocity;',
+                'uniform float uRadial;',
+                'varying vec2 vUv;',
+                'void main(){',
+                '  vec2 dir = uVelocity + (vUv - 0.5) * uRadial;',
+                '  vec4 sum = texture2D(tDiffuse, vUv) * 0.30;',
+                '  sum += texture2D(tDiffuse, clamp(vUv + dir * 0.35, 0.001, 0.999)) * 0.25;',
+                '  sum += texture2D(tDiffuse, clamp(vUv - dir * 0.35, 0.001, 0.999)) * 0.25;',
+                '  sum += texture2D(tDiffuse, clamp(vUv + dir * 0.75, 0.001, 0.999)) * 0.10;',
+                '  sum += texture2D(tDiffuse, clamp(vUv - dir * 0.75, 0.001, 0.999)) * 0.10;',
+                '  gl_FragColor = sum;',
+                '}'
+              ].join('\n')
+            });
+            motionBlurPass.enabled = !!(G.state.graphics && G.state.graphics.motionBlur > 0.01);
+            composer.addPass(motionBlurPass);
+          }
 
           if (THREE.ShaderPass) {
             const tonePass = new THREE.ShaderPass({
@@ -344,6 +462,7 @@
       setProgress(90, 'جاري تجهيز أزرار التحكم والواجهة...');
       G.Controls.init();
       G.UI.init();
+      G.applyGraphicsSettings();
 
       setInterval(function () {
         if (isRunning && !isPaused) G.saveGame();

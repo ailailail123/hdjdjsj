@@ -5,6 +5,19 @@
     return {
       quality: 'medium',
       muted: false,
+      graphics: {
+        fpsLimit: 60,
+        resolutionScale: 1.0,
+        antialias: true,
+        motionBlur: 0.35,
+        bloom: true,
+        bloomStrength: 0.25,
+        shadows: 'medium',
+        waterReflection: true,
+        viewDistance: 2,
+        foliageDensity: 1.0,
+        showFps: true
+      },
       player: {
         name: 'آريون',
         classId: 'knight',
@@ -78,6 +91,7 @@
       if (parsed && parsed.player && parsed.story) {
         const def = G.createDefaultState();
         G.state = Object.assign(def, parsed);
+        G.state.graphics = Object.assign(def.graphics, parsed.graphics || {});
         G.state.player = Object.assign(def.player, parsed.player);
         G.state.player.appearance = Object.assign(def.player.appearance, (parsed.player && parsed.player.appearance) || {});
         G.state.story = Object.assign(def.story, parsed.story);

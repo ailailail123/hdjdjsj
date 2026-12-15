@@ -286,14 +286,15 @@
         const followTarget = new THREE.Vector3(playerPos.x - 2.6, playerPos.y, playerPos.z - 2.2);
         const distToPlayer = c.pos.distanceTo(followTarget);
         c.isMoving = distToPlayer > 1.8;
+        c.moveMag = distToPlayer > 7 ? 0.95 : 0.45;
         if (c.isMoving) {
           const dir = followTarget.clone().sub(c.pos);
           dir.y = 0;
           dir.normalize();
-          const spd = distToPlayer > 12 ? 14 : 8.5;
+          const spd = distToPlayer > 12 ? 14 : (distToPlayer > 7 ? 9.5 : 5.2);
           c.pos.addScaledVector(dir, spd * dt);
           c.rig.root.rotation.y = Math.atan2(dir.x, dir.z);
-          c.walkPhase += dt * 10;
+          c.walkPhase += dt * (distToPlayer > 7 ? 11.5 : 6.8);
           if (c.rig.leftLegPivot) {
             const cs = Math.sin(c.walkPhase);
             c.rig.leftLegPivot.rotation.x = cs * 0.55;

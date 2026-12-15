@@ -20,12 +20,18 @@
         self.triggerInteract();
       });
 
-      document.getElementById('btn-open-story').addEventListener('click', function () { self.openStoryModal(); });
-      document.getElementById('btn-open-forge').addEventListener('click', function () { self.openForgeModal(); });
-      document.getElementById('btn-open-skills').addEventListener('click', function () { self.openSkillsModal(); });
-      document.getElementById('btn-open-travel').addEventListener('click', function () { self.openTravelModal(); });
-      document.getElementById('btn-open-char').addEventListener('click', function () { self.openCharModal(); });
-      document.getElementById('btn-open-settings').addEventListener('click', function () { self.openSettingsModal(); });
+      const hubBtn = document.getElementById('btn-open-hub');
+      if (hubBtn) hubBtn.addEventListener('click', function () { self.openHubModal(); });
+      const bindIf = function (id, fn) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', fn);
+      };
+      bindIf('btn-open-story', function () { self.openStoryModal(); });
+      bindIf('btn-open-forge', function () { self.openForgeModal(); });
+      bindIf('btn-open-skills', function () { self.openSkillsModal(); });
+      bindIf('btn-open-travel', function () { self.openTravelModal(); });
+      bindIf('btn-open-char', function () { self.openCharModal(); });
+      bindIf('btn-open-settings', function () { self.openSettingsModal(); });
       const minimapWrap = document.querySelector('.minimap-wrap');
       if (minimapWrap) {
         minimapWrap.setAttribute('title', 'اضغط لفتح خريطة العالم الكاملة');
@@ -753,31 +759,167 @@
       });
     },
 
-    openSettingsModal: function () {
+    openHubModal: function () {
       const self = this;
       const html =
-        '<div class="grid-cards">' +
-        '<div class="item-card"><b>جودة الرسوميات والظلال (FPS)</b>' +
-        '<select id="set-quality" style="padding:8px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155">' +
-        Object.keys(G.CONFIG.QUALITY_PRESETS).map(function (k) {
-          return '<option value="' + k + '" ' + (G.state.quality === k ? 'selected' : '') + '>' + G.CONFIG.QUALITY_PRESETS[k].label + '</option>';
-        }).join('') +
-        '</select></div>' +
-        '<div class="item-card"><b>حفظ واستعادة التقدم</b>' +
-        '<button class="btn-sm" id="btn-manual-save">حفظ الآن 💾</button>' +
-        '<button class="btn-sm" id="btn-reset-save" style="background:#dc2626;margin-top:6px">بدء لعبة جديدة ↺</button>' +
-        '</div></div>';
-      this.openModal('⚙️ إعدادات الأداء وسفاري', html);
+        '<div class="hub-grid">' +
+          '<button class="hub-card" id="hub-map" type="button"><span class="hub-card-icon">🗺️</span><span class="hub-card-title">خريطة العالم</span><span class="hub-card-sub">مواقع المدن والسفر</span></button>' +
+          '<button class="hub-card" id="hub-story" type="button"><span class="hub-card-icon">📜</span><span class="hub-card-title">القصة والمهام</span><span class="hub-card-sub">تقدم الفصول</span></button>' +
+          '<button class="hub-card" id="hub-forge" type="button"><span class="hub-card-icon">⚔️</span><span class="hub-card-title">الحداد والأسلحة</span><span class="hub-card-sub">تطوير وتجهيز</span></button>' +
+          '<button class="hub-card" id="hub-skills" type="button"><span class="hub-card-icon">✨</span><span class="hub-card-title">شجرة المهارات</span><span class="hub-card-sub">نقاط المهارة: ' + (G.state.player.skillPoints || 0) + '</span></button>' +
+          '<button class="hub-card" id="hub-travel" type="button"><span class="hub-card-icon">🧭</span><span class="hub-card-title">السفر السريع</span><span class="hub-card-sub">الانتقال الفوري</span></button>' +
+          '<button class="hub-card" id="hub-char" type="button"><span class="hub-card-icon">🎨</span><span class="hub-card-title">الشخصية</span><span class="hub-card-sub">التخصص والمظهر</span></button>' +
+        '</div>';
+      this.openModal('☰ قائمة المغامرة', html);
 
-      document.getElementById('set-quality').addEventListener('change', function (e) {
-        G.state.quality = e.target.value;
+      document.getElementById('hub-map').addEventListener('click', function () { self.openWorldMapModal(); });
+      document.getElementById('hub-story').addEventListener('click', function () { self.openStoryModal(); });
+      document.getElementById('hub-forge').addEventListener('click', function () { self.openForgeModal(); });
+      document.getElementById('hub-skills').addEventListener('click', function () { self.openSkillsModal(); });
+      document.getElementById('hub-travel').addEventListener('click', function () { self.openTravelModal(); });
+      document.getElementById('hub-char').addEventListener('click', function () { self.openCharModal(); });
+    },
+
+    openSettingsModal: function () {
+      const self = this;
+      if (!G.state.graphics) {
+        G.state.graphics = { fpsLimit: 60, resolutionScale: 1.0, motionBlur: 0.35, bloom: true, bloomStrength: 0.25, shadows: 'medium', waterReflection: true, viewDistance: 2, showFps: true };
+      }
+      const gfx = G.state.graphics;
+
+      const html =
+        '<div class="gfx-preset-bar">' +
+          '<button class="gfx-preset-btn ' + (G.state.quality === 'low' ? 'active' : '') + '" data-preset="low" type="button">🚀 أداء 60 FPS</button>' +
+          '<button class="gfx-preset-btn ' + (G.state.quality === 'medium' ? 'active' : '') + '" data-preset="medium" type="button">⚖️ متوازن</button>' +
+          '<button class="gfx-preset-btn ' + (G.state.quality === 'high' ? 'active' : '') + '" data-preset="high" type="button">💎 جرافيكس فائق Ultra</button>' +
+        '</div>' +
+        '<div class="gfx-grid">' +
+          '<div class="gfx-row">' +
+            '<label><span>⚡ حد الفريمات (FPS Limit)</span></label>' +
+            '<select id="gfx-fps" class="gfx-select">' +
+              '<option value="60" ' + (gfx.fpsLimit === 60 ? 'selected' : '') + '>60 FPS (سلس وثابت)</option>' +
+              '<option value="45" ' + (gfx.fpsLimit === 45 ? 'selected' : '') + '>45 FPS (متوازن)</option>' +
+              '<option value="30" ' + (gfx.fpsLimit === 30 ? 'selected' : '') + '>30 FPS (توفير البطارية)</option>' +
+              '<option value="0" ' + (gfx.fpsLimit === 0 ? 'selected' : '') + '>غير محدود (أقصى أداء)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>🖥️ دقة العرض والنعومة (Resolution)</span></label>' +
+            '<select id="gfx-res" class="gfx-select">' +
+              '<option value="0.5" ' + (gfx.resolutionScale === 0.5 ? 'selected' : '') + '>50% (سريع جداً)</option>' +
+              '<option value="0.75" ' + (gfx.resolutionScale === 0.75 ? 'selected' : '') + '>75% (ناعم وخفيف)</option>' +
+              '<option value="1" ' + (gfx.resolutionScale === 1.0 ? 'selected' : '') + '>100% (دقة الشاشة الأصلية)</option>' +
+              '<option value="1.25" ' + (gfx.resolutionScale >= 1.15 ? 'selected' : '') + '>125% (فائق الوضوح HD)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>💨 ضبابية الحركة (Motion Blur)</span></label>' +
+            '<select id="gfx-mblur" class="gfx-select">' +
+              '<option value="0" ' + ((gfx.motionBlur || 0) === 0 ? 'selected' : '') + '>إيقاف (Off)</option>' +
+              '<option value="0.35" ' + (gfx.motionBlur > 0 && gfx.motionBlur <= 0.45 ? 'selected' : '') + '>خفيف (سينمائي ناعم)</option>' +
+              '<option value="0.65" ' + (gfx.motionBlur > 0.45 && gfx.motionBlur <= 0.8 ? 'selected' : '') + '>متوسط</option>' +
+              '<option value="1" ' + (gfx.motionBlur > 0.8 ? 'selected' : '') + '>عالي (أكشن سريع)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>🌑 جودة الظلال (Shadows)</span></label>' +
+            '<select id="gfx-shadows" class="gfx-select">' +
+              '<option value="off" ' + (gfx.shadows === 'off' ? 'selected' : '') + '>إيقاف (أعلى فريمات)</option>' +
+              '<option value="low" ' + (gfx.shadows === 'low' ? 'selected' : '') + '>منخفضة</option>' +
+              '<option value="medium" ' + (gfx.shadows === 'medium' ? 'selected' : '') + '>متوسطة ناعمة</option>' +
+              '<option value="high" ' + (gfx.shadows === 'high' ? 'selected' : '') + '>عالية الدقة</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>✨ توهج الإضاءة (Bloom)</span><span id="gfx-bloom-val">' + (gfx.bloom ? Math.round((gfx.bloomStrength || 0.25) * 100) + '%' : 'مغلق') + '</span></label>' +
+            '<div style="display:flex;gap:8px;align-items:center">' +
+              '<input type="checkbox" id="gfx-bloom-on" ' + (gfx.bloom ? 'checked' : '') + '>' +
+              '<input type="range" id="gfx-bloom-str" class="gfx-range" min="0.05" max="0.8" step="0.05" value="' + (gfx.bloomStrength || 0.25) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>🔭 مدى الرؤية (View Distance)</span></label>' +
+            '<select id="gfx-view" class="gfx-select">' +
+              '<option value="1" ' + (gfx.viewDistance === 1 ? 'selected' : '') + '>قريب (خفيف جداً)</option>' +
+              '<option value="2" ' + (gfx.viewDistance === 2 ? 'selected' : '') + '>متوسط (موصى به)</option>' +
+              '<option value="3" ' + (gfx.viewDistance === 3 ? 'selected' : '') + '>بعيد (أفق كامل)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>📊 خيارات إضافية</span></label>' +
+            '<div style="display:flex;flex-direction:column;gap:6px;font-size:12px">' +
+              '<label style="justify-content:flex-start;gap:8px"><input type="checkbox" id="gfx-showfps" ' + (gfx.showFps !== false ? 'checked' : '') + '> إظهار عداد الفريمات (FPS)</label>' +
+              '<label style="justify-content:flex-start;gap:8px"><input type="checkbox" id="gfx-water" ' + (gfx.waterReflection !== false ? 'checked' : '') + '> انعكاسات الماء الواقعية</label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="gfx-row">' +
+            '<label><span>💾 الحفظ والبيانات</span></label>' +
+            '<div style="display:flex;gap:6px">' +
+              '<button class="btn-sm" id="btn-manual-save" style="flex:1">حفظ التقدم 💾</button>' +
+              '<button class="btn-sm" id="btn-reset-save" style="flex:1;background:#dc2626">لعبة جديدة ↺</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      this.openModal('⚙️ إعدادات الجرافيكس والأداء الاحترافية', html);
+
+      const applyAndSave = function () {
         G.saveGame();
-        if (G.applyQualityPreset) G.applyQualityPreset(G.state.quality);
-        self.toast('تم تحديث جودة الرسوميات والظلال!');
+        if (G.applyGraphicsSettings) G.applyGraphicsSettings();
+      };
+
+      document.querySelectorAll('[data-preset]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.getAttribute('data-preset');
+          G.state.quality = p;
+          if (G.applyQualityPreset) G.applyQualityPreset(p);
+          G.saveGame();
+          self.openSettingsModal();
+          self.toast('✨ تم تطبيق نمط: ' + (p === 'high' ? 'جرافيكس فائق' : p === 'low' ? 'أداء 60 FPS' : 'متوازن'));
+        });
+      });
+
+      document.getElementById('gfx-fps').addEventListener('change', function (e) {
+        gfx.fpsLimit = parseInt(e.target.value, 10);
+        applyAndSave();
+      });
+      document.getElementById('gfx-res').addEventListener('change', function (e) {
+        gfx.resolutionScale = parseFloat(e.target.value);
+        applyAndSave();
+      });
+      document.getElementById('gfx-mblur').addEventListener('change', function (e) {
+        gfx.motionBlur = parseFloat(e.target.value);
+        applyAndSave();
+      });
+      document.getElementById('gfx-shadows').addEventListener('change', function (e) {
+        gfx.shadows = e.target.value;
+        applyAndSave();
+      });
+      document.getElementById('gfx-view').addEventListener('change', function (e) {
+        gfx.viewDistance = parseInt(e.target.value, 10);
+        applyAndSave();
+      });
+      document.getElementById('gfx-bloom-on').addEventListener('change', function (e) {
+        gfx.bloom = e.target.checked;
+        document.getElementById('gfx-bloom-val').textContent = gfx.bloom ? Math.round((gfx.bloomStrength || 0.25) * 100) + '%' : 'مغلق';
+        applyAndSave();
+      });
+      document.getElementById('gfx-bloom-str').addEventListener('input', function (e) {
+        gfx.bloomStrength = parseFloat(e.target.value);
+        document.getElementById('gfx-bloom-val').textContent = gfx.bloom ? Math.round(gfx.bloomStrength * 100) + '%' : 'مغلق';
+        applyAndSave();
+      });
+      document.getElementById('gfx-showfps').addEventListener('change', function (e) {
+        gfx.showFps = e.target.checked;
+        applyAndSave();
+      });
+      document.getElementById('gfx-water').addEventListener('change', function (e) {
+        gfx.waterReflection = e.target.checked;
+        applyAndSave();
       });
       document.getElementById('btn-manual-save').addEventListener('click', function () {
         G.saveGame();
-        self.toast('💾 تم حفظ التقدم!');
+        self.toast('💾 تم حفظ التقدم والإعدادات!');
       });
       document.getElementById('btn-reset-save').addEventListener('click', function () {
         G.resetGame();

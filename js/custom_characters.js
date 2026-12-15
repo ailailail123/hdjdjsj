@@ -86,133 +86,124 @@
 
   // Extract ALL 22+ Humanoid VRM Bones + Calibrate Exact Axis Signs + Blink Morph Targets
   function extractVrmRigData(gltf, model, container) {
+    const vrmExt = (gltf.userData && gltf.userData.vrm) ||
+                   (gltf.parser && gltf.parser.json && gltf.parser.json.extensions && gltf.parser.json.extensions.VRM);
+
+    const nodeByIndex = {};
+    const nodeByName = {};
+    model.traverse(function (obj) {
+      if (obj.name) nodeByName[obj.name] = obj;
+    });
+
     const bones = {};
-    const restRot = {};
-    const blinkTargets = [];
-    const seenBlink = {};
-    const json = gltf && gltf.parser && gltf.parser.json ? gltf.parser.json : null;
-    const nodes = json && json.nodes ? json.nodes : [];
-    const meshList = [];
-
-    model.traverse(function (obj) {
-      if (obj.isMesh) meshList.push(obj);
-    });
-
-    function addBlinkTarget(mesh, idx, weight) {
-      if (!mesh || !mesh.morphTargetInfluences || idx === undefined || idx === null) return;
-      const key = mesh.uuid + ':' + idx;
-      if (seenBlink[key]) return;
-      seenBlink[key] = true;
-      blinkTargets.push({ mesh: mesh, idx: idx, weight: weight !== undefined ? weight : 1.0 });
-    }
-
-    function mapByNodeIdx(boneKey, nodeIdx) {
-      if (nodeIdx === undefined || nodeIdx === null || !nodes[nodeIdx]) return;
-      const nodeName = nodes[nodeIdx].name;
-      if (nodeName) {
-        const obj = model.getObjectByName(nodeName);
-        if (obj) bones[boneKey] = obj;
-      }
-    }
-
-    // 1. VRM 0.x Humanoid Bones + BlendShapeMaster Blink
-    if (json && json.extensions && json.extensions.VRM) {
-      const vrm = json.extensions.VRM;
-      if (vrm.humanoid && vrm.humanoid.humanBones) {
-        const hb = vrm.humanoid.humanBones;
-        for (let i = 0; i < hb.length; i++) {
-          mapByNodeIdx(hb[i].bone, hb[i].node);
+    if (vrmExt && vrmExt.humanoid && Array.isArray(vrmExt.humanoid.humanBones)) {
+      const nodesJson = (gltf.parser && gltf.parser.json && gltf.parser.json.nodes) || [];
+      vrmExt.humanoid.humanBones.forEach(function (hb) {
+        let target = null;
+        if (typeof hb.node === 'number' && nodesJson[hb.node] && nodesJson[hb.node].name) {
+          target = nodeByName[nodesJson[hb.node].name] || null;
         }
-      }
-      if (vrm.blendShapeMaster && vrm.blendShapeMaster.blendShapeGroups) {
-        const groups = vrm.blendShapeMaster.blendShapeGroups;
-        for (let g = 0; g < groups.length; g++) {
-          const grp = groups[g];
-          const pName = (grp.presetName || grp.name || '').toLowerCase();
-          if ((pName === 'blink' || pName === 'blink_l' || pName === 'blink_r') && grp.binds) {
-            for (let b = 0; b < grp.binds.length; b++) {
-              const bind = grp.binds[b];
-              const mIdx = bind.mesh;
-              const targetIdx = bind.index;
-              const weight = (bind.weight !== undefined ? bind.weight / 100 : 1.0);
-              const gltfMeshName = json.meshes && json.meshes[mIdx] ? json.meshes[mIdx].name : null;
-              meshList.forEach(function (m) {
-                if (!m.morphTargetInfluences) return;
-                if (gltfMeshName && (m.name === gltfMeshName || m.name.indexOf(gltfMeshName) === 0 || (m.parent && m.parent.name === gltfMeshName))) {
-                  addBlinkTarget(m, targetIdx, weight);
-                }
-              });
-            }
-          }
-        }
-      }
-      // VRM 0.x models face -Z by default; rotate +PI to face forward (+Z)
-      model.rotation.y = Math.PI;
-    }
-    // 2. VRM 1.0 Humanoid Bones
-    else if (json && json.extensions && json.extensions.VRMC_vrm) {
-      const vrm1 = json.extensions.VRMC_vrm;
-      if (vrm1.humanoid && vrm1.humanoid.humanBones) {
-        const hb = vrm1.humanoid.humanBones;
-        Object.keys(hb).forEach(function (key) {
-          mapByNodeIdx(key, hb[key].node);
-        });
-      }
+        if (!target && nodeByIndex[hb.node]) target = nodeByIndex[hb.node];
+        if (target && hb.bone) bones[hb.bone] = target;
+      });
     }
 
-    // 3. Comprehensive Fallback Regex Matching for All 22 Body Bones + MorphTarget Scan
-    const patterns = {
-      hips: /hips|pelvis|j_bip_c_hips/i,
-      spine: /j_bip_c_spine|^spine$/i,
-      chest: /j_bip_c_chest|^chest$/i,
-      upperChest: /j_bip_c_upperchest|upper.?chest/i,
-      neck: /j_bip_c_neck|^neck$/i,
-      head: /j_bip_c_head|^head$/i,
-      leftShoulder: /j_bip_l_shoulder|(l|left).*(shoulder|clavicle)/i,
-      rightShoulder: /j_bip_r_shoulder|(r|right).*(shoulder|clavicle)/i,
-      leftUpperArm: /j_bip_l_upperarm|(l|left).*upper.?arm/i,
-      rightUpperArm: /j_bip_r_upperarm|(r|right).*upper.?arm/i,
-      leftLowerArm: /j_bip_l_lowerarm|(l|left).*(lower.?arm|forearm)/i,
-      rightLowerArm: /j_bip_r_lowerarm|(r|right).*(lower.?arm|forearm)/i,
-      leftHand: /j_bip_l_hand|(l|left).*hand/i,
-      rightHand: /j_bip_r_hand|(r|right).*hand/i,
-      leftUpperLeg: /j_bip_l_upperleg|(l|left).*(upper.?leg|thigh)/i,
-      rightUpperLeg: /j_bip_r_upperleg|(r|right).*(upper.?leg|thigh)/i,
-      leftLowerLeg: /j_bip_l_lowerleg|(l|left).*(lower.?leg|calf|shin)/i,
-      rightLowerLeg: /j_bip_r_lowerleg|(r|right).*(lower.?leg|calf|shin)/i,
-      leftFoot: /j_bip_l_foot|(l|left).*foot/i,
-      rightFoot: /j_bip_r_foot|(r|right).*foot/i,
-      leftToes: /j_bip_l_toebase|(l|left).*toe/i,
-      rightToes: /j_bip_r_toebase|(r|right).*toe/i
+    // Fallback name matching if VRM extension mapping is incomplete
+    const fallbackMap = {
+      hips: ['J_Bip_C_Hips', 'Hips', 'hips', 'mixamorigHips'],
+      spine: ['J_Bip_C_Spine', 'Spine', 'spine', 'mixamorigSpine'],
+      chest: ['J_Bip_C_Chest', 'Chest', 'chest', 'Spine1', 'mixamorigSpine1'],
+      upperChest: ['J_Bip_C_UpperChest', 'UpperChest', 'upperChest', 'Spine2', 'mixamorigSpine2'],
+      neck: ['J_Bip_C_Neck', 'Neck', 'neck', 'mixamorigNeck'],
+      head: ['J_Bip_C_Head', 'Head', 'head', 'mixamorigHead'],
+      leftShoulder: ['J_Bip_L_Shoulder', 'LeftShoulder', 'leftShoulder', 'mixamorigLeftShoulder'],
+      rightShoulder: ['J_Bip_R_Shoulder', 'RightShoulder', 'rightShoulder', 'mixamorigRightShoulder'],
+      leftUpperArm: ['J_Bip_L_UpperArm', 'LeftUpperArm', 'leftUpperArm', 'mixamorigLeftArm'],
+      rightUpperArm: ['J_Bip_R_UpperArm', 'RightUpperArm', 'rightUpperArm', 'mixamorigRightArm'],
+      leftLowerArm: ['J_Bip_L_LowerArm', 'LeftLowerArm', 'leftLowerArm', 'mixamorigLeftForeArm'],
+      rightLowerArm: ['J_Bip_R_LowerArm', 'RightLowerArm', 'rightLowerArm', 'mixamorigRightForeArm'],
+      leftHand: ['J_Bip_L_Hand', 'LeftHand', 'leftHand', 'mixamorigLeftHand'],
+      rightHand: ['J_Bip_R_Hand', 'RightHand', 'rightHand', 'mixamorigRightHand'],
+      leftUpperLeg: ['J_Bip_L_UpperLeg', 'LeftUpperLeg', 'leftUpperLeg', 'mixamorigLeftUpLeg'],
+      rightUpperLeg: ['J_Bip_R_UpperLeg', 'RightUpperLeg', 'rightUpperLeg', 'mixamorigRightUpLeg'],
+      leftLowerLeg: ['J_Bip_L_LowerLeg', 'LeftLowerLeg', 'leftLowerLeg', 'mixamorigLeftLeg'],
+      rightLowerLeg: ['J_Bip_R_LowerLeg', 'RightLowerLeg', 'rightLowerLeg', 'mixamorigRightLeg'],
+      leftFoot: ['J_Bip_L_Foot', 'LeftFoot', 'leftFoot', 'mixamorigLeftFoot'],
+      rightFoot: ['J_Bip_R_Foot', 'RightFoot', 'rightFoot', 'mixamorigRightFoot'],
+      leftToes: ['J_Bip_L_ToeBase', 'LeftToes', 'leftToes', 'mixamorigLeftToeBase'],
+      rightToes: ['J_Bip_R_ToeBase', 'RightToes', 'rightToes', 'mixamorigRightToeBase']
     };
-
-    model.traverse(function (obj) {
-      if (obj.name) {
-        Object.keys(patterns).forEach(function (k) {
-          if (!bones[k] && patterns[k].test(obj.name)) {
-            bones[k] = obj;
+    Object.keys(fallbackMap).forEach(function (key) {
+      if (!bones[key]) {
+        const list = fallbackMap[key];
+        for (let i = 0; i < list.length; i++) {
+          if (nodeByName[list[i]]) {
+            bones[key] = nodeByName[list[i]];
+            break;
           }
-        });
-      }
-      if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
-        const dict = obj.morphTargetDictionary;
-        Object.keys(dict).forEach(function (mName) {
-          if (/fcl_eye_close|blink|eye_close|eyes_closed|close_eye/i.test(mName)) {
-            addBlinkTarget(obj, dict[mName], 1.0);
-          }
-        });
+        }
       }
     });
 
-    // Save exact rest-pose rotations so we never distort upright posture
+    // Save exact rest-pose rotations so animations are clean deltas
+    const restRot = {};
     Object.keys(bones).forEach(function (k) {
       const bn = bones[k];
-      restRot[k] = { x: bn.rotation.x, y: bn.rotation.y, z: bn.rotation.z };
+      if (bn) restRot[k] = { x: bn.rotation.x, y: bn.rotation.y, z: bn.rotation.z };
     });
 
-    // Auto-calibrate exact world-space forward/backward signs for legs, knees, spine, and arms!
+    // Collect all morph targets for reliable blinking (VRM0 blendShapeMaster + direct mesh morphs)
+    const blinkTargets = [];
+    const seenMorphs = {};
+    function addBlinkTarget(mesh, idx, weight) {
+      if (!mesh || !mesh.morphTargetInfluences || idx === undefined || idx < 0) return;
+      const uid = mesh.uuid + ':' + idx;
+      if (seenMorphs[uid]) return;
+      seenMorphs[uid] = true;
+      blinkTargets.push({ mesh: mesh, idx: idx, weight: weight || 1.0 });
+    }
+
+    const meshes = [];
+    model.traverse(function (obj) {
+      if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
+        meshes.push(obj);
+      }
+    });
+
+    if (vrmExt && vrmExt.blendShapeMaster && Array.isArray(vrmExt.blendShapeMaster.blendShapeGroups)) {
+      const nodesJson = (gltf.parser && gltf.parser.json && gltf.parser.json.nodes) || [];
+      vrmExt.blendShapeMaster.blendShapeGroups.forEach(function (grp) {
+        const pName = (grp.presetName || grp.name || '').toLowerCase();
+        if (pName === 'blink' || pName === 'blink_l' || pName === 'blink_r') {
+          (grp.binds || []).forEach(function (bind) {
+            let targetNodeName = '';
+            if (typeof bind.mesh === 'number' && nodesJson[bind.mesh] && nodesJson[bind.mesh].name) {
+              targetNodeName = nodesJson[bind.mesh].name;
+            }
+            meshes.forEach(function (m) {
+              if (!targetNodeName || m.name === targetNodeName || m.name.indexOf(targetNodeName) === 0 || (m.parent && m.parent.name === targetNodeName)) {
+                addBlinkTarget(m, bind.index, (bind.weight || 100) / 100);
+              }
+            });
+          });
+        }
+      });
+    }
+
+    // Fallback: scan morphTargetDictionary keys directly
+    const blinkRegex = /^(fcl_eye_close|blink|blink_l|blink_r|eye_close|eyes_closed|close_eye|vrc\.v_blink)/i;
+    meshes.forEach(function (m) {
+      Object.keys(m.morphTargetDictionary).forEach(function (key) {
+        if (blinkRegex.test(key) || key.toLowerCase().indexOf('eye_close') !== -1 || key.toLowerCase().indexOf('blink') !== -1) {
+          addBlinkTarget(m, m.morphTargetDictionary[key], 1.0);
+        }
+      });
+    });
+
+    // Auto-calibrate local bone axis signs in container world-space
     let legForwardSign = 1;
-    let kneeBendSign = -1;
+    let kneeBendSign = 1;
+    let ankleTiltSign = 1;
     let spineForwardSign = 1;
     let armForwardSign = 1;
     let armDownSignL = 1;
@@ -236,8 +227,19 @@
       container.updateMatrixWorld(true);
       const fz1 = bones.leftFoot.getWorldPosition(tmpV).z;
       bones.leftLowerLeg.rotation.x = restRot.leftLowerLeg.x;
-      // Knee MUST bend BACKWARD (negative world Z in container forward +Z space)
       kneeBendSign = (fz1 - fz0) <= 0 ? 1 : -1;
+    }
+
+    if (bones.leftFoot && bones.leftToes) {
+      const ty0 = bones.leftToes.getWorldPosition(tmpV).y;
+      bones.leftFoot.rotation.x += 0.25;
+      container.updateMatrixWorld(true);
+      const ty1 = bones.leftToes.getWorldPosition(tmpV).y;
+      bones.leftFoot.rotation.x = restRot.leftFoot.x;
+      // Positive ankleTiltSign = toes lift UP (dorsiflexion)
+      ankleTiltSign = (ty1 - ty0) >= 0 ? 1 : -1;
+    } else {
+      ankleTiltSign = legForwardSign;
     }
 
     if (bones.spine && bones.head) {
@@ -257,7 +259,6 @@
       bones.leftUpperArm.rotation.x = restRot.leftUpperArm.x;
       armForwardSign = (az1 - az0) >= 0 ? 1 : -1;
 
-      // Test arm lowering (+Y -> -Y)
       const ay0 = bones.leftLowerArm.getWorldPosition(tmpV).y;
       bones.leftUpperArm.rotation.z += 0.35;
       container.updateMatrixWorld(true);
@@ -274,8 +275,10 @@
       restRot: restRot,
       blinkTargets: blinkTargets,
       baseHipsY: bones.hips ? bones.hips.position.y : 0,
+      baseHipsX: bones.hips ? bones.hips.position.x : 0,
       legForwardSign: legForwardSign,
       kneeBendSign: kneeBendSign,
+      ankleTiltSign: ankleTiltSign,
       spineForwardSign: spineForwardSign,
       armForwardSign: armForwardSign,
       armDownSignL: armDownSignL,
@@ -291,103 +294,161 @@
     const sR = vrmData.armDownSignR;
     const legF = vrmData.legForwardSign;
     const kneeB = vrmData.kneeBendSign;
+    const ankUp = vrmData.ankleTiltSign;
     const spF = vrmData.spineForwardSign;
     const armF = vrmData.armForwardSign;
 
     const t = state.timeSec || 0;
-    const blend = Math.min(1, (state.dt || 0.016) * 14);
+    const blend = Math.min(1, (state.dt || 0.016) * 12);
 
-    // 1. Natural Eye Blinking (every 3.8s)
+    // 1. Natural Eye Blinking (every 3.6s, occasional double blink)
     if (vrmData.blinkTargets && vrmData.blinkTargets.length > 0) {
-      const cycle = t % 3.8;
-      const blinkVal = (cycle > 3.58 && cycle < 3.78) ? Math.sin(((cycle - 3.58) / 0.20) * Math.PI) : 0;
+      const cycle = t % 3.6;
+      const blinkVal = (cycle > 3.38 && cycle < 3.58) ? Math.sin(((cycle - 3.38) / 0.20) * Math.PI) : 0;
       for (let i = 0; i < vrmData.blinkTargets.length; i++) {
         const bt = vrmData.blinkTargets[i];
         bt.mesh.morphTargetInfluences[bt.idx] = blinkVal * (bt.weight || 1.0);
       }
     }
 
-    // Animation Deltas relative to exact Upright Rest Pose
-    let lLegX = 0, rLegX = 0, lKneeX = 0, rKneeX = 0, lFootX = 0, rFootX = 0;
-    let lArmX = 0, lArmZ = sL * 1.18, lElbowX = 0.22 * armF;
-    let rArmX = 0, rArmZ = sR * 1.18, rElbowX = 0.22 * armF;
-    let spineX = 0, spineY = 0, chestX = 0, headX = 0, headY = 0;
-    let hipsY = vrmData.baseHipsY, hipsYaw = 0;
+    // Animation Deltas relative to Rest Pose
+    let lLegX = 0, rLegX = 0, lLegZ = 0, rLegZ = 0;
+    let lKneeX = 0, rKneeX = 0;
+    let lFootX = 0, rFootX = 0, lToesX = 0, rToesX = 0;
+    let lShoulderZ = 0, rShoulderZ = 0;
+    let lArmX = 0, lArmZ = sL * 1.18, lElbowX = 0.20 * armF;
+    let rArmX = 0, rArmZ = sR * 1.18, rElbowX = 0.20 * armF;
+    let lHandZ = 0, rHandZ = 0;
+    let spineX = 0, spineY = 0, chestX = 0, upperChestX = 0, neckX = 0, headX = 0, headY = 0;
+    let hipsY = vrmData.baseHipsY, hipsX = vrmData.baseHipsX || 0, hipsYaw = 0, hipsRoll = 0;
 
     if (!state.grounded) {
-      // 2. EXPRESSIVE JUMP & FALL POSE (Knees bend BACKWARD naturally!)
+      // 2. EXPRESSIVE JUMP & FALL POSE
       const rising = (state.velY || 0) > 0;
       if (rising) {
-        lLegX = legF * 0.68;
-        lKneeX = kneeB * 1.12;
-        lFootX = legF * -0.25;
-        rLegX = legF * -0.22;
-        rKneeX = kneeB * 0.45;
-        rFootX = legF * -0.30;
-        lArmZ = sL * 0.65;
-        rArmZ = sR * 0.65;
+        lLegX = legF * 0.62;
+        lKneeX = kneeB * 1.05;
+        lFootX = ankUp * -0.25;
+        rLegX = legF * -0.18;
+        rKneeX = kneeB * 0.42;
+        rFootX = ankUp * -0.30;
+        lArmZ = sL * 0.68;
+        rArmZ = sR * 0.68;
         lArmX = armF * 0.35;
-        rArmX = armF * -0.25;
+        rArmX = armF * -0.22;
         lElbowX = armF * 0.55;
         rElbowX = armF * 0.55;
-        spineX = spF * 0.06;
+        spineX = spF * 0.05;
         headX = spF * -0.05;
       } else {
-        lLegX = legF * 0.25;
-        lKneeX = kneeB * 0.45;
-        rLegX = legF * 0.12;
-        rKneeX = kneeB * 0.35;
-        lArmZ = sL * 0.52;
-        rArmZ = sR * 0.52;
+        lLegX = legF * 0.22;
+        lKneeX = kneeB * 0.42;
+        lFootX = ankUp * 0.15;
+        rLegX = legF * 0.10;
+        rKneeX = kneeB * 0.32;
+        rFootX = ankUp * 0.10;
+        lArmZ = sL * 0.55;
+        rArmZ = sR * 0.55;
         lElbowX = armF * 0.35;
         rElbowX = armF * 0.35;
         spineX = spF * 0.04;
       }
     } else if (state.isMoving) {
-      // 3. REALISTIC UPRIGHT WALK / RUN (Zero Hunch, Natural Backward Knee Bend!)
+      // 3. SMOOTH ANALOG WALK -> REALISTIC RUN WITH GROUNDED ANKLE/TOE ROLL
       const wp = state.walkPhase || 0;
+      const mag = Math.max(0.2, Math.min(1.0, state.moveMag !== undefined ? state.moveMag : 1.0));
+      const isRun = state.isDashing || mag > 0.58;
+      const runMix = state.isDashing ? 1.25 : Math.max(0, Math.min(1, (mag - 0.35) / 0.55));
+
       const s = Math.sin(wp);
       const c = Math.cos(wp);
-      const spdFactor = state.isDashing ? 1.25 : 1.0;
+      const s2 = Math.sin(wp * 2);
 
-      hipsY = vrmData.baseHipsY + Math.abs(c) * 0.03 * spdFactor;
-      hipsYaw = s * 0.07;
+      // Stride & cadence scale smoothly from relaxed walk to athletic run
+      const stride = 0.34 + runMix * 0.30;
+      const kneeMax = 0.48 + runMix * 0.52;
 
-      lLegX = legF * s * 0.52 * spdFactor;
-      rLegX = legF * -s * 0.52 * spdFactor;
+      // Grounded pelvis bob: drops slightly on double-support so feet stay planted, never floating!
+      hipsY = vrmData.baseHipsY - (0.015 + runMix * 0.025) + Math.abs(c) * (0.016 + runMix * 0.018);
+      hipsX = (vrmData.baseHipsX || 0) + s * (0.016 - runMix * 0.005);
+      hipsYaw = s * (0.055 + runMix * 0.035);
+      hipsRoll = -s * 0.025;
 
-      // Knee bends BACKWARD (kneeB > 0) during swing recovery
-      lKneeX = kneeB * Math.max(0.06, (-s * 0.45 + c * 0.30) * 0.95);
-      rKneeX = kneeB * Math.max(0.06, (s * 0.45 - c * 0.30) * 0.95);
+      // Thigh swing (hip flexion/extension)
+      lLegX = legF * s * stride;
+      rLegX = legF * -s * stride;
 
-      lFootX = legF * -s * 0.14;
-      rFootX = legF * s * 0.14;
+      // Knee bends BACKWARD smoothly during swing recovery (when thigh moves forward from behind)
+      // Stance leg stays softly cushioned (0.06..0.14) without snapping straight
+      const lSwing = Math.max(0, -s * 0.55 + c * 0.45);
+      const rSwing = Math.max(0, s * 0.55 - c * 0.45);
+      lKneeX = kneeB * (0.06 + lSwing * kneeMax);
+      rKneeX = kneeB * (0.06 + rSwing * kneeMax);
 
-      // Keep torso upright (minimal forward lean) with subtle counter-twist
-      spineX = spF * 0.03;
-      spineY = -s * 0.06;
-      chestX = spF * 0.01;
+      // Ankle & Toe articulation: heel strike (+ankUp) -> flat -> push off (-ankUp)
+      lFootX = ankUp * (s * 0.18 - lSwing * 0.24);
+      rFootX = ankUp * (-s * 0.18 - rSwing * 0.24);
+      lToesX = ankUp * (Math.max(0, -s) * 0.32);
+      rToesX = ankUp * (Math.max(0, s) * 0.32);
 
-      // Relaxed arms swinging naturally opposite to legs
-      lArmZ = sL * 1.18;
-      rArmZ = sR * 1.18;
-      lArmX = armF * -s * 0.42 * spdFactor;
-      rArmX = armF * s * 0.42 * spdFactor;
-      lElbowX = armF * (0.28 + Math.max(0, -s) * 0.30);
-      rElbowX = armF * (0.28 + Math.max(0, s) * 0.30);
-      headX = spF * -0.02;
+      // Upright walk -> slight forward lean when running, with natural counter-twist
+      spineX = spF * (0.015 + runMix * 0.075);
+      spineY = -s * (0.055 + runMix * 0.045);
+      chestX = spF * (0.01 + runMix * 0.03 + s2 * 0.012);
+      upperChestX = spF * (s2 * 0.01);
+
+      // Natural arm swing opposite to legs + elbow pump
+      const armSwing = 0.28 + runMix * 0.30;
+      lArmZ = sL * (1.20 - runMix * 0.06);
+      rArmZ = sR * (1.20 - runMix * 0.06);
+      lArmX = armF * -s * armSwing;
+      rArmX = armF * s * armSwing;
+      lElbowX = armF * (0.24 + runMix * 0.34 + Math.max(0, -s) * (0.18 + runMix * 0.28));
+      rElbowX = armF * (0.24 + runMix * 0.34 + Math.max(0, s) * (0.18 + runMix * 0.28));
+      lShoulderZ = sL * (-0.03 * s);
+      rShoulderZ = sR * (0.03 * s);
+      headX = spF * (-0.01 - runMix * 0.04);
     } else {
-      // 4. UPRIGHT RELAXED IDLE BREATHING
-      const breath = Math.sin(t * 2.1);
-      const sway = Math.sin(t * 1.1);
-      hipsY = vrmData.baseHipsY + breath * 0.005;
-      spineX = spF * (-0.02 + breath * 0.012);
-      chestX = spF * (breath * 0.015);
-      lArmZ = sL * (1.22 + breath * 0.02);
-      rArmZ = sR * (1.22 + breath * 0.02);
-      lElbowX = armF * 0.16;
-      rElbowX = armF * 0.16;
-      headY = sway * 0.05;
+      // 4. NATURAL LIVING IDLE (Breathing, Relaxed Arms, Subtle Weight Shift & Look-Around)
+      const breath = Math.sin(t * 2.0);
+      const breath2 = Math.sin(t * 2.0 - 0.5);
+      const sway = Math.sin(t * 0.85);
+      const look = Math.sin(t * 0.55);
+
+      // Subtle weight shift onto one leg
+      hipsY = vrmData.baseHipsY - 0.01 + breath * 0.004;
+      hipsX = (vrmData.baseHipsX || 0) + sway * 0.014;
+      hipsRoll = sway * 0.022;
+      hipsYaw = sway * 0.03;
+
+      // Natural relaxed stance (feet slightly apart, subtle knee softness)
+      lLegZ = 0.025;
+      rLegZ = -0.025;
+      lLegX = legF * (0.02 + sway * 0.02);
+      rLegX = legF * (-0.02 - sway * 0.02);
+      lKneeX = kneeB * Math.max(0.03, 0.05 + sway * 0.04);
+      rKneeX = kneeB * Math.max(0.03, 0.05 - sway * 0.04);
+
+      // Chest & shoulders rise gently with breathing
+      spineX = spF * (-0.015 + breath * 0.014);
+      chestX = spF * (breath2 * 0.022);
+      upperChestX = spF * (breath2 * 0.018);
+      lShoulderZ = sL * (-0.02 + breath * 0.025);
+      rShoulderZ = sR * (-0.02 + breath * 0.025);
+
+      // Relaxed arms with gentle forearm & wrist sway (never frozen!)
+      lArmZ = sL * (1.20 + breath2 * 0.03);
+      rArmZ = sR * (1.20 + breath2 * 0.03);
+      lArmX = armF * (0.04 + sway * 0.035);
+      rArmX = armF * (0.04 - sway * 0.035);
+      lElbowX = armF * (0.24 + breath2 * 0.04);
+      rElbowX = armF * (0.24 + breath2 * 0.04);
+      lHandZ = sL * (0.06 + Math.sin(t * 1.4) * 0.04);
+      rHandZ = sR * (0.06 - Math.sin(t * 1.4) * 0.04);
+
+      neckX = spF * (-breath * 0.01);
+      headY = look * 0.08;
+      headX = spF * (Math.sin(t * 0.7) * 0.025);
     }
 
     // 5. ATTACK SWING
@@ -410,23 +471,32 @@
 
     if (b.hips) {
       b.hips.position.y = lerpVal(b.hips.position.y, hipsY, blend);
-      applyRot('hips', 0, hipsYaw, 0);
+      b.hips.position.x = lerpVal(b.hips.position.x, hipsX, blend);
+      applyRot('hips', 0, hipsYaw, hipsRoll);
     }
     applyRot('spine', spineX, spineY, 0);
     applyRot('chest', chestX, 0, 0);
+    applyRot('upperChest', upperChestX, 0, 0);
+    applyRot('neck', neckX, 0, 0);
     applyRot('head', headX, headY, 0);
 
+    applyRot('leftShoulder', 0, 0, lShoulderZ);
+    applyRot('rightShoulder', 0, 0, rShoulderZ);
     applyRot('leftUpperArm', lArmX, 0, lArmZ);
     applyRot('rightUpperArm', rArmX, 0, rArmZ);
     applyRot('leftLowerArm', lElbowX, 0, 0);
     applyRot('rightLowerArm', rElbowX, 0, 0);
+    applyRot('leftHand', 0, 0, lHandZ);
+    applyRot('rightHand', 0, 0, rHandZ);
 
-    applyRot('leftUpperLeg', lLegX, 0, 0);
-    applyRot('rightUpperLeg', rLegX, 0, 0);
+    applyRot('leftUpperLeg', lLegX, 0, lLegZ);
+    applyRot('rightUpperLeg', rLegX, 0, rLegZ);
     applyRot('leftLowerLeg', lKneeX, 0, 0);
     applyRot('rightLowerLeg', rKneeX, 0, 0);
     applyRot('leftFoot', lFootX, 0, 0);
     applyRot('rightFoot', rFootX, 0, 0);
+    applyRot('leftToes', lToesX, 0, 0);
+    applyRot('rightToes', rToesX, 0, 0);
   }
 
   G.CustomCharLoader = {
@@ -523,12 +593,14 @@
       if (G.PlayerEntity && G.PlayerEntity.rig && G.PlayerEntity.rig.vrmData) {
         const pe = G.PlayerEntity;
         const move = G.Controls ? G.Controls.getMoveInput() : { x: 0, y: 0 };
-        const isMoving = Math.hypot(move.x, move.y) > 0.05;
+        const moveMag = Math.min(1, Math.hypot(move.x, move.y));
+        const isMoving = moveMag > 0.05;
         const isDashing = G.Combat && G.Combat.dashTimer > 0;
         animateVrmRig(pe.rig.vrmData, {
           dt: dt,
           timeSec: t,
           isMoving: isMoving,
+          moveMag: moveMag,
           isDashing: isDashing,
           walkPhase: pe.walkPhase,
           swingTimer: pe.swingTimer,
@@ -543,6 +615,7 @@
           dt: dt,
           timeSec: t + 1.1,
           isMoving: c.isMoving || false,
+          moveMag: c.moveMag || 0.52,
           isDashing: false,
           walkPhase: c.walkPhase,
           swingTimer: 0,
