@@ -582,63 +582,122 @@
       buildTreeInstancesForGroup: buildTreeInstancesForGroup
     };
 
-    // Load custom tree.glb once and instance it across the entire map at 60 FPS
-    if (typeof THREE.GLTFLoader !== 'undefined') {
+    function downscaleTexIfLarge(tex, maxDim) {
+      if (!tex || !tex.image) return;
+      const img = tex.image;
+      const w = img.width || img.videoWidth || 0;
+      const h = img.height || img.videoHeight || 0;
+      if (w <= maxDim && h <= maxDim) return;
+      try {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        const cw = Math.max(64, Math.round(w * ratio));
+        const ch = Math.max(64, Math.round(h * ratio));
+        const c = document.createElement('canvas');
+        c.width = cw;
+        c.height = ch;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, cw, ch);
+        tex.image = c;
+        tex.needsUpdate = true;
+      } catch (e) {}
+    }
+
+    SHARED.treeLoadPromise = new Promise(function (resolve) {
+      if (typeof THREE.GLTFLoader === 'undefined') { resolve(); return; }
+      let settled = false;
+      const done = function () { if (!settled) { settled = true; resolve(); } };
+      setTimeout(done, 6000);
+
       const treeLoader = new THREE.GLTFLoader();
       treeLoader.load(
         'tree.glb',
         function (gltf) {
-          const root = gltf.scene;
-          root.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(root);
-          const size = new THREE.Vector3();
-          const center = new THREE.Vector3();
-          box.getSize(size);
-          box.getCenter(center);
+          try {
+            const root = gltf.scene;
+            root.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(root);
+            const size = new THREE.Vector3();
+            const center = new THREE.Vector3();
+            box.getSize(size);
+            box.getCenter(center);
 
-          const targetHeight = 5.4;
-          const normScale = targetHeight / Math.max(0.25, size.y);
-          const normMat = new THREE.Matrix4().makeScale(normScale, normScale, normScale);
-          const transMat = new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z);
-          normMat.multiply(transMat);
+            const targetHeight = 5.4;
+            const normScale = targetHeight / Math.max(0.25, size.y);
+            const normMat = new THREE.Matrix4().makeScale(normScale, normScale, normScale);
+            const transMat = new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z);
+            normMat.multiply(transMat);
 
-          const parts = [];
-          root.traverse(function (child) {
-            if (!child.isMesh || !child.geometry) return;
-            const g = child.geometry.clone();
-            const m = new THREE.Matrix4().multiplyMatrices(normMat, child.matrixWorld);
-            g.applyMatrix4(m);
-            if (!g.attributes.normal) g.computeVertexNormals();
+            const parts = [];
+            root.traverse(function (child) {
+              if (!child.isMesh || !child.geometry) return;
+              const g = child.geometry.clone();
+              const m = new THREE.Matrix4().multiplyMatrices(normMat, child.matrixWorld);
+              g.applyMatrix4(m);
+              if (!g.attributes.normal) g.computeVertexNormals();
 
-            const rawMats = Array.isArray(child.material) ? child.material : [child.material];
-            const mat = rawMats[0] ? rawMats[0].clone() : new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.8 });
-            if (mat.map) {
-              if (mat.transparent && !mat.alphaTest) {
-                mat.alphaTest = 0.35;
-                mat.transparent = false;
+              const rawMats = Array.isArray(child.material) ? child.material : [child.material];
+              const srcMat = rawMats[0];
+              let mat;
+              if (srcMat) {
+                mat = srcMat.clone();
+                mat.metalness = 0.04;
+                mat.roughness = Math.max(0.58, mat.roughness !== undefined ? mat.roughness : 0.80);
+                if (mat.envMapIntensity !== undefined) mat.envMapIntensity = 0.85;
+                if (!g.attributes.color) mat.vertexColors = false;
+                if (mat.map) {
+                  mat.map.encoding = THREE.sRGBEncoding;
+                  downscaleTexIfLarge(mat.map, 512);
+                }
+                if (mat.normalMap) downscaleTexIfLarge(mat.normalMap, 512);
+                if (mat.roughnessMap) downscaleTexIfLarge(mat.roughnessMap, 512);
+
+                const isDark = !mat.map && mat.color && (mat.color.r + mat.color.g + mat.color.b) < 0.15;
+                if (isDark) mat.color.setHex(0x4d7c4f);
+
+                if (mat.map && (mat.transparent || mat.alphaTest > 0)) {
+                  mat.alphaTest = 0.35;
+                  mat.transparent = false;
+                  mat.side = THREE.DoubleSide;
+                }
+              } else {
+                mat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.8, metalness: 0.04 });
               }
-              mat.side = THREE.DoubleSide;
-            }
-            mat.needsUpdate = true;
-            parts.push({ geo: g, mat: mat });
-          });
 
-          if (parts.length > 0) {
-            SHARED.customTreeParts = parts;
-            SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
-              if (!rec.group || !rec.group.parent) return false;
-              if (rec.treeGroup && rec.treeGroup.parent === rec.group) {
-                rec.group.remove(rec.treeGroup);
-              }
-              rec.treeGroup = buildTreeInstancesForGroup(rec.group, rec.treeTransforms, rec.treeColors, SHARED);
-              return true;
+              mat.onBeforeCompile = function (shader) {
+                shader.uniforms.uPlayerPos = G.WorldProps.grassUniformPlayer;
+                shader.vertexShader = 'uniform vec3 uPlayerPos;\n' + shader.vertexShader;
+                shader.vertexShader = shader.vertexShader.replace(
+                  '#include <begin_vertex>',
+                  `#include <begin_vertex>
+                   vec2 tWXZ = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+                   if (length(tWXZ - uPlayerPos.xz) > 95.0) {
+                     transformed *= 0.0;
+                   }`
+                );
+              };
+              mat.needsUpdate = true;
+              parts.push({ geo: g, mat: mat });
             });
-          }
+
+            if (parts.length > 0) {
+              SHARED.customTreeParts = parts;
+              SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
+                if (!rec.group || !rec.group.parent) return false;
+                if (rec.treeGroup && rec.treeGroup.parent === rec.group) {
+                  rec.group.remove(rec.treeGroup);
+                }
+                rec.treeGroup = buildTreeInstancesForGroup(rec.group, rec.treeTransforms, rec.treeColors, SHARED);
+                return true;
+              });
+            }
+          } catch (err) {}
+          done();
         },
         undefined,
-        function () {}
+        function () { done(); }
       );
-    }
+    });
+
     return SHARED;
   }
 
@@ -960,9 +1019,9 @@
       const wx = Math.sin(ang) * radius;
       const wz = Math.cos(ang) * radius;
 
-      // Keep 4 grand open avenue gates (North, South, East, West)
-      const isGate = (Math.abs(wx) < 12 || Math.abs(wz) < 12);
-      if (isGate) {
+      // Seal North/East/West walls; keep ONLY South Grand Gate (wz > 180, |wx| < 16) with Massive Stone Bridge
+      const isSouthGate = (wz > 180 && Math.abs(wx) < 16);
+      if (isSouthGate) {
         // Gatehouse twin towers flanking the road
         [-10, 10].forEach(function (off) {
           const tx = Math.abs(wx) < 12 ? off : wx;
@@ -1003,6 +1062,39 @@
         sin: Math.sin(ang)
       });
     }
+
+    // Massive Grand Stone Bridge & Gate Portal at South Entrance (z = 204 to 248)
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(14, 1.4, 44), stoneMat);
+    bridgeDeck.position.set(0, 0.0, 226);
+    bridgeDeck.receiveShadow = true;
+    parentGroup.add(bridgeDeck);
+
+    [-6.6, 6.6].forEach(function (rx) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 44), trimMat);
+      rail.position.set(rx, 1.4, 226);
+      parentGroup.add(rail);
+      staticColliders.push({ type: 'box', x: rx, z: 226, hw: 0.6, hd: 22, cos: 1, sin: 0 });
+      for (let bz = 208; bz <= 246; bz += 9.5) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(1.5, 4.2, 1.5), stoneMat);
+        pil.position.set(rx, 2.2, bz);
+        const orb = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.45, 0),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        orb.position.set(rx, 4.6, bz);
+        parentGroup.add(pil, orb);
+      }
+    });
+
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(20, 3.2, 4.2), stoneMat);
+    arch.position.set(0, 14.5, 208);
+    const gatePortal = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 11),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    );
+    gatePortal.position.set(0, 5.8, 208);
+    parentGroup.add(arch, gatePortal);
+    staticColliders.push({ type: 'box', x: 0, z: 208, hw: 8.5, hd: 1.4, cos: 1, sin: 0 });
   }
 
   function buildPalaceInteriorScene(scene) {
@@ -1182,6 +1274,7 @@
     palaceGroup: null,
     palaceOutdoorMesh: null,
     inPalace: false,
+    inCity: true,
     palaceColliders: [],
     savedOutdoorPos: null,
     chests: [],
@@ -1240,6 +1333,73 @@
       this.outdoorGroup.add(this.palaceOutdoorMesh);
     },
 
+    waitForTreeLoad: function () {
+      const assets = initSharedAssets(this.grassUniformTime);
+      return assets.treeLoadPromise || Promise.resolve();
+    },
+
+    syncCompanionToPlayer: function () {
+      if (!G.Entities || !G.Entities.companion || !G.PlayerEntity) return;
+      const c = G.Entities.companion;
+      const p = G.PlayerEntity.pos;
+      c.pos.set(p.x - 2.2, p.y, p.z - 1.8);
+      if (c.rig && c.rig.root) {
+        c.rig.root.visible = true;
+        c.rig.root.position.copy(c.pos);
+        c.rig.root.rotation.y = G.PlayerEntity.yaw;
+      }
+    },
+
+    applyZoneVisibility: function () {
+      if (this.inPalace) return;
+      const self = this;
+      if (G.WorldTerrain && G.WorldTerrain.chunks) {
+        Object.keys(G.WorldTerrain.chunks).forEach(function (k) {
+          const ch = G.WorldTerrain.chunks[k];
+          if (ch.propsGroup && ch.propsGroup.userData) {
+            const isCityChunk = !!ch.propsGroup.userData.isCityChunk;
+            ch.propsGroup.visible = self.inCity ? isCityChunk : !isCityChunk;
+          }
+        });
+      }
+    },
+
+    getCityGateAction: function (pos) {
+      if (!pos || this.inPalace) return null;
+      if (Math.hypot(pos.x, pos.z - 208) < 8.5) {
+        return this.inCity
+          ? { type: 'exitCity', label: '🌲 الخروج للعالم المفتوح' }
+          : { type: 'enterCity', label: '🏰 دخول عاصمة الساكورا' };
+      }
+      return null;
+    },
+
+    enterCity: function () {
+      this.inCity = true;
+      G.PlayerEntity.pos.set(0, 0.25, 198);
+      G.PlayerEntity.yaw = Math.PI;
+      if (G.PlayerEntity.rig && G.PlayerEntity.rig.root) {
+        G.PlayerEntity.rig.root.position.copy(G.PlayerEntity.pos);
+        G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
+      }
+      this.syncCompanionToPlayer();
+      this.applyZoneVisibility();
+      if (G.UI) G.UI.toast('🏰 دخلت عاصمة الساكورا الكبرى');
+    },
+
+    exitCity: function () {
+      this.inCity = false;
+      G.PlayerEntity.pos.set(0, 0.7, 218);
+      G.PlayerEntity.yaw = 0;
+      if (G.PlayerEntity.rig && G.PlayerEntity.rig.root) {
+        G.PlayerEntity.rig.root.position.copy(G.PlayerEntity.pos);
+        G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
+      }
+      this.syncCompanionToPlayer();
+      this.applyZoneVisibility();
+      if (G.UI) G.UI.toast('🌲 خرجت إلى العالم المفتوح');
+    },
+
     getPalaceDoorAction: function (pos) {
       if (!pos) return null;
       if (this.inPalace) {
@@ -1286,6 +1446,7 @@
         G.PlayerEntity.rig.root.position.copy(G.PlayerEntity.pos);
         G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
       }
+      this.syncCompanionToPlayer();
     },
 
     exitPalace: function () {
@@ -1321,12 +1482,20 @@
 
       G.PlayerEntity.pos.set(0, 0.25, -132);
       G.PlayerEntity.yaw = 0;
+      this.syncCompanionToPlayer();
+      this.applyZoneVisibility();
       if (G.UI) G.UI.toast('🌤️ عدت إلى عاصمة الساكورا');
     },
 
     populateChunk: function (cx, cz, size) {
       const assets = initSharedAssets(this.grassUniformTime);
       const group = new THREE.Group();
+      const infoPre = G.WorldTerrain.getNearestRegion(cx * size, cz * size);
+      const isSakuraCityChunk = (infoPre.region.id === 'sakura' && infoPre.dist < 235);
+      group.userData.isCityChunk = isSakuraCityChunk;
+      if (!this.inPalace) {
+        group.visible = this.inCity ? isSakuraCityChunk : !isSakuraCityChunk;
+      }
       const baseSeed = cx * 73856093 ^ cz * 19349663;
       const worldX = cx * size;
       const worldZ = cz * size;
@@ -1429,7 +1598,7 @@
         }
       } else {
         // ULTRA-DENSE WILDERNESS: 240+ Trees + Countryside Villages/Cottages per chunk!
-        const treeSlots = 105;
+        const treeSlots = 28;
         const placedTrees = [];
         for (let i = 0; i < treeSlots; i++) {
           const r1 = seededRand(baseSeed + i * 17 + 5);
@@ -1453,7 +1622,7 @@
           for (let pt = 0; pt < placedTrees.length; pt++) {
             const dx = px - placedTrees[pt][0];
             const dz = pz - placedTrees[pt][1];
-            if (dx * dx + dz * dz < 42.25) { tooClose = true; break; }
+            if (dx * dx + dz * dz < 132.25) { tooClose = true; break; }
           }
           if (tooClose) continue;
           placedTrees.push([px, pz]);

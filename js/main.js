@@ -450,16 +450,14 @@
         if (composer) composer.setSize(window.innerWidth, window.innerHeight);
       });
 
-      setProgress(65, 'جاري بناء العالم المفتوح والشخصيات...');
+      setProgress(50, 'جاري بناء العالم والشخصيات...');
       G.Lighting.init(scene, G.state.quality, renderer);
       G.VFX.init(scene);
       G.WorldTerrain.init(scene);
       G.WorldProps.init(scene);
       G.PlayerEntity.init(scene);
-      G.WorldTerrain.update(G.PlayerEntity.pos);
+      G.WorldProps.inCity = Math.hypot(G.PlayerEntity.pos.x, G.PlayerEntity.pos.z) < 210;
       G.Entities.init(scene);
-
-      setProgress(90, 'جاري تجهيز أزرار التحكم والواجهة...');
       G.Controls.init();
       G.UI.init();
       G.applyGraphicsSettings();
@@ -468,9 +466,24 @@
         if (isRunning && !isPaused) G.saveGame();
       }, 20000);
 
-      setProgress(100, 'العالم جاهز للمغامرة!');
-      const startBtn = document.getElementById('btn-start-game');
-      startBtn.classList.remove('hidden');
+      // Full Pre-Game Loading Barrier: Terrain chunks + tree.glb + hero.vrm + companion.vrm + sword.glb + shader compile
+      setProgress(62, 'جاري تحميل الخريطة والأشجار...');
+      G.WorldTerrain.preloadAround(G.PlayerEntity.pos, function (pct) {
+        setProgress(62 + Math.round(pct * 16), 'جاري تحميل تضاريس العالم (' + Math.round(pct * 100) + '%)...');
+      }).then(function () {
+        setProgress(80, 'جاري تحميل الشخصيات والأشجار والسيف...');
+        return Promise.all([
+          G.WorldProps.waitForTreeLoad ? G.WorldProps.waitForTreeLoad() : Promise.resolve(),
+          G.CustomCharLoader.waitForAll ? G.CustomCharLoader.waitForAll() : Promise.resolve()
+        ]);
+      }).then(function () {
+        setProgress(95, 'جاري تجهيز معالج الرسوميات لمنع التقطيع...');
+        if (G.WorldProps.applyZoneVisibility) G.WorldProps.applyZoneVisibility();
+        try { renderer.compile(scene, camera); } catch (e) {}
+        setProgress(100, 'العالم جاهز للمغامرة!');
+        const startBtn = document.getElementById('btn-start-game');
+        startBtn.classList.remove('hidden');
+      });
       startBtn.addEventListener('click', function () {
         G.Audio.unlock();
         document.getElementById('loading-screen').classList.add('hidden');

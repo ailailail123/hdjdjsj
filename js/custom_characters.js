@@ -21,6 +21,11 @@
       imageUrl: '',
       scale: 1.0,
       yOffset: 0
+    },
+    sword: {
+      name: 'السيف القرمزي',
+      modelUrl: 'sword.glb',
+      scale: 1.0
     }
   };
 
@@ -451,8 +456,14 @@
       headX = spF * (Math.sin(t * 0.7) * 0.025);
     }
 
-    // 5. ATTACK SWING
-    if (state.swingTimer > 0) {
+    // 5. DRAW SWORD FROM BACK ANIMATION & ATTACK SWING
+    if (state.drawTimer > 0) {
+      const dp = Math.sin((1 - state.drawTimer / 0.22) * Math.PI);
+      rArmZ = sR * (0.42 + dp * 0.35);
+      rArmX = armF * (-1.15 + dp * 1.45);
+      rElbowX = armF * (1.35 - dp * 0.65);
+      spineY = 0.16 * (1 - dp);
+    } else if (state.swingTimer > 0) {
       const p = Math.sin((1 - state.swingTimer / 0.24) * Math.PI);
       rArmZ = sR * 0.55;
       rArmX = armF * (1.25 - p * 1.85);
@@ -499,8 +510,158 @@
     applyRot('rightToes', rToesX, 0, 0);
   }
 
+  function buildFallbackCrimsonSword() {
+    const g = new THREE.Group();
+    const bladeMat = new THREE.MeshStandardMaterial({
+      color: 0xffccd5,
+      emissive: 0xdc143c,
+      emissiveIntensity: 1.1,
+      metalness: 0.75,
+      roughness: 0.22
+    });
+    const hiltMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.05, 0.015), bladeMat);
+    blade.position.y = 0.68;
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.06), hiltMat);
+    guard.position.y = 0.14;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.22, 8), hiltMat);
+    grip.position.y = 0.02;
+    g.add(blade, guard, grip);
+    g.userData.glowMats = [bladeMat];
+    return g;
+  }
+
+  function applyCrimsonGlowToSword(swordGroup) {
+    const glowMats = [];
+    swordGroup.traverse(function (obj) {
+      if (!obj.isMesh || !obj.material) return;
+      const m = obj.material.clone();
+      m.emissive = new THREE.Color(0xdc143c);
+      m.emissiveIntensity = 0.95;
+      if (m.metalness !== undefined) m.metalness = Math.min(0.65, m.metalness);
+      m.needsUpdate = true;
+      obj.material = m;
+      glowMats.push(m);
+    });
+    swordGroup.userData.glowMats = glowMats;
+    return swordGroup;
+  }
+
+  function attachSwordMounts(vrmData, swordTemplate) {
+    if (!vrmData || !vrmData.bones || !swordTemplate) return;
+    const b = vrmData.bones;
+    const backBone = b.upperChest || b.chest || b.spine;
+    const handBone = b.rightHand;
+    if (!backBone || !handBone) return;
+
+    if (vrmData.backSwordMount && vrmData.backSwordMount.parent) {
+      vrmData.backSwordMount.parent.remove(vrmData.backSwordMount);
+    }
+    if (vrmData.handSwordMount && vrmData.handSwordMount.parent) {
+      vrmData.handSwordMount.parent.remove(vrmData.handSwordMount);
+    }
+
+    // Back Mount: cleanly behind the back (negative Z) so it never clips into torso
+    const backMount = new THREE.Group();
+    backMount.position.set(0.05, 0.12, -0.23);
+    backMount.rotation.set(0.08, 0.0, 2.55);
+    const backSword = applyCrimsonGlowToSword(swordTemplate.clone());
+    backMount.add(backSword);
+    backBone.add(backMount);
+
+    // Hand Mount: gripped in right hand
+    const handMount = new THREE.Group();
+    handMount.position.set(0.0, -0.02, 0.03);
+    handMount.rotation.set(Math.PI * 0.5, 0.0, 0.0);
+    const handSword = applyCrimsonGlowToSword(swordTemplate.clone());
+    const crimsonLight = new THREE.PointLight(0xdc143c, 1.35, 4.5);
+    crimsonLight.position.set(0, 0.65, 0);
+    handSword.add(crimsonLight);
+    handMount.add(handSword);
+    handMount.visible = false;
+    handBone.add(handMount);
+
+    vrmData.backSwordMount = backMount;
+    vrmData.handSwordMount = handMount;
+    vrmData.backSwordGlows = backSword.userData.glowMats || [];
+    vrmData.handSwordGlows = handSword.userData.glowMats || [];
+    vrmData.crimsonLight = crimsonLight;
+  }
+
   G.CustomCharLoader = {
     mixers: [],
+    pendingLoads: [],
+    swordTemplate: null,
+    swordActiveTimer: 0,
+    swordDrawTimer: 0,
+
+    loadSwordAsset: function () {
+      const self = this;
+      if (this.swordLoadPromise) return this.swordLoadPromise;
+      const cfg = G.CUSTOM_CHARACTERS.sword || {};
+      this.swordLoadPromise = new Promise(function (resolve) {
+        if (!cfg.modelUrl || typeof THREE.GLTFLoader === 'undefined') {
+          self.swordTemplate = buildFallbackCrimsonSword();
+          resolve(self.swordTemplate);
+          return;
+        }
+        let settled = false;
+        const done = function () { if (!settled) { settled = true; resolve(self.swordTemplate); } };
+        setTimeout(function () {
+          if (!self.swordTemplate) self.swordTemplate = buildFallbackCrimsonSword();
+          done();
+        }, 6000);
+
+        const loader = new THREE.GLTFLoader();
+        loader.load(
+          cfg.modelUrl,
+          function (gltf) {
+            try {
+              const root = gltf.scene;
+              root.updateMatrixWorld(true);
+              const box = new THREE.Box3().setFromObject(root);
+              const size = new THREE.Vector3();
+              const center = new THREE.Vector3();
+              box.getSize(size);
+              box.getCenter(center);
+
+              const maxDim = Math.max(0.1, size.x, size.y, size.z);
+              const s = (1.28 / maxDim) * (cfg.scale || 1.0);
+              const wrapper = new THREE.Group();
+              root.scale.setScalar(s);
+              root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+              wrapper.add(root);
+              self.swordTemplate = wrapper;
+              if (G.PlayerEntity && G.PlayerEntity.rig && G.PlayerEntity.rig.vrmData) {
+                attachSwordMounts(G.PlayerEntity.rig.vrmData, self.swordTemplate);
+              }
+            } catch (e) {
+              self.swordTemplate = buildFallbackCrimsonSword();
+            }
+            done();
+          },
+          undefined,
+          function () {
+            self.swordTemplate = buildFallbackCrimsonSword();
+            done();
+          }
+        );
+      });
+      this.pendingLoads.push(this.swordLoadPromise);
+      return this.swordLoadPromise;
+    },
+
+    triggerSwordDraw: function () {
+      if (this.swordActiveTimer <= 0) {
+        this.swordDrawTimer = 0.22;
+      }
+      this.swordActiveTimer = 4.5;
+    },
+
+    waitForAll: function () {
+      this.loadSwordAsset();
+      return Promise.all(this.pendingLoads);
+    },
 
     buildSlot: function (slotKey, scene) {
       const cfg = G.CUSTOM_CHARACTERS[slotKey] || {};
@@ -513,11 +674,17 @@
         const placeholder = createEmptySlotPlaceholder(fallbackColor);
         container.add(placeholder.root);
 
+        this.loadSwordAsset();
+        const selfLoader = this;
         const loader = new THREE.GLTFLoader();
-        loader.load(
-          cfg.modelUrl,
-          function (gltf) {
-            container.remove(placeholder.root);
+        const loadProm = new Promise(function (resolveLoad) {
+          let settled = false;
+          const doneLoad = function () { if (!settled) { settled = true; resolveLoad(); } };
+          setTimeout(doneLoad, 6000);
+          loader.load(
+            cfg.modelUrl,
+            function (gltf) {
+              container.remove(placeholder.root);
             const model = gltf.scene;
             model.scale.setScalar(scale);
             model.position.y = cfg.yOffset || 0;
@@ -537,11 +704,17 @@
               G.CustomCharLoader.mixers.push(mixer);
             } else {
               rig.vrmData = extractVrmRigData(gltf, model, container);
+              if (slotKey === 'hero' && selfLoader.swordTemplate) {
+                attachSwordMounts(rig.vrmData, selfLoader.swordTemplate);
+              }
             }
+            doneLoad();
           },
           undefined,
-          function () {}
+          function () { doneLoad(); }
         );
+        });
+        this.pendingLoads.push(loadProm);
 
         if (scene) scene.add(container);
         return rig;
@@ -596,13 +769,36 @@
         const moveMag = Math.min(1, Math.hypot(move.x, move.y));
         const isMoving = moveMag > 0.05;
         const isDashing = G.Combat && G.Combat.dashTimer > 0;
-        animateVrmRig(pe.rig.vrmData, {
+        if (this.swordDrawTimer > 0) this.swordDrawTimer = Math.max(0, this.swordDrawTimer - dt);
+        if (this.swordActiveTimer > 0) this.swordActiveTimer = Math.max(0, this.swordActiveTimer - dt);
+        const drawn = this.swordActiveTimer > 0 && this.swordDrawTimer <= 0.08;
+        const vd = pe.rig.vrmData;
+        if (vd.backSwordMount && vd.handSwordMount) {
+          vd.backSwordMount.visible = !drawn;
+          vd.handSwordMount.visible = drawn;
+          const pulse = 1.25 + Math.sin(t * 7.0) * 0.35;
+          if (vd.handSwordGlows) {
+            for (let gi = 0; gi < vd.handSwordGlows.length; gi++) {
+              vd.handSwordGlows[gi].emissiveIntensity = pulse;
+            }
+          }
+          if (vd.backSwordGlows) {
+            for (let gi = 0; gi < vd.backSwordGlows.length; gi++) {
+              vd.backSwordGlows[gi].emissiveIntensity = 0.40;
+            }
+          }
+          if (vd.crimsonLight) {
+            vd.crimsonLight.intensity = drawn ? (1.2 + Math.sin(t * 8.0) * 0.35) : 0;
+          }
+        }
+        animateVrmRig(vd, {
           dt: dt,
           timeSec: t,
           isMoving: isMoving,
           moveMag: moveMag,
           isDashing: isDashing,
           walkPhase: pe.walkPhase,
+          drawTimer: this.swordDrawTimer,
           swingTimer: pe.swingTimer,
           grounded: pe.grounded,
           velY: pe.velY

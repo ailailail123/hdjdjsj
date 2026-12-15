@@ -107,6 +107,16 @@
         }
       }
 
+      if (G.WorldProps && G.WorldProps.getCityGateAction) {
+        const gateAct = G.WorldProps.getCityGateAction(playerPos);
+        if (gateAct) {
+          currentInteractTarget = { kind: 'cityGate', data: gateAct };
+          lbl.textContent = gateAct.label;
+          btn.classList.remove('hidden');
+          return;
+        }
+      }
+
       const npc = G.Entities.getNearestNpc(playerPos, 4.4);
       if (npc) {
         currentInteractTarget = { kind: 'npc', data: npc };
@@ -132,6 +142,9 @@
       if (currentInteractTarget.kind === 'palace') {
         if (currentInteractTarget.data.type === 'enter') G.WorldProps.enterPalace();
         else G.WorldProps.exitPalace();
+      } else if (currentInteractTarget.kind === 'cityGate') {
+        if (currentInteractTarget.data.type === 'enterCity') G.WorldProps.enterCity();
+        else G.WorldProps.exitCity();
       } else if (currentInteractTarget.kind === 'chest') {
         G.WorldProps.openChest(currentInteractTarget.data);
       } else if (currentInteractTarget.kind === 'npc') {
@@ -564,6 +577,11 @@
           }
           const ty = G.WorldTerrain ? (G.WorldTerrain.getHeightAt(hit.x, hit.z) + 1.2) : 2;
           G.PlayerEntity.pos.set(hit.x, ty, hit.z);
+          if (G.WorldProps) {
+            G.WorldProps.inCity = Math.hypot(hit.x, hit.z) < 210;
+            if (G.WorldProps.applyZoneVisibility) G.WorldProps.applyZoneVisibility();
+            if (G.WorldProps.syncCompanionToPlayer) G.WorldProps.syncCompanionToPlayer();
+          }
           if (G.VFX) G.VFX.burst(G.PlayerEntity.pos, 0x38bdf8, 22, 9, 0.7);
           self.closeModal();
           self.toast('✦ تم الانتقال السريع إلى: ' + hit.name);
@@ -617,8 +635,14 @@
           const tz = parseFloat(btn.getAttribute('data-tp-z'));
           const tname = btn.getAttribute('data-tp-name');
           if (G.PlayerEntity) {
+            if (G.WorldProps && G.WorldProps.inPalace && G.WorldProps.exitPalace) G.WorldProps.exitPalace();
             const ty = G.WorldTerrain.getHeightAt(tx, tz) + 1.2;
             G.PlayerEntity.pos.set(tx, ty, tz);
+            if (G.WorldProps) {
+              G.WorldProps.inCity = Math.hypot(tx, tz) < 210;
+              if (G.WorldProps.applyZoneVisibility) G.WorldProps.applyZoneVisibility();
+              if (G.WorldProps.syncCompanionToPlayer) G.WorldProps.syncCompanionToPlayer();
+            }
             if (G.VFX) G.VFX.burst(G.PlayerEntity.pos, 0x38bdf8, 22, 9, 0.7);
           }
           self.closeModal();

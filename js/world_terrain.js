@@ -330,6 +330,43 @@
       this.chunks[key] = { mesh: mesh, propsGroup: propsGroup };
     },
 
+
+    preloadAround: function (playerPos, onProgress) {
+      const self = this;
+      return new Promise(function (resolve) {
+        const preset = G.CONFIG.QUALITY_PRESETS[G.state.quality] || G.CONFIG.QUALITY_PRESETS.medium;
+        const radius = preset.viewRadius;
+        const size = G.CONFIG.CHUNK_SIZE;
+        const maxChunk = Math.ceil(G.CONFIG.WORLD_HALF_SIZE / size);
+        const pcx = Math.round(playerPos.x / size);
+        const pcz = Math.round(playerPos.z / size);
+        const queue = [];
+        for (let dx = -radius; dx <= radius; dx++) {
+          for (let dz = -radius; dz <= radius; dz++) {
+            const cx = pcx + dx;
+            const cz = pcz + dz;
+            if (Math.abs(cx) > maxChunk || Math.abs(cz) > maxChunk) continue;
+            if (!self.chunks[cx + ',' + cz]) queue.push({ cx: cx, cz: cz, d2: dx * dx + dz * dz });
+          }
+        }
+        queue.sort(function (a, b) { return a.d2 - b.d2; });
+        const total = queue.length || 1;
+        let idx = 0;
+        function step() {
+          if (idx >= queue.length) {
+            if (onProgress) onProgress(1);
+            resolve();
+            return;
+          }
+          self.buildChunk(queue[idx].cx, queue[idx].cz);
+          idx++;
+          if (onProgress) onProgress(idx / total);
+          requestAnimationFrame(step);
+        }
+        step();
+      });
+    },
+
     update: function (playerPos, timeSec) {
       if (!playerPos || !this.scene) return;
       if (this.waterMesh && this.waterMesh.material && this.waterMesh.material.uniforms && this.waterMesh.material.uniforms['time']) {
@@ -355,6 +392,7 @@
       }
 
       const needed = {};
+      const missing = [];
       for (let dx = -radius; dx <= radius; dx++) {
         for (let dz = -radius; dz <= radius; dz++) {
           const cx = pcx + dx;
@@ -363,9 +401,14 @@
           const key = cx + ',' + cz;
           needed[key] = true;
           if (!this.chunks[key]) {
-            this.buildChunk(cx, cz);
+            missing.push({ cx: cx, cz: cz, d2: dx * dx + dz * dz });
           }
         }
+      }
+      if (missing.length > 0) {
+        missing.sort(function (a, b) { return a.d2 - b.d2; });
+        // Time-sliced: build at most 1 chunk per frame to eliminate stutter!
+        this.buildChunk(missing[0].cx, missing[0].cz);
       }
 
       const keys = Object.keys(this.chunks);

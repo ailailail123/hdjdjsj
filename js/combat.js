@@ -32,9 +32,13 @@
         G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
       }
 
+      if (G.CustomCharLoader && G.CustomCharLoader.triggerSwordDraw) {
+        G.CustomCharLoader.triggerSwordDraw();
+      }
       G.PlayerEntity.swingTimer = 0.24;
       if (G.VFX) {
-        G.VFX.slashArc(pPos, G.PlayerEntity.yaw, wDef.color, this.comboIndex === 2 ? 1.35 : 1.0);
+        G.VFX.slashArc(pPos, G.PlayerEntity.yaw, 0xdc143c, this.comboIndex === 2 ? 1.45 : 1.1);
+        G.VFX.burst(pPos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xff1e42, 10, 6, 0.35);
       }
       if (G.Audio) G.Audio.slash(this.comboIndex);
 
@@ -115,6 +119,9 @@
         return;
       }
 
+      if (G.CustomCharLoader && G.CustomCharLoader.triggerSwordDraw) {
+        G.CustomCharLoader.triggerSwordDraw();
+      }
       G.state.player.mp -= ab.mp;
       this.abilityCooldowns[idx] = ab.cd;
       if (G.Audio) G.Audio.skill(idx);
