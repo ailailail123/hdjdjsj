@@ -4,6 +4,7 @@
   let dialogueQueue = [];
   let dialogueDoneCb = null;
   let currentInteractTarget = null;
+  let worldMapBaseCanvas = null;
 
   G.UI = {
     init: function () {
@@ -25,6 +26,11 @@
       document.getElementById('btn-open-travel').addEventListener('click', function () { self.openTravelModal(); });
       document.getElementById('btn-open-char').addEventListener('click', function () { self.openCharModal(); });
       document.getElementById('btn-open-settings').addEventListener('click', function () { self.openSettingsModal(); });
+      const minimapWrap = document.querySelector('.minimap-wrap');
+      if (minimapWrap) {
+        minimapWrap.setAttribute('title', 'اضغط لفتح خريطة العالم الكاملة');
+        minimapWrap.addEventListener('click', function () { self.openWorldMapModal(); });
+      }
 
       const audioBtn = document.getElementById('btn-toggle-audio');
       audioBtn.textContent = G.state.muted ? '🔇' : '🔊';
@@ -294,6 +300,269 @@
 
     closeModal: function () {
       document.getElementById('game-modal').classList.add('hidden');
+    },
+
+    buildWorldMapBase: function () {
+      if (worldMapBaseCanvas) return worldMapBaseCanvas;
+      const res = 260;
+      const base = document.createElement('canvas');
+      base.width = 520;
+      base.height = 520;
+      const bctx = base.getContext('2d');
+
+      const off = document.createElement('canvas');
+      off.width = res;
+      off.height = res;
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(res, res);
+      const data = img.data;
+
+      const bound = (G.CONFIG && G.CONFIG.WORLD_HALF_SIZE) ? G.CONFIG.WORLD_HALF_SIZE : 1200;
+      const step = (bound * 2) / res;
+
+      for (let py = 0; py < res; py++) {
+        const wz = -bound + (py + 0.5) * step;
+        for (let px = 0; px < res; px++) {
+          const wx = -bound + (px + 0.5) * step;
+          const idx = (py * res + px) * 4;
+          const edgeDist = Math.max(Math.abs(wx), Math.abs(wz));
+          const h = G.WorldTerrain ? G.WorldTerrain.getHeightAt(wx, wz) : 0;
+          const riverZ = G.WorldTerrain ? G.WorldTerrain.getRiverCenterZ(wx) : 9999;
+          const inRiver = Math.abs(wz - riverZ) < 16 && edgeDist < 1130;
+
+          let r, g, b;
+          if (edgeDist > 1135 || h < -0.65) {
+            const depth = Math.min(1, Math.max(0, (-h + (edgeDist > 1135 ? 1.5 : 0)) * 0.35));
+            r = Math.round(14 - depth * 6);
+            g = Math.round(116 - depth * 48);
+            b = Math.round(144 - depth * 42);
+          } else if (inRiver) {
+            r = 32; g = 152; b = 225;
+          } else {
+            const biome = G.WorldTerrain ? G.WorldTerrain.getBiomeAt(wx, wz) : { ground: [0.3, 0.7, 0.4] };
+            const hR = G.WorldTerrain ? G.WorldTerrain.getHeightAt(wx + 12, wz) : h;
+            const hD = G.WorldTerrain ? G.WorldTerrain.getHeightAt(wx, wz + 12) : h;
+            const slope = ((h - hR) + (h - hD)) * 0.045;
+            const elev = Math.min(0.28, Math.max(-0.22, h * 0.008));
+            const shade = Math.max(0.55, Math.min(1.28, 0.96 + elev + slope));
+            r = Math.min(255, Math.max(0, Math.round(biome.ground[0] * 255 * shade)));
+            g = Math.min(255, Math.max(0, Math.round(biome.ground[1] * 255 * shade)));
+            b = Math.min(255, Math.max(0, Math.round(biome.ground[2] * 255 * shade)));
+          }
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      bctx.imageSmoothingEnabled = true;
+      bctx.drawImage(off, 0, 0, 520, 520);
+
+      const toPx = function (wx, wz) {
+        return {
+          x: ((wx + bound) / (bound * 2)) * 520,
+          y: ((wz + bound) / (bound * 2)) * 520
+        };
+      };
+
+      // Subtle coordinate grid every 400m
+      bctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      bctx.lineWidth = 1;
+      for (let gCoord = -800; gCoord <= 800; gCoord += 400) {
+        const p1 = toPx(gCoord, -bound);
+        const p2 = toPx(gCoord, bound);
+        bctx.beginPath(); bctx.moveTo(p1.x, p1.y); bctx.lineTo(p2.x, p2.y); bctx.stroke();
+        const p3 = toPx(-bound, gCoord);
+        const p4 = toPx(bound, gCoord);
+        bctx.beginPath(); bctx.moveTo(p3.x, p3.y); bctx.lineTo(p4.x, p4.y); bctx.stroke();
+      }
+
+      // Main cardinal roads from Capital
+      bctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+      bctx.lineWidth = 3;
+      const cap = toPx(0, 0);
+      const nEnd = toPx(0, -680);
+      const wEnd = toPx(-680, 0);
+      const eEnd = toPx(680, 0);
+      bctx.beginPath(); bctx.moveTo(cap.x, cap.y); bctx.lineTo(nEnd.x, nEnd.y); bctx.stroke();
+      bctx.beginPath(); bctx.moveTo(cap.x, cap.y); bctx.lineTo(wEnd.x, wEnd.y); bctx.stroke();
+      bctx.beginPath(); bctx.moveTo(cap.x, cap.y); bctx.lineTo(eEnd.x, eEnd.y); bctx.stroke();
+
+      // City walls & region labels
+      const regions = (G.CONFIG && G.CONFIG.REGIONS) ? G.CONFIG.REGIONS : [];
+      const wallPxRadius = (208 / (bound * 2)) * 520;
+      regions.forEach(function (reg) {
+        const c = toPx(reg.cx, reg.cz);
+        bctx.strokeStyle = reg.id === 'sakura' ? 'rgba(251, 191, 36, 0.9)' : 'rgba(255, 255, 255, 0.72)';
+        bctx.lineWidth = reg.id === 'sakura' ? 2.5 : 1.6;
+        bctx.beginPath();
+        bctx.arc(c.x, c.y, wallPxRadius, 0, Math.PI * 2);
+        bctx.stroke();
+
+        bctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        bctx.font = 'bold 11px Cairo, sans-serif';
+        bctx.textAlign = 'center';
+        const tw = bctx.measureText(reg.name).width + 10;
+        bctx.fillRect(c.x - tw / 2, c.y + wallPxRadius + 4, tw, 16);
+        bctx.fillStyle = '#f8fafc';
+        bctx.fillText(reg.name, c.x, c.y + wallPxRadius + 15);
+      });
+
+      // Royal Palace marker (0, -155)
+      const pal = toPx(0, -155);
+      bctx.fillStyle = '#fbbf24';
+      bctx.beginPath();
+      bctx.arc(pal.x, pal.y, 6, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.strokeStyle = '#0f172a';
+      bctx.lineWidth = 1.5;
+      bctx.stroke();
+      bctx.font = 'bold 11px Cairo, sans-serif';
+      bctx.fillStyle = '#fef08a';
+      bctx.fillText('🏰 القصر الملكي', pal.x, pal.y - 10);
+
+      worldMapBaseCanvas = base;
+      return base;
+    },
+
+    openWorldMapModal: function () {
+      const self = this;
+      const pPos = G.PlayerEntity ? G.PlayerEntity.pos : { x: 0, y: 0, z: 0 };
+      const yaw = G.PlayerEntity ? G.PlayerEntity.yaw : 0;
+      const bound = (G.CONFIG && G.CONFIG.WORLD_HALF_SIZE) ? G.CONFIG.WORLD_HALF_SIZE : 1200;
+      const biome = G.WorldTerrain ? G.WorldTerrain.getBiomeAt(pPos.x, pPos.z) : null;
+      const inPalace = G.WorldProps && G.WorldProps.inPalace;
+
+      const html =
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px;background:rgba(15,23,42,0.7);padding:8px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.25)">' +
+          '<span>📍 الموقع الحالي: <b style="color:#38bdf8">' + (inPalace ? '🏰 داخل القصر الملكي' : (biome ? biome.regionName : 'العالم المفتوح')) + '</b></span>' +
+          '<span>الإحداثيات: <b style="color:#fbbf24">X: ' + Math.round(pPos.x) + ' | Z: ' + Math.round(pPos.z) + '</b></span>' +
+        '</div>' +
+        '<canvas id="world-map-canvas" width="520" height="520"></canvas>' +
+        '<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:11px;color:#cbd5e1">' +
+          '<span><b style="color:#38bdf8">▲</b> أنت هنا</span>' +
+          '<span><b style="color:#fbbf24">🏰</b> القصر الملكي</span>' +
+          '<span><b style="color:#a855f7">🧭</b> نقطة سفر (اضغط للانتقال)</span>' +
+          '<span><b style="color:#4ade80">●</b> شخصية NPC</span>' +
+          '<span><b style="color:#ef4444">●</b> وحش / زعيم</span>' +
+        '</div>';
+
+      this.openModal('🗺️ خريطة قارة إيثيريا الكاملة (2400×2400م)', html);
+
+      const canvas = document.getElementById('world-map-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const base = this.buildWorldMapBase();
+      ctx.drawImage(base, 0, 0);
+
+      const toPx = function (wx, wz) {
+        return {
+          x: ((wx + bound) / (bound * 2)) * 520,
+          y: ((wz + bound) / (bound * 2)) * 520
+        };
+      };
+
+      // Unopened chests
+      if (G.WorldProps && G.WorldProps.chests) {
+        ctx.fillStyle = '#fbbf24';
+        G.WorldProps.chests.forEach(function (ch) {
+          if (ch.opened) return;
+          const pt = toPx(ch.pos.x, ch.pos.z);
+          ctx.fillRect(pt.x - 1.5, pt.y - 1.5, 3, 3);
+        });
+      }
+
+      // NPCs
+      if (G.Entities && G.Entities.npcs) {
+        ctx.fillStyle = '#4ade80';
+        G.Entities.npcs.forEach(function (npc) {
+          const pt = toPx(npc.pos.x, npc.pos.z);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Enemies & Bosses
+      if (G.Entities && G.Entities.enemies) {
+        G.Entities.enemies.forEach(function (en) {
+          const pt = toPx(en.pos.x, en.pos.z);
+          ctx.fillStyle = en.isBoss ? '#f43f5e' : '#ef4444';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, en.isBoss ? 4.5 : 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Waypoints (clickable)
+      const wpScreens = [];
+      if (G.WAYPOINTS) {
+        G.WAYPOINTS.forEach(function (wp) {
+          const pt = toPx(wp.x, wp.z);
+          wpScreens.push({ wp: wp, x: pt.x, y: pt.y });
+          ctx.fillStyle = '#a855f7';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+      }
+
+      // Player marker + facing direction arrow
+      const pp = toPx(pPos.x, pPos.z);
+      ctx.save();
+      ctx.translate(pp.x, pp.y);
+      // Outer glow ring
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      // Rotate arrow: in world space moveDirX = sin(yaw), moveDirZ = cos(yaw)
+      // Canvas +X is +wx, +Y is +wz, so angle from -Y (up) is atan2(sin(yaw), -cos(yaw))
+      ctx.rotate(Math.atan2(Math.sin(yaw), -Math.cos(yaw)));
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(7, 8);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-7, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.font = 'bold 11px Cairo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('أنت هنا', pp.x, pp.y - 16);
+
+      // Tap/click waypoint to fast travel
+      canvas.addEventListener('click', function (ev) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = ((ev.clientX - rect.left) / rect.width) * 520;
+        const cy = ((ev.clientY - rect.top) / rect.height) * 520;
+        let hit = null;
+        let bestD = 22;
+        wpScreens.forEach(function (item) {
+          const d = Math.hypot(cx - item.x, cy - item.y);
+          if (d < bestD) { bestD = d; hit = item.wp; }
+        });
+        if (hit && G.PlayerEntity) {
+          if (G.WorldProps && G.WorldProps.inPalace && G.WorldProps.exitPalace) {
+            G.WorldProps.exitPalace();
+          }
+          const ty = G.WorldTerrain ? (G.WorldTerrain.getHeightAt(hit.x, hit.z) + 1.2) : 2;
+          G.PlayerEntity.pos.set(hit.x, ty, hit.z);
+          if (G.VFX) G.VFX.burst(G.PlayerEntity.pos, 0x38bdf8, 22, 9, 0.7);
+          self.closeModal();
+          self.toast('✦ تم الانتقال السريع إلى: ' + hit.name);
+        }
+      });
     },
 
     openMerchantModal: function () {
