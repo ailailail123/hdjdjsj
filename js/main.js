@@ -2,6 +2,8 @@
   const G = (window.AETHERIA = window.AETHERIA || {});
 
   let renderer = null;
+  let composer = null;
+  let bloomPass = null;
   let scene = null;
   let camera = null;
   let lastTime = 0;
@@ -79,17 +81,28 @@
 
         this.walkPhase += dt * (isDashing ? 18 : 11);
         if (this.rig.leftLegPivot) {
-          this.rig.leftLegPivot.rotation.x = Math.sin(this.walkPhase) * 0.65;
-          this.rig.rightLegPivot.rotation.x = -Math.sin(this.walkPhase) * 0.65;
-          this.rig.leftArmPivot.rotation.x = -Math.sin(this.walkPhase) * 0.5;
-          this.rig.capePivot.rotation.x = 0.35 + Math.sin(this.walkPhase * 1.3) * 0.12;
+          const s = Math.sin(this.walkPhase);
+          this.rig.leftLegPivot.rotation.x = s * 0.62;
+          this.rig.rightLegPivot.rotation.x = -s * 0.62;
+          if (this.rig.leftKneePivot) this.rig.leftKneePivot.rotation.x = Math.max(0, -s * 0.68);
+          if (this.rig.rightKneePivot) this.rig.rightKneePivot.rotation.x = Math.max(0, s * 0.68);
+          this.rig.leftArmPivot.rotation.x = -s * 0.45;
+          if (this.rig.leftElbowPivot) this.rig.leftElbowPivot.rotation.x = -0.25 - Math.max(0, s * 0.25);
+          this.rig.capePivot.rotation.x = 0.32 + Math.sin(this.walkPhase * 1.3) * 0.12;
+          if (this.rig.hairPivot) this.rig.hairPivot.rotation.x = 0.14 + Math.sin(this.walkPhase * 2) * 0.06;
+          if (this.rig.skirtPivot) this.rig.skirtPivot.rotation.x = Math.sin(this.walkPhase * 2) * 0.04;
         }
       } else {
         if (this.rig.leftLegPivot) {
           this.rig.leftLegPivot.rotation.x *= 0.82;
           this.rig.rightLegPivot.rotation.x *= 0.82;
+          if (this.rig.leftKneePivot) this.rig.leftKneePivot.rotation.x *= 0.82;
+          if (this.rig.rightKneePivot) this.rig.rightKneePivot.rotation.x *= 0.82;
           this.rig.leftArmPivot.rotation.x *= 0.82;
+          if (this.rig.leftElbowPivot) this.rig.leftElbowPivot.rotation.x = -0.15;
           this.rig.capePivot.rotation.x = 0.08 + Math.sin(timeSec * 2.0) * 0.04;
+          if (this.rig.hairPivot) this.rig.hairPivot.rotation.x = Math.sin(timeSec * 1.8) * 0.03;
+          if (this.rig.skirtPivot) this.rig.skirtPivot.rotation.x *= 0.85;
         }
       }
 
@@ -125,6 +138,8 @@
     const preset = G.CONFIG.QUALITY_PRESETS[qualityKey] || G.CONFIG.QUALITY_PRESETS.medium;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
     renderer.shadowMap.enabled = preset.shadows;
+    if (bloomPass) bloomPass.enabled = (qualityKey !== 'low');
+    if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
     if (G.Lighting) G.Lighting.applyQuality(qualityKey);
   };
 
@@ -200,7 +215,11 @@
     camera.position.lerp(targetCamPos, 0.18);
     camera.lookAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.y + 1.45, G.PlayerEntity.pos.z);
 
-    renderer.render(scene, camera);
+    if (composer && G.state.quality !== 'low') {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   }
 
   function bootGame() {
@@ -228,7 +247,7 @@
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.1;
+      renderer.toneMappingExposure = 0.86;
 
       canvas.addEventListener('webglcontextlost', function (e) {
         e.preventDefault();
@@ -253,15 +272,57 @@
       camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 260);
       G.camera = camera;
 
+      if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
+        try {
+          composer = new THREE.EffectComposer(renderer);
+          composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
+          composer.setSize(window.innerWidth, window.innerHeight);
+          const renderPass = new THREE.RenderPass(scene, camera);
+          composer.addPass(renderPass);
+          bloomPass = new THREE.UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            0.22,
+            0.30,
+            0.94
+          );
+          bloomPass.enabled = (G.state.quality !== 'low');
+          composer.addPass(bloomPass);
+
+          if (THREE.ShaderPass) {
+            const tonePass = new THREE.ShaderPass({
+              uniforms: { tDiffuse: { value: null }, uExposure: { value: 0.92 } },
+              vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+              fragmentShader: [
+                'uniform sampler2D tDiffuse;',
+                'uniform float uExposure;',
+                'varying vec2 vUv;',
+                'vec3 ACESFilm(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }',
+                'void main(){',
+                '  vec4 tex = texture2D(tDiffuse, vUv);',
+                '  vec3 col = ACESFilm(tex.rgb * uExposure);',
+                '  col = pow(col, vec3(1.0 / 2.2));',
+                '  gl_FragColor = vec4(col, tex.a);',
+                '}'
+              ].join('\n')
+            });
+            composer.addPass(tonePass);
+          }
+        } catch (e) {
+          composer = null;
+          bloomPass = null;
+        }
+      }
+
       window.addEventListener('resize', function () {
         if (!renderer || !camera) return;
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        if (composer) composer.setSize(window.innerWidth, window.innerHeight);
       });
 
       setProgress(65, 'جاري بناء العالم المفتوح والشخصيات...');
-      G.Lighting.init(scene, G.state.quality);
+      G.Lighting.init(scene, G.state.quality, renderer);
       G.VFX.init(scene);
       G.WorldTerrain.init(scene);
       G.WorldProps.init(scene);

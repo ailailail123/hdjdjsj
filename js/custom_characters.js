@@ -138,8 +138,34 @@
         return rig;
       }
 
-      // 3. Clean Spirit Slot Placeholder (ready for user's own character)
-      const rig = createEmptySlotPlaceholder(fallbackColor);
+      // 3. Default High-Detail 170cm Sculpted Anime Girl Hero & Companion
+      let rig = null;
+      if (G.CharacterBuilder && G.CharacterBuilder.buildAnimeHero) {
+        if (slotKey === 'hero') {
+          const app = (G.state && G.state.appearance) ? G.state.appearance : {
+            hairStyle: 'ponytail', hairColor: '#1e293b', eyeColor: '#38bdf8',
+            outfitColor: '#2563eb', capeColor: '#be123c', skinColor: '#fde2cc'
+          };
+          const wp = (G.Arsenal && G.Arsenal.getEquippedWeapon) ? G.Arsenal.getEquippedWeapon() : { color: 0x38bdf8, type: 'katana' };
+          const wLvl = (G.state && G.state.weaponLevels && wp.id) ? (G.state.weaponLevels[wp.id] || 1) : 1;
+          rig = G.CharacterBuilder.buildAnimeHero(app, wp, wLvl);
+        } else {
+          rig = G.CharacterBuilder.buildAnimeHero(
+            {
+              hairStyle: 'twintails',
+              hairColor: '#f472b6',
+              eyeColor: '#38bdf8',
+              outfitColor: '#7c3aed',
+              capeColor: '#ec4899',
+              skinColor: '#fde2cc'
+            },
+            { color: 0x38bdf8, type: 'staff' },
+            3
+          );
+        }
+      } else {
+        rig = createEmptySlotPlaceholder(fallbackColor);
+      }
       if (scene) scene.add(rig.root);
       return rig;
     },

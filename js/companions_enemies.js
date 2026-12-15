@@ -293,9 +293,22 @@
           c.pos.addScaledVector(dir, spd * dt);
           c.rig.root.rotation.y = Math.atan2(dir.x, dir.z);
           c.walkPhase += dt * 10;
-          if (c.rig.leftLegPivot) { c.rig.leftLegPivot.rotation.x = Math.sin(c.walkPhase) * 0.55; c.rig.rightLegPivot.rotation.x = -Math.sin(c.walkPhase) * 0.55; }
+          if (c.rig.leftLegPivot) {
+            const cs = Math.sin(c.walkPhase);
+            c.rig.leftLegPivot.rotation.x = cs * 0.55;
+            c.rig.rightLegPivot.rotation.x = -cs * 0.55;
+            if (c.rig.leftKneePivot) c.rig.leftKneePivot.rotation.x = Math.max(0, -cs * 0.6);
+            if (c.rig.rightKneePivot) c.rig.rightKneePivot.rotation.x = Math.max(0, cs * 0.6);
+            if (c.rig.hairPivot) c.rig.hairPivot.rotation.x = 0.12 + Math.sin(c.walkPhase * 2) * 0.05;
+          }
         } else {
-          if (c.rig.leftLegPivot) { c.rig.leftLegPivot.rotation.x *= 0.85; c.rig.rightLegPivot.rotation.x *= 0.85; }
+          if (c.rig.leftLegPivot) {
+            c.rig.leftLegPivot.rotation.x *= 0.85;
+            c.rig.rightLegPivot.rotation.x *= 0.85;
+            if (c.rig.leftKneePivot) c.rig.leftKneePivot.rotation.x *= 0.85;
+            if (c.rig.rightKneePivot) c.rig.rightKneePivot.rotation.x *= 0.85;
+            if (c.rig.hairPivot) c.rig.hairPivot.rotation.x = Math.sin(timeSec * 1.8) * 0.03;
+          }
         }
         c.pos.y = G.WorldProps.getWalkableHeightAt(c.pos.x, c.pos.z);
 

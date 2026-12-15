@@ -1,7 +1,7 @@
 (function () {
   const G = (window.AETHERIA = window.AETHERIA || {});
 
-  function makeCanvasTex(size, drawFn, repeatX, repeatY) {
+  function makeCanvasTex(size, drawFn, repeatX, repeatY, isLinear) {
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
@@ -11,15 +11,64 @@
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX || 1, repeatY || 1);
-    tex.encoding = THREE.sRGBEncoding;
+    tex.encoding = isLinear ? THREE.LinearEncoding : THREE.sRGBEncoding;
     tex.anisotropy = 8;
     return tex;
+  }
+
+  function makeNormalTex(size, heightFn, strength, repeatX, repeatY) {
+    const h = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        h[y * size + x] = heightFn(x, y, size);
+      }
+    }
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+
+    for (let y = 0; y < size; y++) {
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      for (let x = 0; x < size; x++) {
+        const xm = (x - 1 + size) % size;
+        const xp = (x + 1) % size;
+        const dx = (h[y * size + xp] - h[y * size + xm]) * strength;
+        const dy = (h[yp * size + x] - h[ym * size + x]) * strength;
+        let nx = -dx;
+        let ny = -dy;
+        let nz = 1.0;
+        const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX || 1, repeatY || 1);
+    tex.encoding = THREE.LinearEncoding;
+    tex.anisotropy = 8;
+    return tex;
+  }
+
+  function hash2(x, y) {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return s - Math.floor(s);
   }
 
   G.Textures = {
     cache: {},
     init: function () {
-      // 1. Anime Roof Shingles Texture
+      // 1. Roof Shingles Albedo + Normal
       this.cache.roof = makeCanvasTex(256, function (ctx, s) {
         ctx.fillStyle = '#e2e8f0';
         ctx.fillRect(0, 0, s, s);
@@ -30,16 +79,27 @@
           for (let c = -1; c <= cols; c++) {
             const x = c * cw + offset;
             const y = r * rh;
-            ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)';
+            ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.14)';
             ctx.fillRect(x + 2, y + 2, cw - 4, rh - 4);
-            ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+            ctx.strokeStyle = 'rgba(15,23,42,0.34)';
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, cw, rh);
           }
         }
       }, 3, 3);
 
-      // 2. Anime Stone Masonry Texture (Walls, Gates, Fountains)
+      this.cache.roofNormal = makeNormalTex(256, function (x, y, s) {
+        const rows = 8, cols = 6;
+        const rh = s / rows, cw = s / cols;
+        const r = Math.floor(y / rh);
+        const off = (r % 2) * (cw * 0.5);
+        const lx = ((x + off) % cw) / cw;
+        const ly = (y % rh) / rh;
+        const bevel = Math.min(lx, 1 - lx, ly, 1 - ly);
+        return Math.min(1, bevel * 4.5) * 0.8 + ly * 0.2;
+      }, 2.8, 3, 3);
+
+      // 2. Stone Masonry Albedo + Normal
       this.cache.stone = makeCanvasTex(256, function (ctx, s) {
         ctx.fillStyle = '#cbd5e1';
         ctx.fillRect(0, 0, s, s);
@@ -50,56 +110,87 @@
           for (let c = -1; c <= cols; c++) {
             const x = c * cw + off;
             const y = r * rh;
-            ctx.fillStyle = ((r * 3 + c) % 3 === 0) ? 'rgba(255,255,255,0.15)' : 'rgba(30,41,59,0.12)';
+            ctx.fillStyle = ((r * 3 + c) % 3 === 0) ? 'rgba(255,255,255,0.18)' : 'rgba(30,41,59,0.15)';
             ctx.fillRect(x + 2, y + 2, cw - 4, rh - 4);
-            ctx.strokeStyle = 'rgba(15,23,42,0.32)';
+            ctx.strokeStyle = 'rgba(15,23,42,0.38)';
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, cw, rh);
           }
         }
       }, 2, 2);
 
-      // 3. Half-Timbered Anime Building Wall Texture
+      this.cache.stoneNormal = makeNormalTex(256, function (x, y, s) {
+        const rows = 6, cols = 4;
+        const rh = s / rows, cw = s / cols;
+        const r = Math.floor(y / rh);
+        const off = (r % 2) * (cw * 0.5);
+        const lx = ((x + off) % cw) / cw;
+        const ly = (y % rh) / rh;
+        const edge = Math.min(lx, 1 - lx, ly, 1 - ly);
+        return (edge < 0.08 ? 0.15 : 0.85) + hash2(x * 0.2, y * 0.2) * 0.12;
+      }, 3.2, 2, 2);
+
+      // 3. Half-Timbered Wall Albedo + Normal
       this.cache.wall = makeCanvasTex(256, function (ctx, s) {
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = '#dcdcdc';
         ctx.fillRect(0, 0, s, s);
-        // Subtle plaster grain
-        for (let i = 0; i < 400; i++) {
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.2)';
+        for (let i = 0; i < 600; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(148,163,184,0.14)' : 'rgba(255,255,255,0.22)';
           ctx.fillRect((i * 73) % s, (i * 137) % s, 4, 4);
         }
-        // Timber framing crossbeams
-        ctx.fillStyle = 'rgba(74, 50, 34, 0.25)';
+        ctx.fillStyle = 'rgba(74, 50, 34, 0.28)';
         ctx.fillRect(0, 0, s, 14);
         ctx.fillRect(0, s / 2 - 7, s, 14);
         ctx.fillRect(0, s - 14, s, 14);
         ctx.fillRect(s / 2 - 6, 0, 12, s);
       }, 1, 1);
 
-      // 4. Warm Wood Planks Texture (Bridges, Stalls, Doors)
+      this.cache.wallNormal = makeNormalTex(256, function (x, y, s) {
+        const isBeam = (y < 14 || y > s - 14 || Math.abs(y - s / 2) < 7 || Math.abs(x - s / 2) < 6);
+        return (isBeam ? 0.92 : 0.45) + hash2(x * 0.35, y * 0.35) * 0.15;
+      }, 2.2, 1, 1);
+
+      // 4. Wood Planks Albedo + Normal
       this.cache.wood = makeCanvasTex(256, function (ctx, s) {
         ctx.fillStyle = '#d6a87c';
         ctx.fillRect(0, 0, s, s);
         for (let i = 0; i < 8; i++) {
           const y = i * (s / 8);
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(120,53,15,0.14)' : 'rgba(255,255,255,0.1)';
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(120,53,15,0.16)' : 'rgba(255,255,255,0.12)';
           ctx.fillRect(0, y, s, s / 8 - 2);
-          ctx.fillStyle = 'rgba(69,26,3,0.35)';
+          ctx.fillStyle = 'rgba(69,26,3,0.42)';
           ctx.fillRect(0, y + s / 8 - 2, s, 2);
         }
       }, 2, 2);
 
-      // 5. Terrain Micro-Detail Texture (Grass/Sand/Rock grain)
-      this.cache.terrain = makeCanvasTex(512, function (ctx, s) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 2400; i++) {
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)';
-          ctx.fillRect((i * 53) % s, (i * 97) % s, 5, 5);
-        }
-      }, 10, 10);
+      this.cache.woodNormal = makeNormalTex(256, function (x, y, s) {
+        const plankH = s / 8;
+        const py = (y % plankH) / plankH;
+        const gap = py > 0.9 ? 0.1 : 0.75;
+        const grain = Math.sin(x * 0.18 + Math.sin(y * 0.6) * 1.5) * 0.12;
+        return gap + grain;
+      }, 2.6, 2, 2);
 
-      // 6. Soft Radial Glow Sprite Texture (Anime Bloom Halo)
+      // 5. High-Res Terrain Micro-Detail Albedo + Normal (512x512)
+      this.cache.terrain = makeCanvasTex(512, function (ctx, s) {
+        ctx.fillStyle = '#dcdcdc';
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 4500; i++) {
+          const px = (i * 53) % s;
+          const py = (i * 97) % s;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.11)';
+          ctx.fillRect(px, py, (i % 4) + 2, (i % 4) + 2);
+        }
+      }, 12, 12);
+
+      this.cache.terrainNormal = makeNormalTex(256, function (x, y) {
+        const n1 = Math.sin(x * 0.25) * Math.cos(y * 0.25) * 0.35;
+        const n2 = hash2(Math.floor(x * 0.5), Math.floor(y * 0.5)) * 0.45;
+        const n3 = hash2(x, y) * 0.2;
+        return n1 + n2 + n3;
+      }, 1.85, 12, 12);
+
+      // 6. Soft Radial Glow Sprite Texture
       this.cache.glow = makeCanvasTex(128, function (ctx, s) {
         const g = ctx.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
         g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -144,19 +235,20 @@
     void main() {
       vec3 dir = normalize(vWorldDir);
       float h = clamp(dir.y, 0.0, 1.0);
-      vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.65));
+      vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.58));
 
-      // Glowing Anime Sun Disc & Halo
+      // Glowing Anime Sun Disc & Atmospheric Scattering
       float sunAmt = max(0.0, dot(dir, normalize(uSunDir)));
-      sky += vec3(1.0, 0.92, 0.72) * pow(sunAmt, 16.0) * 0.45;
-      sky += vec3(1.0, 0.98, 0.90) * smoothstep(0.996, 0.999, sunAmt);
+      sky += vec3(1.0, 0.88, 0.65) * pow(sunAmt, 14.0) * 0.28;
+      sky += vec3(1.0, 0.96, 0.86) * smoothstep(0.996, 0.9994, sunAmt) * 0.65;
 
-      // Stylized Moving Anime Clouds
-      if (dir.y > 0.04) {
-        vec2 uv = dir.xz / (dir.y + 0.18) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
-        float c = noise(uv) * 0.6 + noise(uv * 2.3) * 0.4;
-        float cloudMask = smoothstep(0.54, 0.72, c) * smoothstep(0.04, 0.25, dir.y);
-        sky = mix(sky, vec3(1.0, 0.99, 0.98), cloudMask * 0.72);
+      // Multi-layered Stylized Anime Clouds
+      if (dir.y > 0.03) {
+        vec2 uv = dir.xz / (dir.y + 0.16) * 1.35 + vec2(uTime * 0.014, uTime * 0.007);
+        float c = noise(uv) * 0.55 + noise(uv * 2.4) * 0.30 + noise(uv * 5.1) * 0.15;
+        float cloudMask = smoothstep(0.52, 0.74, c) * smoothstep(0.03, 0.24, dir.y);
+        vec3 cloudCol = mix(vec3(0.86, 0.91, 0.99), vec3(1.0, 0.99, 0.96), smoothstep(0.55, 0.8, c));
+        sky = mix(sky, cloudCol * 0.90, cloudMask * 0.68);
       }
 
       gl_FragColor = vec4(sky, 1.0);
@@ -171,14 +263,28 @@
     skyMat: null,
     timeOfDay: 0.25,
 
-    init: function (scene, qualityKey) {
+    init: function (scene, qualityKey, renderer) {
       G.Textures.init();
       const preset = G.CONFIG.QUALITY_PRESETS[qualityKey] || G.CONFIG.QUALITY_PRESETS.medium;
 
-      this.hemiLight = new THREE.HemisphereLight(0xbbe6ff, 0x3b4d3b, 0.78);
+      // Procedural Sky Environment Map for PBR Reflections
+      if (renderer && THREE.PMREMGenerator) {
+        try {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const envScene = new THREE.Scene();
+          envScene.background = new THREE.Color(0x3b6ea5);
+          const envLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.45);
+          envScene.add(envLight);
+          const envRT = pmrem.fromScene(envScene, 0.04);
+          scene.environment = envRT.texture;
+          pmrem.dispose();
+        } catch (e) {}
+      }
+
+      this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x2d3a2d, 0.46);
       scene.add(this.hemiLight);
 
-      this.sunLight = new THREE.DirectionalLight(0xfff5e4, 1.5);
+      this.sunLight = new THREE.DirectionalLight(0xfff2dc, 1.05);
       this.sunLight.position.set(45, 75, 35);
       this.sunLight.castShadow = preset.shadows;
       this.sunLight.shadow.mapSize.width = preset.shadowMapSize;
@@ -194,7 +300,7 @@
       scene.add(this.sunLight);
       scene.add(this.sunLight.target);
 
-      this.rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.5);
+      this.rimLight = new THREE.DirectionalLight(0x60a5fa, 0.28);
       this.rimLight.position.set(-40, 25, -40);
       scene.add(this.rimLight);
 
@@ -211,10 +317,10 @@
           uTime: { value: 0 }
         }
       });
-      this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(230, 20, 14), this.skyMat);
+      this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(235, 24, 16), this.skyMat);
       scene.add(this.skyMesh);
 
-      scene.fog = new THREE.FogExp2(0x93c5fd, 0.0038);
+      scene.fog = new THREE.FogExp2(0x93c5fd, 0.0036);
       scene.background = new THREE.Color(0x87cefa);
     },
 
@@ -246,8 +352,8 @@
         const dayFactor = Math.max(0, Math.min(1, (Math.sin(angle) + 0.3) / 1.3));
         const sunCol = new THREE.Color().setHSL(0.11 - (1 - dayFactor) * 0.05, 0.65, 0.55 + dayFactor * 0.35);
         this.sunLight.color.copy(sunCol);
-        this.sunLight.intensity = 0.78 + dayFactor * 0.85;
-        this.hemiLight.intensity = 0.45 + dayFactor * 0.42;
+        this.sunLight.intensity = 0.55 + dayFactor * 0.62;
+        this.hemiLight.intensity = 0.30 + dayFactor * 0.26;
 
         const targetHorizon = new THREE.Color(biomeFogHex || 0x93c5fd).lerp(new THREE.Color(0x0b1026), (1 - dayFactor) * 0.74);
         const targetTop = new THREE.Color(0x1e40af).lerp(new THREE.Color(0x030712), (1 - dayFactor) * 0.82);

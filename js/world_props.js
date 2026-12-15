@@ -8,21 +8,36 @@
 
   function createAnimeBuilding(width, height, depth, roofColor, wallColor, hasForgeFire) {
     const g = new THREE.Group();
-    const wallMat = new THREE.MeshToonMaterial({
+    const wallMat = new THREE.MeshStandardMaterial({
       color: wallColor || 0xf1e8d8,
       map: G.Textures ? G.Textures.get('wall') : null,
-      gradientMap: G.CharacterBuilder.getToonGradient()
+      normalMap: G.Textures ? G.Textures.get('wallNormal') : null,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.86,
+      metalness: 0.04,
+      envMapIntensity: 0.28
     });
-    const timberMat = new THREE.MeshToonMaterial({
+    const timberMat = new THREE.MeshStandardMaterial({
       color: 0x4a3222,
-      gradientMap: G.CharacterBuilder.getToonGradient()
+      normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
+      roughness: 0.78,
+      metalness: 0.05
     });
-    const roofMat = new THREE.MeshToonMaterial({
+    const roofMat = new THREE.MeshStandardMaterial({
       color: roofColor || 0x2563eb,
       map: G.Textures ? G.Textures.get('roof') : null,
-      gradientMap: G.CharacterBuilder.getToonGradient()
+      normalMap: G.Textures ? G.Textures.get('roofNormal') : null,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.68,
+      metalness: 0.08,
+      envMapIntensity: 0.35
     });
-    const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const winMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfde047,
+      emissiveIntensity: 1.15,
+      roughness: 0.25
+    });
 
     const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMat);
     body.position.y = height / 2;
@@ -90,7 +105,13 @@
 
   function createHealingFountain() {
     const g = new THREE.Group();
-    const stone = new THREE.MeshToonMaterial({ color: 0xcbd5e1, gradientMap: G.CharacterBuilder.getToonGradient() });
+    const stone = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      map: G.Textures ? G.Textures.get('stone') : null,
+      normalMap: G.Textures ? G.Textures.get('stoneNormal') : null,
+      roughness: 0.72,
+      metalness: 0.1
+    });
     const water = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 5.0, 0.9, 16), stone);
     basin.position.y = 0.45;
@@ -111,10 +132,12 @@
   function createArchedBridge(xCenter) {
     const zCenter = G.WorldTerrain.getRiverCenterZ(xCenter);
     const g = new THREE.Group();
-    const woodMat = new THREE.MeshToonMaterial({
+    const woodMat = new THREE.MeshStandardMaterial({
       color: 0xb47b4e,
       map: G.Textures ? G.Textures.get('wood') : null,
-      gradientMap: G.CharacterBuilder.getToonGradient()
+      normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
+      roughness: 0.75,
+      metalness: 0.06
     });
     const postMat = new THREE.MeshToonMaterial({ color: 0xdc2626 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
@@ -156,7 +179,7 @@
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.4, 6), stoneMat);
     post.position.y = 1.2;
     post.castShadow = true;
-    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.25 }));
     lamp.position.y = 2.55;
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.28, 4), stoneMat);
     cap.position.y = 2.85;

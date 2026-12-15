@@ -55,17 +55,31 @@
       float w2 = sin((vWorldPos.x + vWorldPos.z) * 1.4 - uTime * 3.1);
       float caustic = smoothstep(0.35, 0.95, (w1 + w2) * 0.5 + 0.5);
 
-      vec3 deepCol = vec3(0.03, 0.24, 0.48);
-      vec3 glowCol = vec3(0.16, 0.72, 0.98);
-      vec3 col = mix(deepCol, glowCol, 0.35 + caustic * 0.45);
-      col += uSunColor * pow(caustic, 3.0) * 0.35;
+      vec3 normal = normalize(vec3(
+        cos(vWorldPos.x * 0.9 + uTime * 2.4) * 0.14,
+        1.0,
+        sin(vWorldPos.z * 0.8 - uTime * 1.9) * 0.14
+      ));
+      vec3 viewDir = normalize(cameraPosition - vWorldPos);
+      float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
+
+      vec3 deepCol = vec3(0.02, 0.22, 0.46);
+      vec3 glowCol = vec3(0.14, 0.70, 0.96);
+      vec3 skyRefl = vec3(0.55, 0.85, 1.0);
+      vec3 col = mix(deepCol, glowCol, 0.32 + caustic * 0.44);
+      col = mix(col, skyRefl, fresnel * 0.62);
+
+      vec3 sunDir = normalize(vec3(0.45, 0.75, 0.35));
+      vec3 halfVec = normalize(sunDir + viewDir);
+      float spec = pow(max(dot(normal, halfVec), 0.0), 64.0);
+      col += uSunColor * (pow(caustic, 3.0) * 0.35 + spec * 1.25);
 
       float distP = length(vWorldPos.xz - uPlayerPos.xz);
       float reflMask = exp(-distP * 0.42);
       float rippleRing = sin(distP * 4.5 - uTime * 6.0) * 0.5 + 0.5;
-      col += vec3(0.45, 0.85, 1.0) * reflMask * (0.38 + rippleRing * 0.25);
+      col += vec3(0.45, 0.88, 1.0) * reflMask * (0.38 + rippleRing * 0.25);
 
-      gl_FragColor = vec4(col, 0.78);
+      gl_FragColor = vec4(col, 0.82);
     }
   `;
 
@@ -235,10 +249,14 @@
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.computeVertexNormals();
 
-      const mat = new THREE.MeshToonMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         vertexColors: true,
         map: G.Textures ? G.Textures.get('terrain') : null,
-        gradientMap: G.CharacterBuilder.getToonGradient()
+        normalMap: G.Textures ? G.Textures.get('terrainNormal') : null,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.92,
+        metalness: 0.02,
+        envMapIntensity: 0.22
       });
 
       const mesh = new THREE.Mesh(geo, mat);
