@@ -91,21 +91,40 @@
 
     init: function (scene) {
       this.scene = scene;
-      const waterGeo = new THREE.PlaneGeometry(520, 520, 48, 48);
-      waterGeo.rotateX(-Math.PI / 2);
-      this.waterMat = new THREE.ShaderMaterial({
-        vertexShader: WATER_VERT,
-        fragmentShader: WATER_FRAG,
-        transparent: true,
-        uniforms: {
-          uTime: { value: 0 },
-          uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
-          uSunColor: { value: new THREE.Color(0xfff5e4) }
-        }
-      });
-      this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
-      this.waterMesh.position.y = -0.85;
-      scene.add(this.waterMesh);
+      const waterNormals = G.Textures ? G.Textures.get('waterNormal') : null;
+      if (typeof THREE.Water !== 'undefined' && waterNormals) {
+        const waterGeo = new THREE.PlaneGeometry(520, 520);
+        this.waterMesh = new THREE.Water(waterGeo, {
+          textureWidth: 512,
+          textureHeight: 512,
+          waterNormals: waterNormals,
+          alpha: 0.92,
+          sunDirection: new THREE.Vector3(0.45, 0.75, 0.35),
+          sunColor: 0xfff5e4,
+          waterColor: 0x065f86,
+          distortionScale: 2.8,
+          fog: scene.fog !== undefined
+        });
+        this.waterMesh.rotation.x = -Math.PI / 2;
+        this.waterMesh.position.y = -0.85;
+        scene.add(this.waterMesh);
+      } else {
+        const waterGeo = new THREE.PlaneGeometry(520, 520, 48, 48);
+        waterGeo.rotateX(-Math.PI / 2);
+        this.waterMat = new THREE.ShaderMaterial({
+          vertexShader: WATER_VERT,
+          fragmentShader: WATER_FRAG,
+          transparent: true,
+          uniforms: {
+            uTime: { value: 0 },
+            uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
+            uSunColor: { value: new THREE.Color(0xfff5e4) }
+          }
+        });
+        this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
+        this.waterMesh.position.y = -0.85;
+        scene.add(this.waterMesh);
+      }
     },
 
     getNearestRegion: function (x, z) {
@@ -270,7 +289,12 @@
 
     update: function (playerPos, timeSec) {
       if (!playerPos || !this.scene) return;
-      if (this.waterMat) {
+      if (this.waterMesh && this.waterMesh.material && this.waterMesh.material.uniforms && this.waterMesh.material.uniforms['time']) {
+        this.waterMesh.material.uniforms['time'].value = (timeSec || 0) * 0.55;
+        if (G.Lighting && G.Lighting.sunDirVec && this.waterMesh.material.uniforms['sunDirection']) {
+          this.waterMesh.material.uniforms['sunDirection'].value.copy(G.Lighting.sunDirVec);
+        }
+      } else if (this.waterMat) {
         this.waterMat.uniforms.uTime.value = timeSec || 0;
         this.waterMat.uniforms.uPlayerPos.value.copy(playerPos);
       }

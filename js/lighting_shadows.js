@@ -190,6 +190,17 @@
         return n1 + n2 + n3;
       }, 1.85, 12, 12);
 
+      // 5b. Seamless Procedural Water Normal Map (512x512) for THREE.Water
+      this.cache.waterNormal = makeNormalTex(512, function (x, y, s) {
+        const u = (x / s) * Math.PI * 2;
+        const v = (y / s) * Math.PI * 2;
+        const w1 = Math.sin(u * 4 + Math.cos(v * 3) * 0.8) * 0.4;
+        const w2 = Math.cos(v * 5 - Math.sin(u * 4) * 0.7) * 0.35;
+        const w3 = Math.sin((u + v) * 8) * 0.15;
+        const w4 = Math.cos((u - v) * 11) * 0.10;
+        return w1 + w2 + w3 + w4;
+      }, 2.4, 4, 4);
+
       // 6. Soft Radial Glow Sprite Texture
       this.cache.glow = makeCanvasTex(128, function (ctx, s) {
         const g = ctx.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
@@ -261,6 +272,8 @@
     rimLight: null,
     skyMesh: null,
     skyMat: null,
+    physSky: null,
+    sunDirVec: new THREE.Vector3(0.4, 0.7, 0.3),
     timeOfDay: 0.25,
 
     init: function (scene, qualityKey, renderer) {
@@ -304,7 +317,20 @@
       this.rimLight.position.set(-40, 25, -40);
       scene.add(this.rimLight);
 
-      // Anime Gradient SkyDome with Moving Clouds
+      // Official Three.js Physical Sky (Sky.js) when loaded
+      if (typeof THREE.Sky !== 'undefined') {
+        this.physSky = new THREE.Sky();
+        this.physSky.scale.setScalar(4500);
+        const skyUniforms = this.physSky.material.uniforms;
+        skyUniforms['turbidity'].value = 6.5;
+        skyUniforms['rayleigh'].value = 2.1;
+        skyUniforms['mieCoefficient'].value = 0.005;
+        skyUniforms['mieDirectionalG'].value = 0.82;
+        skyUniforms['sunPosition'].value.set(45, 75, 35);
+        scene.add(this.physSky);
+      }
+
+      // Fallback Anime Gradient SkyDome with Moving Clouds
       this.skyMat = new THREE.ShaderMaterial({
         vertexShader: SKY_VERT,
         fragmentShader: SKY_FRAG,
@@ -318,6 +344,7 @@
         }
       });
       this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(235, 24, 16), this.skyMat);
+      if (this.physSky) this.skyMesh.visible = false;
       scene.add(this.skyMesh);
 
       scene.fog = new THREE.FogExp2(0x93c5fd, 0.0036);
@@ -359,11 +386,16 @@
         const targetTop = new THREE.Color(0x1e40af).lerp(new THREE.Color(0x030712), (1 - dayFactor) * 0.82);
 
         scene.fog.color.lerp(targetHorizon, 0.04);
+        this.sunDirVec.set(sunX, Math.max(18, sunY), 35).normalize();
+        if (this.physSky && this.physSky.material && this.physSky.material.uniforms) {
+          this.physSky.position.copy(playerPos);
+          this.physSky.material.uniforms['sunPosition'].value.copy(this.sunDirVec);
+        }
         if (this.skyMesh && this.skyMat) {
           this.skyMesh.position.copy(playerPos);
           this.skyMat.uniforms.uHorizonColor.value.copy(scene.fog.color);
           this.skyMat.uniforms.uTopColor.value.lerp(targetTop, 0.04);
-          this.skyMat.uniforms.uSunDir.value.set(sunX, Math.max(18, sunY), 35).normalize();
+          this.skyMat.uniforms.uSunDir.value.copy(this.sunDirVec);
           this.skyMat.uniforms.uTime.value = timeSec || 0;
         }
       }
