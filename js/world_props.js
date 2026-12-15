@@ -521,6 +521,48 @@
       envMapIntensity: 0.25
     });
 
+    function buildTreeInstancesForGroup(parentGroup, treeTransforms, treeColors, assets) {
+      const treeGroup = new THREE.Group();
+      treeGroup.userData.isTreeBatch = true;
+      const tCount = treeTransforms.length;
+      if (tCount === 0) return treeGroup;
+
+      if (assets.customTreeParts && assets.customTreeParts.length > 0) {
+        assets.customTreeParts.forEach(function (part) {
+          const inst = new THREE.InstancedMesh(part.geo, part.mat, tCount);
+          inst.castShadow = false;
+          inst.receiveShadow = true;
+          inst.userData.sharedAsset = true;
+          for (let i = 0; i < tCount; i++) {
+            inst.setMatrixAt(i, treeTransforms[i]);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+          treeGroup.add(inst);
+        });
+      } else {
+        const trunkInst = new THREE.InstancedMesh(assets.trunkGeo, assets.trunkMat, tCount);
+        const canopyInst = new THREE.InstancedMesh(assets.canopyGeo, assets.canopyMat, tCount);
+        trunkInst.castShadow = false;
+        canopyInst.castShadow = false;
+        canopyInst.receiveShadow = true;
+        trunkInst.userData.sharedAsset = true;
+        canopyInst.userData.sharedAsset = true;
+
+        for (let i = 0; i < tCount; i++) {
+          trunkInst.setMatrixAt(i, treeTransforms[i]);
+          canopyInst.setMatrixAt(i, treeTransforms[i]);
+          canopyInst.setColorAt(i, treeColors[i]);
+        }
+        trunkInst.instanceMatrix.needsUpdate = true;
+        canopyInst.instanceMatrix.needsUpdate = true;
+        if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+        treeGroup.add(trunkInst, canopyInst);
+      }
+
+      parentGroup.add(treeGroup);
+      return treeGroup;
+    }
+
     SHARED = {
       trunkGeo: trunkGeo,
       canopyGeo: canopyGeo,
@@ -534,8 +576,69 @@
       houseWinMat: houseWinMat,
       grassGeo: grassGeo,
       grassMat: grassMat,
-      wallMat: wallMat
+      wallMat: wallMat,
+      customTreeParts: null,
+      treeChunkRecords: [],
+      buildTreeInstancesForGroup: buildTreeInstancesForGroup
     };
+
+    // Load custom tree.glb once and instance it across the entire map at 60 FPS
+    if (typeof THREE.GLTFLoader !== 'undefined') {
+      const treeLoader = new THREE.GLTFLoader();
+      treeLoader.load(
+        'tree.glb',
+        function (gltf) {
+          const root = gltf.scene;
+          root.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(root);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+
+          const targetHeight = 5.4;
+          const normScale = targetHeight / Math.max(0.25, size.y);
+          const normMat = new THREE.Matrix4().makeScale(normScale, normScale, normScale);
+          const transMat = new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z);
+          normMat.multiply(transMat);
+
+          const parts = [];
+          root.traverse(function (child) {
+            if (!child.isMesh || !child.geometry) return;
+            const g = child.geometry.clone();
+            const m = new THREE.Matrix4().multiplyMatrices(normMat, child.matrixWorld);
+            g.applyMatrix4(m);
+            if (!g.attributes.normal) g.computeVertexNormals();
+
+            const rawMats = Array.isArray(child.material) ? child.material : [child.material];
+            const mat = rawMats[0] ? rawMats[0].clone() : new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.8 });
+            if (mat.map) {
+              if (mat.transparent && !mat.alphaTest) {
+                mat.alphaTest = 0.35;
+                mat.transparent = false;
+              }
+              mat.side = THREE.DoubleSide;
+            }
+            mat.needsUpdate = true;
+            parts.push({ geo: g, mat: mat });
+          });
+
+          if (parts.length > 0) {
+            SHARED.customTreeParts = parts;
+            SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
+              if (!rec.group || !rec.group.parent) return false;
+              if (rec.treeGroup && rec.treeGroup.parent === rec.group) {
+                rec.group.remove(rec.treeGroup);
+              }
+              rec.treeGroup = buildTreeInstancesForGroup(rec.group, rec.treeTransforms, rec.treeColors, SHARED);
+              return true;
+            });
+          }
+        },
+        undefined,
+        function () {}
+      );
+    }
     return SHARED;
   }
 
@@ -1420,26 +1523,17 @@
         }
       }
 
-      // Build Batched InstancedMesh for Trees (Only 2 Draw Calls for 240+ Trees!)
+      // Build Batched InstancedMesh for Trees (Uses tree.glb when loaded, or high-detail fallback)
       if (treeTransforms.length > 0) {
-        const tCount = treeTransforms.length;
-        const trunkInst = new THREE.InstancedMesh(assets.trunkGeo, assets.trunkMat, tCount);
-        const canopyInst = new THREE.InstancedMesh(assets.canopyGeo, assets.canopyMat, tCount);
-        trunkInst.castShadow = false;
-        canopyInst.castShadow = false;
-        canopyInst.receiveShadow = true;
-        trunkInst.userData.sharedAsset = true;
-        canopyInst.userData.sharedAsset = true;
-
-        for (let i = 0; i < tCount; i++) {
-          trunkInst.setMatrixAt(i, treeTransforms[i]);
-          canopyInst.setMatrixAt(i, treeTransforms[i]);
-          canopyInst.setColorAt(i, treeColors[i]);
+        const treeGroup = assets.buildTreeInstancesForGroup(group, treeTransforms, treeColors, assets);
+        if (!assets.customTreeParts) {
+          assets.treeChunkRecords.push({
+            group: group,
+            treeGroup: treeGroup,
+            treeTransforms: treeTransforms,
+            treeColors: treeColors
+          });
         }
-        trunkInst.instanceMatrix.needsUpdate = true;
-        canopyInst.instanceMatrix.needsUpdate = true;
-        if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-        group.add(trunkInst, canopyInst);
       }
 
       // Build Batched InstancedMesh for Houses (Only 3 Draw Calls for 80+ Houses!)
