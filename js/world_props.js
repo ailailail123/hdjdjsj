@@ -691,10 +691,16 @@
               });
             }
           } catch (err) {}
+          if (G.AssetTracker) G.AssetTracker.finish('tree.glb');
           done();
         },
-        undefined,
-        function () { done(); }
+        function (xhr) {
+          if (G.AssetTracker && xhr) G.AssetTracker.update('tree.glb', xhr.loaded || 0, xhr.total || 0);
+        },
+        function () {
+          if (G.AssetTracker) G.AssetTracker.finish('tree.glb');
+          done();
+        }
       );
     });
 

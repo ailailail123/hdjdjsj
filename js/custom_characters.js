@@ -638,10 +638,14 @@
             } catch (e) {
               self.swordTemplate = buildFallbackCrimsonSword();
             }
+            if (G.AssetTracker) G.AssetTracker.finish(cfg.modelUrl || 'sword.glb');
             done();
           },
-          undefined,
+          function (xhr) {
+            if (G.AssetTracker && xhr) G.AssetTracker.update(cfg.modelUrl || 'sword.glb', xhr.loaded || 0, xhr.total || 0);
+          },
           function () {
+            if (G.AssetTracker) G.AssetTracker.finish(cfg.modelUrl || 'sword.glb');
             self.swordTemplate = buildFallbackCrimsonSword();
             done();
           }
@@ -708,10 +712,16 @@
                 attachSwordMounts(rig.vrmData, selfLoader.swordTemplate);
               }
             }
+            if (G.AssetTracker) G.AssetTracker.finish(cfg.modelUrl);
             doneLoad();
           },
-          undefined,
-          function () { doneLoad(); }
+          function (xhr) {
+            if (G.AssetTracker && xhr) G.AssetTracker.update(cfg.modelUrl, xhr.loaded || 0, xhr.total || 0);
+          },
+          function () {
+            if (G.AssetTracker) G.AssetTracker.finish(cfg.modelUrl);
+            doneLoad();
+          }
         );
         });
         this.pendingLoads.push(loadProm);

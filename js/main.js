@@ -215,9 +215,57 @@
   function setProgress(pct, text) {
     const bar = document.getElementById('loading-bar');
     const st = document.getElementById('loading-status');
-    if (bar) bar.style.width = pct + '%';
+    if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
     if (st) st.textContent = text;
   }
+
+  G.AssetTracker = {
+    files: {},
+    chunkPct: 0,
+    active: false,
+    register: function (name) {
+      if (!this.files[name]) this.files[name] = { loaded: 0, total: 0, done: false };
+    },
+    update: function (name, loaded, total) {
+      this.register(name);
+      this.files[name].loaded = loaded;
+      if (total > 0) this.files[name].total = total;
+      this.refreshUI();
+    },
+    finish: function (name) {
+      this.register(name);
+      this.files[name].done = true;
+      if (this.files[name].total > 0) this.files[name].loaded = this.files[name].total;
+      this.refreshUI();
+    },
+    refreshUI: function () {
+      if (!this.active) return;
+      const keys = Object.keys(this.files);
+      let sumLoaded = 0;
+      let sumTotal = 0;
+      let doneCount = 0;
+      let fracSum = 0;
+      keys.forEach(function (k) {
+        const f = G.AssetTracker.files[k];
+        sumLoaded += f.loaded || 0;
+        sumTotal += f.total || 0;
+        if (f.done) {
+          doneCount++;
+          fracSum += 1;
+        } else if (f.total > 0) {
+          fracSum += Math.min(0.99, f.loaded / f.total);
+        }
+      });
+      const fileRatio = keys.length > 0 ? (fracSum / keys.length) : 1;
+      const overall = Math.round(15 + this.chunkPct * 30 + fileRatio * 47);
+      const mbLoaded = (sumLoaded / (1024 * 1024)).toFixed(2);
+      const mbTotal = sumTotal > 0 ? (sumTotal / (1024 * 1024)).toFixed(2) : '...';
+      setProgress(
+        overall,
+        'جاري تحميل ملفات اللعبة (' + doneCount + '/' + keys.length + ') — ' + mbLoaded + ' / ' + mbTotal + ' MB'
+      );
+    }
+  };
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -466,32 +514,46 @@
         if (isRunning && !isPaused) G.saveGame();
       }, 20000);
 
-      // Full Pre-Game Loading Barrier: Terrain chunks + tree.glb + hero.vrm + companion.vrm + sword.glb + shader compile
-      setProgress(62, 'جاري تحميل الخريطة والأشجار...');
+      const startBtn = document.getElementById('btn-start-game');
+      if (startBtn) {
+        startBtn.addEventListener('click', function () {
+          if (G.Audio && G.Audio.unlock) G.Audio.unlock();
+          document.getElementById('loading-screen').classList.add('hidden');
+          document.getElementById('game-hud').classList.remove('hidden');
+          if (!isRunning) {
+            isRunning = true;
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+          }
+          if (G.UI && G.UI.showStoryBanner) {
+            G.UI.showStoryBanner('مرحباً بك في إيثيريا', G.StoryManager.getCurrentChapter().title);
+          }
+        });
+      }
+
+      // Register real 3D asset files for accurate byte-level loading meter
+      ['tree.glb', 'hero.vrm', 'companion.vrm', 'sword.glb'].forEach(function (fname) {
+        G.AssetTracker.register(fname);
+      });
+      G.AssetTracker.active = true;
+      G.AssetTracker.refreshUI();
+
+      // Full Pre-Game Loading Barrier: Terrain chunks + real file downloads + shader compile
       G.WorldTerrain.preloadAround(G.PlayerEntity.pos, function (pct) {
-        setProgress(62 + Math.round(pct * 16), 'جاري تحميل تضاريس العالم (' + Math.round(pct * 100) + '%)...');
+        G.AssetTracker.chunkPct = pct;
+        G.AssetTracker.refreshUI();
       }).then(function () {
-        setProgress(80, 'جاري تحميل الشخصيات والأشجار والسيف...');
         return Promise.all([
           G.WorldProps.waitForTreeLoad ? G.WorldProps.waitForTreeLoad() : Promise.resolve(),
           G.CustomCharLoader.waitForAll ? G.CustomCharLoader.waitForAll() : Promise.resolve()
         ]);
       }).then(function () {
-        setProgress(95, 'جاري تجهيز معالج الرسوميات لمنع التقطيع...');
+        G.AssetTracker.active = false;
+        setProgress(96, 'جاري تجهيز معالج الرسوميات لمنع التقطيع...');
         if (G.WorldProps.applyZoneVisibility) G.WorldProps.applyZoneVisibility();
         try { renderer.compile(scene, camera); } catch (e) {}
-        setProgress(100, 'العالم جاهز للمغامرة!');
-        const startBtn = document.getElementById('btn-start-game');
-        startBtn.classList.remove('hidden');
-      });
-      startBtn.addEventListener('click', function () {
-        G.Audio.unlock();
-        document.getElementById('loading-screen').classList.add('hidden');
-        document.getElementById('game-hud').classList.remove('hidden');
-        isRunning = true;
-        lastTime = performance.now();
-        requestAnimationFrame(animate);
-        G.UI.showStoryBanner('مرحباً بك في إيثيريا', G.StoryManager.getCurrentChapter().title);
+        setProgress(100, 'اكتمل تحميل جميع ملفات العالم! جاهز للمغامرة');
+        if (startBtn) startBtn.classList.remove('hidden');
       });
     } catch (err) {
       setProgress(0, 'حدث خطأ أثناء التشغيل: ' + (err && err.message ? err.message : err));
