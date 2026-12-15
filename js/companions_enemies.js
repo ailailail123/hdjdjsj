@@ -285,7 +285,8 @@
         G.CharacterBuilder.animateBlink(c.rig, timeSec + 1.1);
         const followTarget = new THREE.Vector3(playerPos.x - 2.6, playerPos.y, playerPos.z - 2.2);
         const distToPlayer = c.pos.distanceTo(followTarget);
-        if (distToPlayer > 1.8) {
+        c.isMoving = distToPlayer > 1.8;
+        if (c.isMoving) {
           const dir = followTarget.clone().sub(c.pos);
           dir.y = 0;
           dir.normalize();

@@ -188,7 +188,7 @@
       G.Entities.update(worldDt, G.PlayerEntity.pos, timeSec);
     }
     G.WorldProps.update(timeSec, G.PlayerEntity.pos);
-    G.CustomCharLoader.update(dt, camera);
+    G.CustomCharLoader.update(dt, camera, timeSec);
     G.VFX.update(dt);
 
     const biome = G.WorldTerrain.getBiomeAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.z);
