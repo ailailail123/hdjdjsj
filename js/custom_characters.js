@@ -17,7 +17,7 @@
     },
     companion: {
       name: 'الرفيق',
-      modelUrl: '',
+      modelUrl: 'companion.vrm',
       imageUrl: '',
       scale: 1.0,
       yOffset: 0
