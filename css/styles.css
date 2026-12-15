@@ -25,6 +25,10 @@
 html, body {
   width: 100%;
   height: 100%;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   overflow: hidden;
   overscroll-behavior: none;
   background: var(--bg-dark);
@@ -485,35 +489,57 @@ html, body {
 
 .action-pad {
   position: fixed;
-  right: 22px;
-  bottom: 22px;
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  right: 18px;
+  bottom: 18px;
+  width: 260px;
+  height: 240px;
+  pointer-events: none;
   touch-action: none;
 }
 
-.skills-arc {
-  display: flex;
-  gap: 10px;
+.skills-arc, .primary-actions {
+  position: static;
+  pointer-events: none;
+}
+
+.skill-btn, .act-btn {
+  pointer-events: auto;
+  position: absolute;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .skill-btn {
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.75);
-  border: 2px solid rgba(168, 85, 247, 0.6);
+  background: radial-gradient(circle at 35% 30%, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.92));
+  border: 2px solid rgba(56, 189, 248, 0.75);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.55), inset 0 0 10px rgba(56, 189, 248, 0.25);
   color: #fff;
-  font-size: 20px;
-  position: relative;
+  font-size: 21px;
   overflow: hidden;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: transform 0.12s ease;
+}
+.skill-btn:active { transform: scale(0.9); }
+
+#btn-potion-hp { right: 196px; bottom: 12px; width: 46px; height: 46px; font-size: 18px; border-color: rgba(74, 222, 128, 0.75); }
+#btn-skill-1 { right: 112px; bottom: 92px; }
+#btn-skill-2 { right: 64px; bottom: 152px; }
+#btn-skill-3 { right: 176px; bottom: 72px; width: 50px; height: 50px; font-size: 19px; }
+#btn-skill-4 {
+  right: 128px;
+  bottom: 158px;
+  width: 64px;
+  height: 64px;
+  font-size: 25px;
+  border: 2.5px solid #fbbf24;
+  background: radial-gradient(circle at 35% 30%, rgba(124, 58, 237, 0.9), rgba(30, 27, 75, 0.95));
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.45), inset 0 0 12px rgba(251, 191, 36, 0.35);
 }
 
 .skill-btn.locked {
@@ -571,25 +597,34 @@ html, body {
 }
 
 .act-jump {
-  width: 52px;
-  height: 52px;
-  background: linear-gradient(135deg, #10b981, #059669);
+  right: 8px;
+  bottom: 122px;
+  width: 54px;
+  height: 54px;
+  background: radial-gradient(circle at 35% 30%, rgba(16, 185, 129, 0.9), rgba(6, 78, 59, 0.92));
+  border: 2px solid rgba(110, 231, 183, 0.75);
   font-size: 20px;
 }
 
 .act-dash {
+  right: 124px;
+  bottom: 12px;
   width: 58px;
   height: 58px;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  background: radial-gradient(circle at 35% 30%, rgba(59, 130, 246, 0.9), rgba(30, 58, 138, 0.92));
+  border: 2px solid rgba(147, 197, 253, 0.8);
   font-size: 22px;
 }
 
 .act-attack {
-  width: 78px;
-  height: 78px;
-  background: linear-gradient(135deg, #f43f5e, #be123c);
-  font-size: 30px;
-  border-color: #fda4af;
+  right: 10px;
+  bottom: 12px;
+  width: 88px;
+  height: 88px;
+  background: radial-gradient(circle at 35% 30%, rgba(244, 63, 94, 0.92), rgba(136, 19, 55, 0.95));
+  font-size: 34px;
+  border: 3px solid rgba(254, 205, 211, 0.88);
+  box-shadow: 0 0 24px rgba(244, 63, 94, 0.45), inset 0 0 14px rgba(255, 255, 255, 0.25);
 }
 
 /* Dialogue Overlay */
@@ -798,17 +833,9 @@ html, body {
     height: 100px;
   }
   .action-pad {
-    right: 14px;
-    bottom: 14px;
-  }
-  .act-attack {
-    width: 68px;
-    height: 68px;
-    font-size: 26px;
-  }
-  .skill-btn {
-    width: 44px;
-    height: 44px;
-    font-size: 18px;
+    right: 8px;
+    bottom: 8px;
+    transform: scale(0.86);
+    transform-origin: bottom right;
   }
 }
