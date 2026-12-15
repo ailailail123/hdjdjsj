@@ -207,9 +207,11 @@
     const dist = G.Controls.camDist;
     const pitch = G.Controls.camPitch;
     const yaw = G.Controls.camYaw;
+    const closeT = Math.max(0, Math.min(1, (4.8 - dist) / 3.25));
+    const focusY = G.PlayerEntity.pos.y + (1.38 + closeT * 0.18);
     const targetCamPos = new THREE.Vector3(
       G.PlayerEntity.pos.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-      G.PlayerEntity.pos.y + 1.8 + Math.sin(pitch) * dist,
+      focusY + Math.sin(pitch) * dist,
       G.PlayerEntity.pos.z + Math.cos(yaw) * Math.cos(pitch) * dist
     );
     if (G.WorldProps.inPalace) {
@@ -222,7 +224,7 @@
     }
 
     camera.position.lerp(targetCamPos, 0.18);
-    camera.lookAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.y + 1.45, G.PlayerEntity.pos.z);
+    camera.lookAt(G.PlayerEntity.pos.x, focusY, G.PlayerEntity.pos.z);
 
     if (composer && G.state.quality === 'high') {
       composer.render();

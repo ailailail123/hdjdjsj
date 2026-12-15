@@ -16,6 +16,19 @@
     init: function () {
       const self = this;
 
+      // Prevent Safari double-tap zoom & pinch-page zoom globally
+      let lastTapTime = 0;
+      document.addEventListener('touchend', function (e) {
+        const now = Date.now();
+        if (now - lastTapTime < 320) {
+          e.preventDefault();
+        }
+        lastTapTime = now;
+      }, { passive: false });
+      document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+
       window.addEventListener('keydown', function (e) {
         self.keys[e.code] = true;
         if (G.Audio) G.Audio.unlock();
@@ -109,7 +122,7 @@
           self.lastCamX = e.clientX;
           self.lastCamY = e.clientY;
           self.camYaw -= dx * 0.0065;
-          self.camPitch = Math.max(0.14, Math.min(1.15, self.camPitch + dy * 0.005));
+          self.camPitch = Math.max(-0.26, Math.min(1.15, self.camPitch + dy * 0.005));
         });
 
         const endCam = function (e) {
@@ -121,7 +134,38 @@
         window.addEventListener('pointercancel', endCam);
 
         canvas.addEventListener('wheel', function (e) {
-          self.camDist = Math.max(G.CONFIG.CAMERA_MIN_DIST, Math.min(G.CONFIG.CAMERA_MAX_DIST, self.camDist + e.deltaY * 0.01));
+          self.camDist = Math.max(G.CONFIG.CAMERA_MIN_DIST, Math.min(G.CONFIG.CAMERA_MAX_DIST, self.camDist + e.deltaY * 0.008));
+        }, { passive: true });
+
+        // Smooth 2-finger pinch-to-zoom on iPad / Mobile Safari
+        let pinchDist = 0;
+        canvas.addEventListener('touchstart', function (e) {
+          if (e.touches && e.touches.length === 2) {
+            pinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+          }
+        }, { passive: true });
+        canvas.addEventListener('touchmove', function (e) {
+          if (e.touches && e.touches.length === 2) {
+            e.preventDefault();
+            const d = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            if (pinchDist > 0) {
+              const delta = pinchDist - d;
+              self.camDist = Math.max(
+                G.CONFIG.CAMERA_MIN_DIST,
+                Math.min(G.CONFIG.CAMERA_MAX_DIST, self.camDist + delta * 0.025)
+              );
+            }
+            pinchDist = d;
+          }
+        }, { passive: false });
+        canvas.addEventListener('touchend', function (e) {
+          if (!e.touches || e.touches.length < 2) pinchDist = 0;
         }, { passive: true });
       }
 

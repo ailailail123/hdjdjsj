@@ -48,7 +48,7 @@
         arcane: 0,
         critMastery: 0
       },
-      unlockedAbilities: [false, false, false, false],
+      unlockedAbilities: [true, true, true, true],
       unlockedWaypoints: { village: true },
       story: {
         chapterIndex: 0,
@@ -86,7 +86,7 @@
         G.state.openedChests = parsed.openedChests || {};
         G.state.unlockedWaypoints = Object.assign({ village: true }, parsed.unlockedWaypoints || {});
         if (!Array.isArray(G.state.unlockedAbilities) || G.state.unlockedAbilities.length !== 4) {
-          G.state.unlockedAbilities = [false, false, false, false];
+          G.state.unlockedAbilities = [true, true, true, true];
         }
         return true;
       }
