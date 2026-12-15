@@ -311,6 +311,7 @@
           ch.mesh.material.dispose();
           if (ch.propsGroup) {
             ch.propsGroup.traverse(function (obj) {
+              if (obj.userData && obj.userData.sharedAsset) return;
               if (obj.geometry) obj.geometry.dispose();
               if (obj.material) {
                 if (Array.isArray(obj.material)) obj.material.forEach(function (m) { m.dispose(); });

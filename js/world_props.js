@@ -6,85 +6,201 @@
     return x - Math.floor(x);
   }
 
-  function createAnimeBuilding(width, height, depth, roofColor, wallColor, hasForgeFire) {
-    const g = new THREE.Group();
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: wallColor || 0xf1e8d8,
+  // Lightweight pure-JS BufferGeometry merger for InstancedMesh batches
+  function mergeGeos(geos) {
+    const nonIdx = geos.map(function (g) {
+      return g.index ? g.toNonIndexed() : g;
+    });
+    let totalVerts = 0;
+    for (let i = 0; i < nonIdx.length; i++) {
+      totalVerts += nonIdx[i].attributes.position.count;
+    }
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const uv = new Float32Array(totalVerts * 2);
+    let offset3 = 0;
+    let offset2 = 0;
+
+    for (let i = 0; i < nonIdx.length; i++) {
+      const g = nonIdx[i];
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const p = g.attributes.position.array;
+      const n = g.attributes.normal.array;
+      pos.set(p, offset3);
+      norm.set(n, offset3);
+      if (g.attributes.uv) {
+        uv.set(g.attributes.uv.array, offset2);
+      }
+      offset3 += p.length;
+      offset2 += g.attributes.position.count * 2;
+      if (g !== geos[i]) g.dispose();
+    }
+
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return out;
+  }
+
+  let SHARED = null;
+
+  function initSharedAssets(windTimeUniform) {
+    if (SHARED) return SHARED;
+
+    // 1. Shared Tree Assets (Trunk + Merged 4-Puff Canopy with GPU Wind Sway)
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 3.2, 6);
+    trunkGeo.translate(0, 1.6, 0);
+
+    const puffSpecs = [
+      [0, 3.6, 0, 1.45],
+      [0.8, 3.1, 0.4, 1.0],
+      [-0.75, 3.2, -0.35, 1.05],
+      [0.1, 4.3, -0.2, 0.95]
+    ];
+    const puffGeos = puffSpecs.map(function (p) {
+      const pg = new THREE.DodecahedronGeometry(p[3], 1);
+      pg.translate(p[0], p[1], p[2]);
+      return pg;
+    });
+    const canopyGeo = mergeGeos(puffGeos);
+    puffGeos.forEach(function (g) { g.dispose(); });
+
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: 0x5c4033,
+      normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: 0.22
+    });
+
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.04,
+      envMapIntensity: 0.25
+    });
+    canopyMat.onBeforeCompile = function (shader) {
+      shader.uniforms.uWindTime = windTimeUniform;
+      shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float hFactor = max(0.0, position.y - 2.2) * 0.055;
+         float tPhase = instanceMatrix[3][0] * 0.23 + instanceMatrix[3][2] * 0.31;
+         transformed.x += sin(uWindTime * 1.8 + tPhase) * hFactor;
+         transformed.z += cos(uWindTime * 1.4 + tPhase) * hFactor * 0.7;`
+      );
+    };
+
+    // 2. Shared Unit Anime House Assets (Body + Roof + Glowing Windows)
+    const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
+    bodyGeo.translate(0, 0.5, 0);
+
+    const roofGeo = new THREE.ConeGeometry(0.84, 0.68, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    roofGeo.translate(0, 1.32, 0);
+
+    const w1 = new THREE.BoxGeometry(0.18, 0.22, 0.04);
+    w1.translate(-0.24, 0.62, 0.505);
+    const w2 = new THREE.BoxGeometry(0.18, 0.22, 0.04);
+    w2.translate(0.24, 0.62, 0.505);
+    const doorG = new THREE.BoxGeometry(0.22, 0.42, 0.04);
+    doorG.translate(0, 0.21, 0.505);
+    const winGeo = mergeGeos([w1, w2, doorG]);
+    w1.dispose(); w2.dispose(); doorG.dispose();
+
+    const houseBodyMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
       map: G.Textures ? G.Textures.get('wall') : null,
       normalMap: G.Textures ? G.Textures.get('wallNormal') : null,
       normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.86,
+      roughness: 0.85,
       metalness: 0.04,
-      envMapIntensity: 0.28
+      envMapIntensity: 0.26
     });
-    const timberMat = new THREE.MeshStandardMaterial({
-      color: 0x4a3222,
-      normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
-      roughness: 0.78,
-      metalness: 0.05
-    });
-    const roofMat = new THREE.MeshStandardMaterial({
-      color: roofColor || 0x2563eb,
+
+    const houseRoofMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
       map: G.Textures ? G.Textures.get('roof') : null,
       normalMap: G.Textures ? G.Textures.get('roofNormal') : null,
       normalScale: new THREE.Vector2(0.9, 0.9),
       roughness: 0.68,
       metalness: 0.08,
-      envMapIntensity: 0.35
+      envMapIntensity: 0.30
     });
-    const winMat = new THREE.MeshStandardMaterial({
+
+    const houseWinMat = new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: 0xfde047,
-      emissiveIntensity: 1.15,
-      roughness: 0.25
+      emissiveIntensity: 1.05,
+      roughness: 0.3
     });
 
-    const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMat);
-    body.position.y = height / 2;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    g.add(body);
+    // 3. Shared Multi-Blade Grass Clump Asset (3 crossed blades per instance!)
+    const b1 = new THREE.ConeGeometry(0.11, 0.72, 3);
+    b1.translate(0, 0.36, 0);
+    const b2 = new THREE.ConeGeometry(0.10, 0.64, 3);
+    b2.rotateZ(0.22);
+    b2.rotateY(2.1);
+    b2.translate(0.09, 0.32, 0.05);
+    const b3 = new THREE.ConeGeometry(0.10, 0.60, 3);
+    b3.rotateZ(-0.20);
+    b3.rotateY(4.2);
+    b3.translate(-0.08, 0.30, -0.06);
+    const grassGeo = mergeGeos([b1, b2, b3]);
+    b1.dispose(); b2.dispose(); b3.dispose();
 
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.28, height + 0.06, 0.28), timberMat);
-      beam.position.set(c[0] * (width / 2), height / 2, c[1] * (depth / 2));
-      beam.castShadow = true;
-      g.add(beam);
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: 0.20
+    });
+    grassMat.onBeforeCompile = function (shader) {
+      shader.uniforms.uWindTime = windTimeUniform;
+      shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float gPhase = instanceMatrix[3][0] * 0.42 + instanceMatrix[3][2] * 0.38;
+         float gSway = sin(uWindTime * 2.8 + position.y * 2.2 + gPhase) * 0.22 * position.y;
+         transformed.x += gSway;
+         transformed.z += cos(uWindTime * 2.1 + gPhase) * 0.10 * position.y;`
+      );
+    };
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      map: G.Textures ? G.Textures.get('stone') : null,
+      normalMap: G.Textures ? G.Textures.get('stoneNormal') : null,
+      roughness: 0.82,
+      metalness: 0.06,
+      envMapIntensity: 0.25
     });
 
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth) * 0.84, height * 0.65, 4), roofMat);
-    roof.position.y = height + height * 0.30;
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    roof.receiveShadow = true;
-    g.add(roof);
-
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.0, 0.16), timberMat);
-    door.position.set(0, 1.0, depth / 2 + 0.05);
-    g.add(door);
-
-    [-width * 0.28, width * 0.28].forEach(function (wx) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.14), winMat);
-      win.position.set(wx, height * 0.56, depth / 2 + 0.05);
-      g.add(win);
-    });
-
-    if (hasForgeFire) {
-      const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.5, 1.6), new THREE.MeshToonMaterial({ color: 0x334155 }));
-      hearth.position.set(width / 2 + 1.1, 0.75, 0);
-      hearth.castShadow = true;
-      const fire = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-      fire.position.set(width / 2 + 1.1, 1.65, 0);
-      g.add(hearth, fire);
-    }
-
-    return g;
+    SHARED = {
+      trunkGeo: trunkGeo,
+      canopyGeo: canopyGeo,
+      trunkMat: trunkMat,
+      canopyMat: canopyMat,
+      bodyGeo: bodyGeo,
+      roofGeo: roofGeo,
+      winGeo: winGeo,
+      houseBodyMat: houseBodyMat,
+      houseRoofMat: houseRoofMat,
+      houseWinMat: houseWinMat,
+      grassGeo: grassGeo,
+      grassMat: grassMat,
+      wallMat: wallMat
+    };
+    return SHARED;
   }
 
   function createMarketStall(awningColor) {
     const g = new THREE.Group();
-    const wood = new THREE.MeshToonMaterial({ color: 0x78350f });
-    const awning = new THREE.MeshToonMaterial({ color: awningColor || 0xe11d48 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+    const awning = new THREE.MeshStandardMaterial({ color: awningColor || 0xe11d48, roughness: 0.7 });
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 1.4), wood);
     counter.position.y = 0.5;
     counter.castShadow = true;
@@ -110,7 +226,8 @@
       map: G.Textures ? G.Textures.get('stone') : null,
       normalMap: G.Textures ? G.Textures.get('stoneNormal') : null,
       roughness: 0.72,
-      metalness: 0.1
+      metalness: 0.1,
+      envMapIntensity: 0.3
     });
     const water = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 5.0, 0.9, 16), stone);
@@ -122,7 +239,10 @@
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.95, 3.6, 10), stone);
     pillar.position.y = 1.8;
     pillar.castShadow = true;
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.95, 0),
+      new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.2 })
+    );
     crystal.position.y = 4.4;
     g.add(basin, pool, pillar, crystal);
     g.userData.crystal = crystal;
@@ -137,10 +257,11 @@
       map: G.Textures ? G.Textures.get('wood') : null,
       normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
       roughness: 0.75,
-      metalness: 0.06
+      metalness: 0.06,
+      envMapIntensity: 0.25
     });
-    const postMat = new THREE.MeshToonMaterial({ color: 0xdc2626 });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfacc15, emissiveIntensity: 1.2 });
 
     const length = 13.5;
     const width = 4.8;
@@ -175,11 +296,14 @@
 
   function createLantern() {
     const g = new THREE.Group();
-    const stoneMat = new THREE.MeshToonMaterial({ color: 0x64748b });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.4, 6), stoneMat);
     post.position.y = 1.2;
     post.castShadow = true;
-    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.25 }));
+    const lamp = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.26, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.25 })
+    );
     lamp.position.y = 2.55;
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.28, 4), stoneMat);
     cap.position.y = 2.85;
@@ -189,52 +313,15 @@
         map: G.Textures.get('glow'),
         color: 0xfde047,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.65,
         blending: THREE.AdditiveBlending
       });
       const halo = new THREE.Sprite(spMat);
-      halo.scale.set(2.2, 2.2, 1);
+      halo.scale.set(2.0, 2.0, 1);
       halo.position.y = 2.55;
       g.add(halo);
     }
     g.add(post, lamp, cap);
-    return g;
-  }
-
-  function createAnimeTree(leafColorHex, trunkColorHex, scale) {
-    const g = new THREE.Group();
-    const trunkMat = new THREE.MeshToonMaterial({
-      color: trunkColorHex || 0x5c4033,
-      gradientMap: G.CharacterBuilder.getToonGradient()
-    });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 3.2, 7), trunkMat);
-    trunk.position.y = 1.6;
-    trunk.castShadow = true;
-    g.add(trunk);
-
-    const leafMat = new THREE.MeshToonMaterial({
-      color: leafColorHex || 0xf472b6,
-      gradientMap: G.CharacterBuilder.getToonGradient()
-    });
-
-    const canopy = new THREE.Group();
-    const puffs = [
-      [0, 3.6, 0, 1.45],
-      [0.8, 3.1, 0.4, 1.0],
-      [-0.75, 3.2, -0.35, 1.05],
-      [0.1, 4.3, -0.2, 0.95]
-    ];
-    puffs.forEach(function (p) {
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(p[3], 1), leafMat);
-      m.position.set(p[0], p[1], p[2]);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      canopy.add(m);
-    });
-    g.add(canopy);
-    g.userData.canopy = canopy;
-    g.userData.phase = Math.random() * 6.28;
-    g.scale.setScalar(scale || 1);
     return g;
   }
 
@@ -243,7 +330,7 @@
     const mat = new THREE.MeshStandardMaterial({
       color: colorHex || 0x38bdf8,
       emissive: colorHex || 0x38bdf8,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.65,
       roughness: 0.18,
       metalness: 0.3
     });
@@ -258,11 +345,8 @@
 
   function createToriiGate() {
     const g = new THREE.Group();
-    const redMat = new THREE.MeshToonMaterial({
-      color: 0xdc2626,
-      gradientMap: G.CharacterBuilder.getToonGradient()
-    });
-    const darkMat = new THREE.MeshToonMaterial({ color: 0x1e293b });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
     [-2.4, 2.4].forEach(function (x) {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 5.6, 10), redMat);
       col.position.set(x, 2.8, 0);
@@ -280,14 +364,11 @@
 
   function createChestMesh(rarityColor) {
     const g = new THREE.Group();
-    const woodMat = new THREE.MeshToonMaterial({
-      color: 0x78350f,
-      gradientMap: G.CharacterBuilder.getToonGradient()
-    });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
     const trimMat = new THREE.MeshStandardMaterial({
       color: rarityColor,
       emissive: rarityColor,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.65,
       metalness: 0.7,
       roughness: 0.2
     });
@@ -320,9 +401,7 @@
   G.WorldProps = {
     scene: null,
     chests: [],
-    swayingTrees: [],
     fountain: null,
-    grassMesh: null,
     grassUniformTime: { value: 0 },
     bridges: [0, -28, 28],
 
@@ -342,9 +421,8 @@
 
     init: function (scene) {
       this.scene = scene;
-      this.swayingTrees = [];
+      initSharedAssets(this.grassUniformTime);
 
-      // Central Fountain & Shrine in Capital City
       this.fountain = createHealingFountain();
       this.fountain.position.set(0, 0.25, 0);
       scene.add(this.fountain);
@@ -353,67 +431,13 @@
       shrine.position.set(0, 0.25, -22);
       scene.add(shrine);
 
-      // 3 Bridges over Sakura Capital River
       this.bridges.forEach(function (bx) {
         scene.add(createArchedBridge(bx));
       });
-
-      this.buildInstancedGrass(scene);
-    },
-
-    buildInstancedGrass: function (scene) {
-      const count = 1400;
-      const bladeGeo = new THREE.ConeGeometry(0.12, 0.7, 3);
-      bladeGeo.translate(0, 0.35, 0);
-
-      const grassMat = new THREE.MeshToonMaterial({
-        color: 0x22c55e,
-        gradientMap: G.CharacterBuilder.getToonGradient()
-      });
-      const timeUniform = this.grassUniformTime;
-      grassMat.onBeforeCompile = function (shader) {
-        shader.uniforms.uWindTime = timeUniform;
-        shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           float sway = sin(uWindTime * 2.6 + position.y * 2.0 + instanceMatrix[3][0] * 0.4 + instanceMatrix[3][2] * 0.4) * 0.18 * position.y;
-           transformed.x += sway;`
-        );
-      };
-
-      const inst = new THREE.InstancedMesh(bladeGeo, grassMat, count);
-      inst.receiveShadow = true;
-      const dummy = new THREE.Object3D();
-      let placed = 0;
-
-      for (let i = 0; i < count * 3 && placed < count; i++) {
-        const r1 = seededRand(i * 19 + 3);
-        const r2 = seededRand(i * 37 + 11);
-        const gx = (r1 - 0.5) * 320;
-        const gz = (r2 - 0.5) * 320;
-
-        if (G.WorldTerrain.isOnVillageRoad(gx, gz)) continue;
-        if (Math.abs(gz - G.WorldTerrain.getRiverCenterZ(gx)) < 6.5) continue;
-
-        const gy = G.WorldTerrain.getHeightAt(gx, gz);
-        if (gy < -0.2) continue;
-
-        dummy.position.set(gx, gy, gz);
-        dummy.rotation.y = r1 * Math.PI * 2;
-        const s = 0.75 + r2 * 0.9;
-        dummy.scale.set(s, s, s);
-        dummy.updateMatrix();
-        inst.setMatrixAt(placed, dummy.matrix);
-        placed++;
-      }
-      inst.count = placed;
-      inst.instanceMatrix.needsUpdate = true;
-      scene.add(inst);
-      this.grassMesh = inst;
     },
 
     populateChunk: function (cx, cz, size) {
+      const assets = initSharedAssets(this.grassUniformTime);
       const group = new THREE.Group();
       const baseSeed = cx * 73856093 ^ cz * 19349663;
       const worldX = cx * size;
@@ -421,55 +445,74 @@
 
       const info = G.WorldTerrain.getNearestRegion(worldX, worldZ);
       const reg = info.region;
+      const inCityZone = info.dist < 235;
 
-      // DENSE MEGA-CITY GENERATION across all 6 Regions (each city radius ~215m -> ~10x larger!)
-      if (info.dist < 235) {
-        const wallMat = new THREE.MeshToonMaterial({ color: 0x64748b, map: G.Textures ? G.Textures.get('stone') : null, gradientMap: G.CharacterBuilder.getToonGradient() });
+      const treeTransforms = [];
+      const treeColors = [];
+      const houseTransforms = [];
+      const houseRoofColors = [];
+      const houseWallColors = [];
 
-        // Place 9 dense buildings & city blocks per chunk inside city bounds
-        for (let bx = -1; bx <= 1; bx++) {
-          for (let bz = -1; bz <= 1; bz++) {
-            const px = worldX + bx * 24 + (seededRand(baseSeed + bx * 13 + bz * 7) - 0.5) * 6;
-            const pz = worldZ + bz * 24 + (seededRand(baseSeed + bz * 17 + bx * 5) - 0.5) * 6;
+      const dummy = new THREE.Object3D();
+      const tmpColor = new THREE.Color();
+
+      if (inCityZone) {
+        // ULTRA-DENSE MEGA-CITY (10x10 grid = 100 slots per 80x80m chunk!)
+        for (let gx = 0; gx < 10; gx++) {
+          for (let gz = 0; gz < 10; gz++) {
+            const idx = gx * 10 + gz;
+            const r1 = seededRand(baseSeed + idx * 17 + 3);
+            const r2 = seededRand(baseSeed + idx * 31 + 7);
+            const px = worldX - size * 0.45 + gx * (size * 0.092) + (r1 - 0.5) * 1.8;
+            const pz = worldZ - size * 0.45 + gz * (size * 0.092) + (r2 - 0.5) * 1.8;
             const distToCenter = Math.hypot(px - reg.cx, pz - reg.cz);
 
-            if (distToCenter < 22 || distToCenter > 195) continue;
+            if (distToCenter < 22 || distToCenter > 198) continue;
             if (G.WorldTerrain.isOnCityRoad(px, pz, reg)) continue;
-            if (reg.id === 'sakura' && Math.abs(pz - G.WorldTerrain.getRiverCenterZ(px)) < 8) continue;
+            if (reg.id === 'sakura' && Math.abs(pz - G.WorldTerrain.getRiverCenterZ(px)) < 8.5) continue;
 
-            const r = seededRand(baseSeed + bx * 31 + bz * 43);
-            const h = 4.0 + r * 5.5;
-            const w = 5.5 + seededRand(baseSeed + bx * 19) * 3.5;
-            const d = 5.0 + seededRand(baseSeed + bz * 23) * 3.5;
-            const isForge = (bx === 0 && bz === 0 && (cx + cz) % 2 === 0);
-
-            if (r > 0.82) {
+            const r = seededRand(baseSeed + idx * 43 + 11);
+            if (r > 0.72) {
+              // City Trees along plazas & courtyards
+              const py = G.WorldTerrain.getHeightAt(px, pz);
+              const sc = 0.85 + r2 * 0.55;
+              dummy.position.set(px, py, pz);
+              dummy.rotation.set(0, r1 * Math.PI * 2, 0);
+              dummy.scale.setScalar(sc);
+              dummy.updateMatrix();
+              treeTransforms.push(dummy.matrix.clone());
+              tmpColor.setHex(reg.treeColor).offsetHSL((r1 - 0.5) * 0.04, 0, (r2 - 0.5) * 0.08);
+              treeColors.push(tmpColor.clone());
+            } else if (r > 0.66 && idx % 5 === 0) {
               const stall = createMarketStall(reg.roofColor);
               stall.position.set(px, 0.25, pz);
               stall.rotation.y = Math.floor(r * 4) * (Math.PI / 2);
               group.add(stall);
-            } else if (r > 0.72) {
-              const tr = createAnimeTree(reg.treeColor, 0x5c4033, 1.0 + r * 0.3);
-              tr.position.set(px, 0.25, pz);
-              group.add(tr);
-              this.swayingTrees.push({ tree: tr, chunkKey: cx + ',' + cz });
             } else {
-              const bld = createAnimeBuilding(w, h, d, reg.roofColor, reg.wallColor, isForge);
-              bld.position.set(px, 0.25, pz);
-              bld.rotation.y = Math.atan2(reg.cx - px, reg.cz - pz);
-              group.add(bld);
+              // Dense multi-story anime houses
+              const w = 3.8 + r1 * 3.0;
+              const h = 3.4 + r * 5.2;
+              const d = 3.8 + r2 * 2.8;
+              dummy.position.set(px, 0.25, pz);
+              dummy.rotation.set(0, Math.atan2(reg.cx - px, reg.cz - pz), 0);
+              dummy.scale.set(w, h, d);
+              dummy.updateMatrix();
+              houseTransforms.push(dummy.matrix.clone());
+              tmpColor.setHex(reg.roofColor).offsetHSL((r1 - 0.5) * 0.05, 0, (r2 - 0.5) * 0.1);
+              houseRoofColors.push(tmpColor.clone());
+              tmpColor.setHex(reg.wallColor).offsetHSL(0, 0, (r1 - 0.5) * 0.06);
+              houseWallColors.push(tmpColor.clone());
             }
 
-            // Street Lantern beside buildings
-            if ((bx + bz) % 2 === 0) {
+            if (idx % 16 === 0) {
               const lan = createLantern();
-              lan.position.set(px + 4.2, 0.25, pz + 4.2);
+              lan.position.set(px + 3.2, 0.25, pz + 3.2);
               group.add(lan);
             }
           }
         }
 
-        // City Perimeter Wall Ring (at radius ~205m) with Gate openings
+        // City Perimeter Wall Ring
         for (let w = 0; w < 4; w++) {
           const rW = seededRand(baseSeed + 900 + w * 29);
           const wx = worldX + (rW - 0.5) * size;
@@ -478,8 +521,8 @@
           if (Math.abs(dCenter - 206) < 12) {
             const lx = wx - reg.cx;
             const lz = wz - reg.cz;
-            if (Math.abs(lx) < 10 || Math.abs(lz) < 10) continue; // Gate opening!
-            const seg = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 2.4), wallMat);
+            if (Math.abs(lx) < 10 || Math.abs(lz) < 10) continue;
+            const seg = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 2.4), assets.wallMat);
             seg.position.set(wx, 3.2, wz);
             seg.rotation.y = Math.atan2(lx, lz);
             seg.castShadow = true;
@@ -487,28 +530,55 @@
           }
         }
       } else {
-        // WILDERNESS BIOME PROPS (outside the 6 Mega-Cities)
-        for (let i = 0; i < 11; i++) {
-          const r1 = seededRand(baseSeed + i * 17);
-          const r2 = seededRand(baseSeed + i * 31 + 5);
-          const px = worldX + (r1 - 0.5) * (size - 6);
-          const pz = worldZ + (r2 - 0.5) * (size - 6);
+        // ULTRA-DENSE WILDERNESS: 240+ Trees + Countryside Villages/Cottages per chunk!
+        const treeSlots = 240;
+        for (let i = 0; i < treeSlots; i++) {
+          const r1 = seededRand(baseSeed + i * 17 + 5);
+          const r2 = seededRand(baseSeed + i * 31 + 13);
+          const r3 = seededRand(baseSeed + i * 53 + 19);
+          const px = worldX + (r1 - 0.5) * (size - 2);
+          const pz = worldZ + (r2 - 0.5) * (size - 2);
           const py = G.WorldTerrain.getHeightAt(px, pz);
-          if (py < -0.5) continue;
+          if (py < -0.3) continue;
 
           const biome = G.WorldTerrain.getBiomeAt(px, pz);
-          let obj;
-          if (biome.id === 'crystal' || (biome.id === 'snow' && i % 3 === 0)) {
-            obj = createCrystalSpire(biome.region.treeColor, 0.8 + r1 * 1.1);
-          } else if (biome.id === 'volcanic' && i % 2 === 0) {
-            obj = createCrystalSpire(0xf97316, 0.9 + r2 * 1.2);
-          } else {
-            obj = createAnimeTree(biome.region.treeColor, biome.id === 'volcanic' ? 0x1c1917 : 0x5c4033, 0.85 + r2 * 0.75);
-            this.swayingTrees.push({ tree: obj, chunkKey: cx + ',' + cz });
+          if ((biome.id === 'crystal' || biome.id === 'volcanic') && i % 22 === 0) {
+            const sp = createCrystalSpire(biome.id === 'volcanic' ? 0xf97316 : biome.region.treeColor, 0.85 + r1 * 1.1);
+            sp.position.set(px, py, pz);
+            sp.rotation.y = r2 * Math.PI * 2;
+            group.add(sp);
+            continue;
           }
-          obj.position.set(px, py, pz);
-          obj.rotation.y = r1 * Math.PI * 2;
-          group.add(obj);
+
+          const sc = 0.72 + r3 * 0.95;
+          dummy.position.set(px, py, pz);
+          dummy.rotation.set(0, r1 * Math.PI * 2, 0);
+          dummy.scale.setScalar(sc);
+          dummy.updateMatrix();
+          treeTransforms.push(dummy.matrix.clone());
+          tmpColor.setHex(biome.region.treeColor).offsetHSL((r1 - 0.5) * 0.05, 0, (r2 - 0.5) * 0.12);
+          treeColors.push(tmpColor.clone());
+        }
+
+        // Scenic Countryside Houses / Hamlets outside cities (14 per chunk!)
+        for (let h = 0; h < 14; h++) {
+          const r1 = seededRand(baseSeed + 1200 + h * 41);
+          const r2 = seededRand(baseSeed + 1400 + h * 59);
+          const px = worldX + (r1 - 0.5) * (size - 10);
+          const pz = worldZ + (r2 - 0.5) * (size - 10);
+          const py = G.WorldTerrain.getHeightAt(px, pz);
+          if (py < 0.0) continue;
+
+          const biome = G.WorldTerrain.getBiomeAt(px, pz);
+          dummy.position.set(px, py - 0.1, pz);
+          dummy.rotation.set(0, r1 * Math.PI * 2, 0);
+          dummy.scale.set(4.2 + r1 * 2.2, 3.2 + r2 * 2.4, 4.0 + r2 * 2.0);
+          dummy.updateMatrix();
+          houseTransforms.push(dummy.matrix.clone());
+          tmpColor.setHex(biome.region.roofColor);
+          houseRoofColors.push(tmpColor.clone());
+          tmpColor.setHex(biome.region.wallColor);
+          houseWallColors.push(tmpColor.clone());
         }
 
         // Treasure Chests in Wilderness
@@ -540,6 +610,94 @@
         }
       }
 
+      // Build Batched InstancedMesh for Trees (Only 2 Draw Calls for 240+ Trees!)
+      if (treeTransforms.length > 0) {
+        const tCount = treeTransforms.length;
+        const trunkInst = new THREE.InstancedMesh(assets.trunkGeo, assets.trunkMat, tCount);
+        const canopyInst = new THREE.InstancedMesh(assets.canopyGeo, assets.canopyMat, tCount);
+        trunkInst.castShadow = true;
+        canopyInst.castShadow = true;
+        canopyInst.receiveShadow = true;
+        trunkInst.userData.sharedAsset = true;
+        canopyInst.userData.sharedAsset = true;
+
+        for (let i = 0; i < tCount; i++) {
+          trunkInst.setMatrixAt(i, treeTransforms[i]);
+          canopyInst.setMatrixAt(i, treeTransforms[i]);
+          canopyInst.setColorAt(i, treeColors[i]);
+        }
+        trunkInst.instanceMatrix.needsUpdate = true;
+        canopyInst.instanceMatrix.needsUpdate = true;
+        if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+        group.add(trunkInst, canopyInst);
+      }
+
+      // Build Batched InstancedMesh for Houses (Only 3 Draw Calls for 80+ Houses!)
+      if (houseTransforms.length > 0) {
+        const hCount = houseTransforms.length;
+        const bodyInst = new THREE.InstancedMesh(assets.bodyGeo, assets.houseBodyMat, hCount);
+        const roofInst = new THREE.InstancedMesh(assets.roofGeo, assets.houseRoofMat, hCount);
+        const winInst = new THREE.InstancedMesh(assets.winGeo, assets.houseWinMat, hCount);
+        bodyInst.castShadow = true;
+        bodyInst.receiveShadow = true;
+        roofInst.castShadow = true;
+        roofInst.receiveShadow = true;
+        bodyInst.userData.sharedAsset = true;
+        roofInst.userData.sharedAsset = true;
+        winInst.userData.sharedAsset = true;
+
+        for (let i = 0; i < hCount; i++) {
+          bodyInst.setMatrixAt(i, houseTransforms[i]);
+          roofInst.setMatrixAt(i, houseTransforms[i]);
+          winInst.setMatrixAt(i, houseTransforms[i]);
+          bodyInst.setColorAt(i, houseWallColors[i]);
+          roofInst.setColorAt(i, houseRoofColors[i]);
+        }
+        bodyInst.instanceMatrix.needsUpdate = true;
+        roofInst.instanceMatrix.needsUpdate = true;
+        winInst.instanceMatrix.needsUpdate = true;
+        if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
+        if (roofInst.instanceColor) roofInst.instanceColor.needsUpdate = true;
+        group.add(bodyInst, roofInst, winInst);
+      }
+
+      // ULTRA-DENSE GPU-ANIMATED GRASS ON EVERY CHUNK (1,600 clumps = 4,800 blades/chunk!)
+      const grassMax = inCityZone ? 900 : 1650;
+      const grassInst = new THREE.InstancedMesh(assets.grassGeo, assets.grassMat, grassMax);
+      grassInst.receiveShadow = true;
+      grassInst.userData.sharedAsset = true;
+      let gPlaced = 0;
+
+      for (let i = 0; i < grassMax * 2 && gPlaced < grassMax; i++) {
+        const r1 = seededRand(baseSeed + 3000 + i * 19);
+        const r2 = seededRand(baseSeed + 5000 + i * 37);
+        const gx = worldX + (r1 - 0.5) * size;
+        const gz = worldZ + (r2 - 0.5) * size;
+
+        if (G.WorldTerrain.isOnVillageRoad(gx, gz)) continue;
+        if (Math.abs(gz - G.WorldTerrain.getRiverCenterZ(gx)) < 6.5) continue;
+
+        const gy = G.WorldTerrain.getHeightAt(gx, gz);
+        if (gy < -0.15) continue;
+
+        const biome = G.WorldTerrain.getBiomeAt(gx, gz);
+        const sc = 0.65 + r2 * 0.95;
+        dummy.position.set(gx, gy, gz);
+        dummy.rotation.set(0, r1 * Math.PI * 2, 0);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        grassInst.setMatrixAt(gPlaced, dummy.matrix);
+
+        tmpColor.setRGB(biome.ground[0] * 0.95, Math.min(1, biome.ground[1] * 1.15), biome.ground[2] * 0.95);
+        tmpColor.offsetHSL((r1 - 0.5) * 0.04, 0.08, (r2 - 0.5) * 0.10);
+        grassInst.setColorAt(gPlaced, tmpColor);
+        gPlaced++;
+      }
+      grassInst.count = gPlaced;
+      grassInst.instanceMatrix.needsUpdate = true;
+      if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+      group.add(grassInst);
+
       this.scene.add(group);
       return group;
     },
@@ -547,9 +705,6 @@
     removeChunkChests: function (chunkKey) {
       this.chests = this.chests.filter(function (ch) {
         return ch.chunkKey !== chunkKey;
-      });
-      this.swayingTrees = this.swayingTrees.filter(function (st) {
-        return st.chunkKey !== chunkKey;
       });
     },
 
@@ -563,14 +718,6 @@
           if (G.state.player.hp < stats.maxHp) {
             G.state.player.hp = Math.min(stats.maxHp, G.state.player.hp + 0.45);
           }
-        }
-      }
-      for (let i = 0; i < this.swayingTrees.length; i++) {
-        const item = this.swayingTrees[i];
-        const can = item.tree.userData.canopy;
-        if (can) {
-          can.rotation.z = Math.sin(timeSec * 1.6 + item.tree.userData.phase) * 0.045;
-          can.rotation.x = Math.cos(timeSec * 1.2 + item.tree.userData.phase) * 0.03;
         }
       }
       for (let i = 0; i < this.chests.length; i++) {
