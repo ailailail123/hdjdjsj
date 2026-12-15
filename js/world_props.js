@@ -426,21 +426,366 @@
     return g;
   }
 
+  function createGrandRoyalPalace() {
+    const g = new THREE.Group();
+    const marbleMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      map: G.Textures ? G.Textures.get('stone') : null,
+      normalMap: G.Textures ? G.Textures.get('stoneNormal') : null,
+      roughness: 0.45,
+      metalness: 0.08
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.22,
+      metalness: 0.78,
+      roughness: 0.22
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      map: G.Textures ? G.Textures.get('roof') : null,
+      normalMap: G.Textures ? G.Textures.get('roofNormal') : null,
+      roughness: 0.55,
+      metalness: 0.15
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.25,
+      roughness: 0.2
+    });
+
+    // Grand Marble Base Plinth & Steps
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(46, 2.2, 36), marbleMat);
+    plinth.position.y = 1.1;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+
+    for (let s = 0; s < 5; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(14, 0.42, 1.4), marbleMat);
+      step.position.set(0, 0.21 + s * 0.42, 20.8 - s * 0.9);
+      step.receiveShadow = true;
+      g.add(step);
+    }
+
+    // Main Royal Keep
+    const mainHall = new THREE.Mesh(new THREE.BoxGeometry(38, 14, 28), marbleMat);
+    mainHall.position.y = 9.2;
+    mainHall.castShadow = true;
+    mainHall.receiveShadow = true;
+    g.add(mainHall);
+
+    // Grand Pitched Blue & Gold Roof
+    const mainRoof = new THREE.Mesh(new THREE.ConeGeometry(28, 10.5, 4), roofMat);
+    mainRoof.position.y = 21.4;
+    mainRoof.rotation.y = Math.PI / 4;
+    mainRoof.castShadow = true;
+    g.add(mainRoof);
+
+    // Upper Crown Dome & Floating Sky-Shard Emblem
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(5.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), goldMat);
+    dome.position.y = 24.5;
+    g.add(dome);
+    const spireEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), glassMat);
+    spireEmblem.position.y = 32.0;
+    g.add(spireEmblem);
+    g.userData.emblem = spireEmblem;
+
+    // 4 Towering Corner Spires (28m tall!)
+    [[-19, -14], [19, -14], [-19, 14], [19, 14]].forEach(function (c) {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.4, 21, 12), marbleMat);
+      tower.position.set(c[0], 11.5, c[1]);
+      tower.castShadow = true;
+      const tRoof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 7.5, 12), roofMat);
+      tRoof.position.set(c[0], 25.5, c[1]);
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), goldMat);
+      finial.position.set(c[0], 29.8, c[1]);
+      g.add(tower, tRoof, finial);
+    });
+
+    // Grand Front Columns & Glowing Entrance Portal
+    [-5.5, -2.8, 2.8, 5.5].forEach(function (cx) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 11, 10), marbleMat);
+      col.position.set(cx, 7.6, 15.6);
+      col.castShadow = true;
+      g.add(col);
+    });
+    const portal = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 6.8, 0.6),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+    );
+    portal.position.set(0, 5.4, 14.2);
+    g.add(portal);
+
+    // Tall Stained-Glass Windows
+    [-11, -6, 6, 11].forEach(function (wx) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.2, 5.5, 0.4), glassMat);
+      win.position.set(wx, 10.5, 14.1);
+      g.add(win);
+    });
+
+    return g;
+  }
+
+  function buildHighCityPerimeterWall(parentGroup, staticColliders) {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      map: G.Textures ? G.Textures.get('stone') : null,
+      normalMap: G.Textures ? G.Textures.get('stoneNormal') : null,
+      roughness: 0.78,
+      metalness: 0.08
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    const radius = 208;
+    const segs = 36;
+    const segLen = (2 * Math.PI * radius) / segs + 1.2;
+
+    for (let i = 0; i < segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      const wx = Math.sin(ang) * radius;
+      const wz = Math.cos(ang) * radius;
+
+      // Keep 4 grand open avenue gates (North, South, East, West)
+      const isGate = (Math.abs(wx) < 12 || Math.abs(wz) < 12);
+      if (isGate) {
+        // Gatehouse twin towers flanking the road
+        [-10, 10].forEach(function (off) {
+          const tx = Math.abs(wx) < 12 ? off : wx;
+          const tz = Math.abs(wz) < 12 ? off : wz;
+          const gt = new THREE.Mesh(new THREE.BoxGeometry(4.8, 15.5, 4.8), stoneMat);
+          gt.position.set(tx, 7.75, tz);
+          gt.castShadow = true;
+          gt.receiveShadow = true;
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(3.8, 4.2, 4), trimMat);
+          cap.position.set(tx, 17.5, tz);
+          cap.rotation.y = Math.PI / 4;
+          parentGroup.add(gt, cap);
+          staticColliders.push({ type: 'box', x: tx, z: tz, hw: 2.5, hd: 2.5, cos: 1, sin: 0 });
+        });
+        continue;
+      }
+
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(segLen, 11.5, 3.4), stoneMat);
+      wall.position.set(wx, 5.75, wz);
+      wall.rotation.y = ang;
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      parentGroup.add(wall);
+
+      // Battlement top trim
+      const batt = new THREE.Mesh(new THREE.BoxGeometry(segLen, 1.2, 3.8), trimMat);
+      batt.position.set(wx, 11.8, wz);
+      batt.rotation.y = ang;
+      parentGroup.add(batt);
+
+      staticColliders.push({
+        type: 'box',
+        x: wx,
+        z: wz,
+        hw: segLen * 0.5,
+        hd: 1.8,
+        cos: Math.cos(ang),
+        sin: Math.sin(ang)
+      });
+    }
+  }
+
+  function buildPalaceInteriorScene(scene) {
+    const g = new THREE.Group();
+    const cols = [];
+
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      map: G.Textures ? G.Textures.get('stone') : null,
+      roughness: 0.25,
+      metalness: 0.12
+    });
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      map: G.Textures ? G.Textures.get('wall') : null,
+      normalMap: G.Textures ? G.Textures.get('wallNormal') : null,
+      roughness: 0.65
+    });
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x78350f,
+      map: G.Textures ? G.Textures.get('wood') : null,
+      normalMap: G.Textures ? G.Textures.get('woodNormal') : null,
+      roughness: 0.65
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.25,
+      metalness: 0.78,
+      roughness: 0.22
+    });
+    const carpetMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.85 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 1.4 });
+
+    // Marble Floor (56m x 44m) & High Vaulted Ceiling
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(56, 0.5, 44), floorMat);
+    floor.position.y = 0;
+    floor.receiveShadow = true;
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(56, 0.5, 44), wallMat);
+    ceiling.position.y = 12;
+    g.add(floor, ceiling);
+
+    // Outer Palace Walls + Colliders
+    const outerWalls = [
+      [0, -22, 56, 1.2], [0, 22, 56, 1.2],
+      [-28, 0, 1.2, 44], [28, 0, 1.2, 44]
+    ];
+    outerWalls.forEach(function (w) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w[2], 12, w[3]), wallMat);
+      m.position.set(w[0], 6, w[1]);
+      m.receiveShadow = true;
+      g.add(m);
+      cols.push({ type: 'box', x: w[0], z: w[1], hw: w[2] * 0.5, hd: w[3] * 0.5, cos: 1, sin: 0 });
+    });
+
+    // Interior Room Divider Walls (Creating 4 distinct rooms with wide open doorways!)
+    const dividers = [
+      // West Wing (Royal Library) divider with doorway at z = 0
+      [-11, -12, 0.8, 18], [-11, 12, 0.8, 18],
+      // East Wing (Banquet Hall) divider with doorway at z = 0
+      [11, -12, 0.8, 18], [11, 12, 0.8, 18]
+    ];
+    dividers.forEach(function (w) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w[2], 12, w[3]), wallMat);
+      m.position.set(w[0], 6, w[1]);
+      g.add(m);
+      cols.push({ type: 'box', x: w[0], z: w[1], hw: w[2] * 0.5, hd: w[3] * 0.5, cos: 1, sin: 0 });
+    });
+
+    // 1. GRAND THRONE HALL (Center)
+    const carpet = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.06, 32), carpetMat);
+    carpet.position.set(0, 0.27, 2);
+    g.add(carpet);
+
+    const dais = new THREE.Mesh(new THREE.BoxGeometry(8, 0.8, 6), floorMat);
+    dais.position.set(0, 0.6, -15);
+    g.add(dais);
+    cols.push({ type: 'box', x: 0, z: -15, hw: 4.0, hd: 3.0, cos: 1, sin: 0 });
+
+    const throneSeat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.8), goldMat);
+    throneSeat.position.set(0, 1.6, -15.5);
+    const throneBack = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.6, 0.4), goldMat);
+    throneBack.position.set(0, 3.2, -16.3);
+    const throneCushion = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 1.5), carpetMat);
+    throneCushion.position.set(0, 2.25, -15.4);
+    g.add(throneSeat, throneBack, throneCushion);
+
+    // Marble Columns & Chandeliers
+    [-6.5, 6.5].forEach(function (px) {
+      [-10, -2, 6, 14].forEach(function (pz) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 11.5, 12), floorMat);
+        col.position.set(px, 6, pz);
+        g.add(col);
+        cols.push({ type: 'circle', x: px, z: pz, r: 0.7 });
+      });
+    });
+    [-8, 6].forEach(function (cz) {
+      const chan = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 20), goldMat);
+      chan.rotation.x = Math.PI / 2;
+      chan.position.set(0, 9.5, cz);
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), glowMat);
+      orb.position.set(0, 9.2, cz);
+      g.add(chan, orb);
+    });
+
+    // 2. ROYAL LIBRARY (West Wing: x = -27 to -11)
+    const bookColors = [0xdc2626, 0x2563eb, 0x059669, 0xd97706, 0x7c3aed];
+    [[-26.5, -12], [-26.5, -4], [-26.5, 4], [-26.5, 12]].forEach(function (pos, idx) {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 5.2, 5.4), woodMat);
+      shelf.position.set(pos[0], 2.8, pos[1]);
+      g.add(shelf);
+      cols.push({ type: 'box', x: pos[0], z: pos[1], hw: 0.7, hd: 2.8, cos: 1, sin: 0 });
+      for (let b = 0; b < 4; b++) {
+        const row = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 4.8), new THREE.MeshStandardMaterial({ color: bookColors[(idx + b) % bookColors.length] }));
+        row.position.set(pos[0] + 0.08, 1.2 + b * 1.1, pos[1]);
+        g.add(row);
+      }
+    });
+    // Library Reading Desk & Arcane Star-Globe
+    const libDesk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 2.0), woodMat);
+    libDesk.position.set(-19, 0.8, 0);
+    const globe = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 1), glowMat);
+    globe.position.set(-19, 2.2, 0);
+    g.add(libDesk, globe);
+    cols.push({ type: 'box', x: -19, z: 0, hw: 1.7, hd: 1.1, cos: 1, sin: 0 });
+
+    // 3. GRAND BANQUET HALL (East Wing: x = 11 to 27, South half)
+    const banqTable = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 10.5), woodMat);
+    banqTable.position.set(19, 0.8, 8);
+    g.add(banqTable);
+    cols.push({ type: 'box', x: 19, z: 8, hw: 1.8, hd: 5.4, cos: 1, sin: 0 });
+    for (let c = -3.5; c <= 3.5; c += 2.2) {
+      [-2.3, 2.3].forEach(function (cxOff) {
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.4, 0.8), woodMat);
+        chair.position.set(19 + cxOff, 0.9, 8 + c);
+        g.add(chair);
+      });
+      const goblet = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.35, 8), goldMat);
+      goblet.position.set(19, 1.55, 8 + c);
+      g.add(goblet);
+    }
+
+    // 4. ROYAL CHAMBER & TREASURY (East Wing, North half)
+    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.1, 5.2), woodMat);
+    bedFrame.position.set(22, 0.8, -14);
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.6, 4.8), carpetMat);
+    mattress.position.set(22, 1.5, -14);
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.4, 1.1), floorMat);
+    pillow.position.set(22, 1.9, -15.8);
+    g.add(bedFrame, mattress, pillow);
+    cols.push({ type: 'box', x: 22, z: -14, hw: 2.3, hd: 2.7, cos: 1, sin: 0 });
+
+    // Exit Portal at Foyer (0, 0.25, 19.5)
+    const exitPortal = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.6, 1.6, 0.2, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 })
+    );
+    exitPortal.position.set(0, 0.32, 19.5);
+    g.add(exitPortal);
+
+    // Interior Warm Lighting
+    const pLight = new THREE.PointLight(0xfef08a, 1.3, 55);
+    pLight.position.set(0, 10, 0);
+    g.add(pLight);
+
+    scene.add(g);
+    return { group: g, colliders: cols };
+  }
+
   G.WAYPOINTS = G.CONFIG.REGIONS.map(function (reg) {
     return { id: reg.id, name: reg.name + ' (' + reg.regionName + ')', x: reg.cx, z: reg.cz + 12 };
   });
 
   G.WorldProps = {
     scene: null,
+    outdoorGroup: null,
+    palaceGroup: null,
+    palaceOutdoorMesh: null,
+    inPalace: false,
+    palaceColliders: [],
+    savedOutdoorPos: null,
     chests: [],
     colliders: {},
-    staticColliders: [{ type: 'circle', x: 0, z: 0, r: 5.0 }, { type: 'circle', x: -2.4, z: -22, r: 0.55 }, { type: 'circle', x: 2.4, z: -22, r: 0.55 }],
+    staticColliders: [
+      { type: 'circle', x: 0, z: 0, r: 5.0 },
+      { type: 'circle', x: -2.4, z: -22, r: 0.55 },
+      { type: 'circle', x: 2.4, z: -22, r: 0.55 },
+      { type: 'box', x: 0, z: -155, hw: 23, hd: 18, cos: 1, sin: 0 }
+    ],
     fountain: null,
     grassUniformTime: { value: 0 },
     grassUniformPlayer: { value: new THREE.Vector3(0, 0, 0) },
     bridges: [0, -28, 28],
 
     getWalkableHeightAt: function (x, z) {
+      if (this.inPalace) return 0.25;
       const terrainH = G.WorldTerrain.getHeightAt(x, z);
       for (let i = 0; i < this.bridges.length; i++) {
         const bx = this.bridges[i];
@@ -457,18 +802,113 @@
     init: function (scene) {
       this.scene = scene;
       initSharedAssets(this.grassUniformTime);
+      this.outdoorGroup = new THREE.Group();
+      scene.add(this.outdoorGroup);
 
       this.fountain = createHealingFountain();
       this.fountain.position.set(0, 0.25, 0);
-      scene.add(this.fountain);
+      this.outdoorGroup.add(this.fountain);
 
       const shrine = createToriiGate();
       shrine.position.set(0, 0.25, -22);
-      scene.add(shrine);
+      this.outdoorGroup.add(shrine);
 
+      const self = this;
       this.bridges.forEach(function (bx) {
-        scene.add(createArchedBridge(bx));
+        self.outdoorGroup.add(createArchedBridge(bx));
       });
+
+      // High Royal Stone City Wall around Capital City
+      buildHighCityPerimeterWall(this.outdoorGroup, this.staticColliders);
+
+      // Massive Grand Royal Palace at the Northern End of Capital City
+      this.palaceOutdoorMesh = createGrandRoyalPalace();
+      this.palaceOutdoorMesh.position.set(0, 0.25, -155);
+      this.outdoorGroup.add(this.palaceOutdoorMesh);
+    },
+
+    getPalaceDoorAction: function (pos) {
+      if (!pos) return null;
+      if (this.inPalace) {
+        if (Math.hypot(pos.x, pos.z - 19.5) < 4.5) {
+          return { type: 'exit', label: '🚪 الخروج إلى المدينة' };
+        }
+      } else {
+        if (Math.hypot(pos.x, pos.z + 135) < 6.0) {
+          return { type: 'enter', label: '🏰 دخول القصر الملكي' };
+        }
+      }
+      return null;
+    },
+
+    enterPalace: function () {
+      if (this.inPalace || !this.scene) return;
+      this.savedOutdoorPos = G.PlayerEntity.pos.clone();
+      this.inPalace = true;
+
+      if (G.UI) G.UI.toast('🏰 جاري تحميل القصر الملكي...');
+
+      // Hide & pause outdoor world so GPU renders ONLY the Palace Interior
+      if (this.outdoorGroup) this.outdoorGroup.visible = false;
+      if (G.WorldTerrain) {
+        if (G.WorldTerrain.waterMesh) G.WorldTerrain.waterMesh.visible = false;
+        Object.keys(G.WorldTerrain.chunks).forEach(function (k) {
+          const ch = G.WorldTerrain.chunks[k];
+          if (ch.mesh) ch.mesh.visible = false;
+          if (ch.propsGroup) ch.propsGroup.visible = false;
+        });
+      }
+      if (G.Entities) {
+        G.Entities.npcs.forEach(function (n) { if (n.rig && n.rig.root) n.rig.root.visible = false; });
+        G.Entities.enemies.forEach(function (e) { if (e.rig && e.rig.root) e.rig.root.visible = false; });
+      }
+
+      const built = buildPalaceInteriorScene(this.scene);
+      this.palaceGroup = built.group;
+      this.palaceColliders = built.colliders;
+
+      G.PlayerEntity.pos.set(0, 0.25, 15.5);
+      G.PlayerEntity.yaw = Math.PI;
+      if (G.PlayerEntity.rig && G.PlayerEntity.rig.root) {
+        G.PlayerEntity.rig.root.position.copy(G.PlayerEntity.pos);
+        G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
+      }
+    },
+
+    exitPalace: function () {
+      if (!this.inPalace || !this.scene) return;
+      this.inPalace = false;
+
+      if (this.palaceGroup) {
+        this.palaceGroup.traverse(function (obj) {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach(function (m) { m.dispose(); });
+            else obj.material.dispose();
+          }
+        });
+        this.scene.remove(this.palaceGroup);
+        this.palaceGroup = null;
+      }
+      this.palaceColliders = [];
+
+      if (this.outdoorGroup) this.outdoorGroup.visible = true;
+      if (G.WorldTerrain) {
+        if (G.WorldTerrain.waterMesh) G.WorldTerrain.waterMesh.visible = true;
+        Object.keys(G.WorldTerrain.chunks).forEach(function (k) {
+          const ch = G.WorldTerrain.chunks[k];
+          if (ch.mesh) ch.mesh.visible = true;
+          if (ch.propsGroup) ch.propsGroup.visible = true;
+        });
+      }
+      if (G.Entities) {
+        G.Entities.npcs.forEach(function (n) { if (n.rig && n.rig.root) n.rig.root.visible = true; });
+        G.Entities.enemies.forEach(function (e) { if (e.rig && e.rig.root) e.rig.root.visible = true; });
+      }
+
+      G.PlayerEntity.pos.set(0, 0.25, -132);
+      G.PlayerEntity.yaw = 0;
+      if (G.UI) G.UI.toast('🌤️ عدت إلى عاصمة الساكورا');
     },
 
     populateChunk: function (cx, cz, size) {
@@ -505,6 +945,7 @@
             const distToCenter = Math.hypot(px - reg.cx, pz - reg.cz);
 
             if (distToCenter < 22 || distToCenter > 198) continue;
+            if (reg.id === 'sakura' && Math.abs(px) < 30 && pz < -124 && pz > -186) continue;
             if (G.WorldTerrain.isOnCityRoad(px, pz, reg)) continue;
             if (reg.id === 'sakura' && Math.abs(pz - G.WorldTerrain.getRiverCenterZ(px)) < 8.5) continue;
 
@@ -575,7 +1016,8 @@
         }
       } else {
         // ULTRA-DENSE WILDERNESS: 240+ Trees + Countryside Villages/Cottages per chunk!
-        const treeSlots = 240;
+        const treeSlots = 105;
+        const placedTrees = [];
         for (let i = 0; i < treeSlots; i++) {
           const r1 = seededRand(baseSeed + i * 17 + 5);
           const r2 = seededRand(baseSeed + i * 31 + 13);
@@ -594,7 +1036,16 @@
             continue;
           }
 
-          const sc = 0.72 + r3 * 0.95;
+          let tooClose = false;
+          for (let pt = 0; pt < placedTrees.length; pt++) {
+            const dx = px - placedTrees[pt][0];
+            const dz = pz - placedTrees[pt][1];
+            if (dx * dx + dz * dz < 42.25) { tooClose = true; break; }
+          }
+          if (tooClose) continue;
+          placedTrees.push([px, pz]);
+
+          const sc = 0.75 + r3 * 0.85;
           dummy.position.set(px, py, pz);
           dummy.rotation.set(0, r1 * Math.PI * 2, 0);
           dummy.scale.setScalar(sc);
@@ -804,6 +1255,10 @@
         }
       }
 
+      if (this.inPalace) {
+        pushList(this.palaceColliders);
+        return;
+      }
       pushList(this.staticColliders);
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
@@ -815,6 +1270,7 @@
     update: function (timeSec, playerPos) {
       this.grassUniformTime.value = timeSec;
       if (playerPos) this.grassUniformPlayer.value.copy(playerPos);
+      if (this.palaceOutdoorMesh && this.palaceOutdoorMesh.userData.emblem) { this.palaceOutdoorMesh.userData.emblem.rotation.y = timeSec * 0.9; }
       if (this.fountain && this.fountain.userData.crystal) {
         this.fountain.userData.crystal.rotation.y = timeSec * 1.2;
         this.fountain.userData.crystal.position.y = 4.4 + Math.sin(timeSec * 2.2) * 0.25;

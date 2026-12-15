@@ -85,6 +85,16 @@
       const btn = document.getElementById('btn-interact');
       const lbl = document.getElementById('interact-label');
 
+      if (G.WorldProps && G.WorldProps.getPalaceDoorAction) {
+        const doorAct = G.WorldProps.getPalaceDoorAction(playerPos);
+        if (doorAct) {
+          currentInteractTarget = { kind: 'palace', data: doorAct };
+          lbl.textContent = doorAct.label;
+          btn.classList.remove('hidden');
+          return;
+        }
+      }
+
       const npc = G.Entities.getNearestNpc(playerPos, 4.4);
       if (npc) {
         currentInteractTarget = { kind: 'npc', data: npc };
@@ -107,7 +117,10 @@
 
     triggerInteract: function () {
       if (!currentInteractTarget) return;
-      if (currentInteractTarget.kind === 'chest') {
+      if (currentInteractTarget.kind === 'palace') {
+        if (currentInteractTarget.data.type === 'enter') G.WorldProps.enterPalace();
+        else G.WorldProps.exitPalace();
+      } else if (currentInteractTarget.kind === 'chest') {
         G.WorldProps.openChest(currentInteractTarget.data);
       } else if (currentInteractTarget.kind === 'npc') {
         const npc = currentInteractTarget.data;

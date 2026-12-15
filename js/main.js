@@ -183,9 +183,11 @@
     const worldDt = (G.Combat && G.Combat.slowMoTimer > 0) ? dt * 0.42 : dt;
     G.PlayerEntity.update(dt, timeSec);
     G.Combat.update(dt);
-    G.WorldTerrain.update(G.PlayerEntity.pos, timeSec);
+    if (!G.WorldProps.inPalace) {
+      G.WorldTerrain.update(G.PlayerEntity.pos, timeSec);
+      G.Entities.update(worldDt, G.PlayerEntity.pos, timeSec);
+    }
     G.WorldProps.update(timeSec, G.PlayerEntity.pos);
-    G.Entities.update(worldDt, G.PlayerEntity.pos, timeSec);
     G.CustomCharLoader.update(dt, camera);
     G.VFX.update(dt);
 
@@ -194,7 +196,7 @@
     if (hudTimer >= 0.08) {
       hudTimer = 0;
       const biomeEl = document.getElementById('hud-biome');
-      if (biomeEl) biomeEl.textContent = biome.name;
+      if (biomeEl) biomeEl.textContent = G.WorldProps.inPalace ? 'القصر الملكي' : biome.name;
       G.UI.updateInteractPrompt(G.PlayerEntity.pos);
       G.UI.updateHUD();
       G.UI.updateMinimap(G.PlayerEntity.pos);
@@ -210,8 +212,14 @@
       G.PlayerEntity.pos.y + 1.8 + Math.sin(pitch) * dist,
       G.PlayerEntity.pos.z + Math.cos(yaw) * Math.cos(pitch) * dist
     );
-    const groundCam = G.WorldTerrain.getHeightAt(targetCamPos.x, targetCamPos.z) + 0.8;
-    if (targetCamPos.y < groundCam) targetCamPos.y = groundCam;
+    if (G.WorldProps.inPalace) {
+      targetCamPos.x = Math.max(-26.5, Math.min(26.5, targetCamPos.x));
+      targetCamPos.z = Math.max(-20.5, Math.min(20.5, targetCamPos.z));
+      targetCamPos.y = Math.max(1.2, Math.min(10.8, targetCamPos.y));
+    } else {
+      const groundCam = G.WorldTerrain.getHeightAt(targetCamPos.x, targetCamPos.z) + 0.8;
+      if (targetCamPos.y < groundCam) targetCamPos.y = groundCam;
+    }
 
     camera.position.lerp(targetCamPos, 0.18);
     camera.lookAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.y + 1.45, G.PlayerEntity.pos.z);
