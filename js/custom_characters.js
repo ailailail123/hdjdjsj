@@ -11,7 +11,7 @@
   G.CUSTOM_CHARACTERS = {
     hero: {
       name: 'البطل',
-      modelUrl: '',   // ضع هنا مسار ملف .vrm أو .glb مثل: 'models/hero.vrm'
+      modelUrl: 'hero.vrm',   // ضع هنا مسار ملف .vrm أو .glb مثل: 'models/hero.vrm'
       imageUrl: '',   // أو مسار صورة .png
       scale: 1.0,
       yOffset: 0
