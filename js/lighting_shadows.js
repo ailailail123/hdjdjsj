@@ -171,24 +171,27 @@
         return gap + grain;
       }, 2.6, 2, 2);
 
-      // 5. High-Res Terrain Micro-Detail Albedo + Normal (512x512)
+      // 5. Realistic Organic Terrain Albedo + High-Relief Normal (512x512 seamless)
       this.cache.terrain = makeCanvasTex(512, function (ctx, s) {
-        ctx.fillStyle = '#dcdcdc';
+        ctx.fillStyle = '#d4d8d2';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 4500; i++) {
-          const px = (i * 53) % s;
-          const py = (i * 97) % s;
-          ctx.fillStyle = i % 3 === 0 ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.11)';
-          ctx.fillRect(px, py, (i % 4) + 2, (i % 4) + 2);
+        // Organic soil & foliage patches
+        for (let i = 0; i < 6500; i++) {
+          const px = (i * 73 + (i % 17) * 19) % s;
+          const py = (i * 137 + (i % 23) * 13) % s;
+          ctx.fillStyle = (i % 3 === 0) ? 'rgba(20,30,20,0.12)' : ((i % 3 === 1) ? 'rgba(255,255,255,0.12)' : 'rgba(90,100,80,0.09)');
+          ctx.fillRect(px, py, 2 + (i % 3), 5 + (i % 6));
         }
-      }, 12, 12);
+      }, 16, 16);
 
-      this.cache.terrainNormal = makeNormalTex(256, function (x, y) {
-        const n1 = Math.sin(x * 0.25) * Math.cos(y * 0.25) * 0.35;
-        const n2 = hash2(Math.floor(x * 0.5), Math.floor(y * 0.5)) * 0.45;
-        const n3 = hash2(x, y) * 0.2;
-        return n1 + n2 + n3;
-      }, 1.85, 12, 12);
+      this.cache.terrainNormal = makeNormalTex(512, function (x, y, s) {
+        const u = (x / s) * Math.PI * 2;
+        const v = (y / s) * Math.PI * 2;
+        const macro = Math.sin(u * 6) * Math.cos(v * 6) * 0.30;
+        const mid = Math.sin(u * 18 + Math.cos(v * 14)) * 0.25;
+        const micro = hash2(Math.floor(x * 0.5), Math.floor(y * 0.5)) * 0.35 + hash2(x, y) * 0.20;
+        return macro + mid + micro;
+      }, 2.6, 16, 16);
 
       // 5b. Seamless Procedural Water Normal Map (512x512) for THREE.Water
       this.cache.waterNormal = makeNormalTex(512, function (x, y, s) {

@@ -137,36 +137,66 @@
       roughness: 0.3
     });
 
-    // 3. Shared Multi-Blade Grass Clump Asset (3 crossed blades per instance!)
-    const b1 = new THREE.ConeGeometry(0.11, 0.72, 3);
-    b1.translate(0, 0.36, 0);
-    const b2 = new THREE.ConeGeometry(0.10, 0.64, 3);
-    b2.rotateZ(0.22);
-    b2.rotateY(2.1);
-    b2.translate(0.09, 0.32, 0.05);
-    const b3 = new THREE.ConeGeometry(0.10, 0.60, 3);
-    b3.rotateZ(-0.20);
-    b3.rotateY(4.2);
-    b3.translate(-0.08, 0.30, -0.06);
-    const grassGeo = mergeGeos([b1, b2, b3]);
-    b1.dispose(); b2.dispose(); b3.dispose();
+    // 3. Realistic Curved Tapered Grass Clump (4 arched multi-segment blades)
+    function makeCurvedBlade(h, w, bend, rotY, offX, offZ) {
+      const g = new THREE.PlaneGeometry(w, h, 1, 3);
+      g.translate(0, h * 0.5, 0);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const t = y / h;
+        pos.setX(i, pos.getX(i) * (1.0 - t * 0.88));
+        pos.setZ(i, pos.getZ(i) + t * t * bend);
+      }
+      g.rotateY(rotY);
+      g.translate(offX, 0, offZ);
+      g.computeVertexNormals();
+      return g;
+    }
+    const gb1 = makeCurvedBlade(0.82, 0.14, 0.22, 0.2, 0.0, 0.0);
+    const gb2 = makeCurvedBlade(0.72, 0.13, 0.24, 1.8, 0.08, 0.05);
+    const gb3 = makeCurvedBlade(0.68, 0.13, 0.20, 3.4, -0.07, 0.04);
+    const gb4 = makeCurvedBlade(0.76, 0.12, 0.26, 4.9, 0.02, -0.08);
+    const grassGeo = mergeGeos([gb1, gb2, gb3, gb4]);
+    gb1.dispose(); gb2.dispose(); gb3.dispose(); gb4.dispose();
 
     const grassMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.88,
+      roughness: 0.82,
       metalness: 0.02,
-      envMapIntensity: 0.20
+      envMapIntensity: 0.22,
+      side: THREE.DoubleSide
     });
     grassMat.onBeforeCompile = function (shader) {
       shader.uniforms.uWindTime = windTimeUniform;
-      shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
+      shader.uniforms.uPlayerPos = G.WorldProps.grassUniformPlayer;
+      shader.vertexShader = 'uniform float uWindTime;\nuniform vec3 uPlayerPos;\nvarying float vGrassH;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-         float gPhase = instanceMatrix[3][0] * 0.42 + instanceMatrix[3][2] * 0.38;
-         float gSway = sin(uWindTime * 2.8 + position.y * 2.2 + gPhase) * 0.22 * position.y;
+         vGrassH = clamp(position.y / 0.82, 0.0, 1.0);
+         vec2 wXZ = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+         float gPhase = wXZ.x * 0.42 + wXZ.y * 0.38;
+         float gust = sin(uWindTime * 1.4 + wXZ.x * 0.08 + wXZ.y * 0.06) * 0.5 + 0.5;
+         float gSway = sin(uWindTime * 2.9 + position.y * 2.0 + gPhase) * (0.16 + gust * 0.16) * vGrassH;
          transformed.x += gSway;
-         transformed.z += cos(uWindTime * 2.1 + gPhase) * 0.10 * position.y;`
+         transformed.z += cos(uWindTime * 2.2 + gPhase) * 0.12 * vGrassH;
+
+         vec2 toGrass = wXZ - uPlayerPos.xz;
+         float pDist = length(toGrass);
+         if (pDist < 1.65 && pDist > 0.01) {
+           float push = (1.0 - pDist / 1.65) * 0.55 * vGrassH;
+           vec2 dir = normalize(toGrass);
+           transformed.x += dir.x * push;
+           transformed.z += dir.y * push;
+           transformed.y -= push * 0.25;
+         }`
+      );
+      shader.fragmentShader = 'varying float vGrassH;\n' + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         diffuseColor.rgb *= mix(0.42, 1.24, pow(vGrassH, 0.75));`
       );
     };
 
@@ -403,6 +433,7 @@
     chests: [],
     fountain: null,
     grassUniformTime: { value: 0 },
+    grassUniformPlayer: { value: new THREE.Vector3(0, 0, 0) },
     bridges: [0, -28, 28],
 
     getWalkableHeightAt: function (x, z) {
@@ -710,6 +741,7 @@
 
     update: function (timeSec, playerPos) {
       this.grassUniformTime.value = timeSec;
+      if (playerPos) this.grassUniformPlayer.value.copy(playerPos);
       if (this.fountain && this.fountain.userData.crystal) {
         this.fountain.userData.crystal.rotation.y = timeSec * 1.2;
         this.fountain.userData.crystal.position.y = 4.4 + Math.sin(timeSec * 2.2) * 0.25;

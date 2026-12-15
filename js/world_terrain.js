@@ -272,11 +272,47 @@
         vertexColors: true,
         map: G.Textures ? G.Textures.get('terrain') : null,
         normalMap: G.Textures ? G.Textures.get('terrainNormal') : null,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughness: 0.92,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughness: 0.90,
         metalness: 0.02,
         envMapIntensity: 0.22
       });
+      mat.onBeforeCompile = function (shader) {
+        shader.vertexShader = 'varying vec3 vTerrainWPos;\nvarying vec3 vTerrainWNorm;\n' + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+           vec4 twp = modelMatrix * vec4(transformed, 1.0);
+           vTerrainWPos = twp.xyz;
+           vTerrainWNorm = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+        shader.fragmentShader = [
+          'varying vec3 vTerrainWPos;',
+          'varying vec3 vTerrainWNorm;',
+          'float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+          'float tNoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(tHash(i), tHash(i+vec2(1.0,0.0)), f.x), mix(tHash(i+vec2(0.0,1.0)), tHash(i+vec2(1.0,1.0)), f.x), f.y); }'
+        ].join('\n') + '\n' + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           float nMacro = tNoise(vTerrainWPos.xz * 0.045);
+           float nMid = tNoise(vTerrainWPos.xz * 0.28);
+           float nFine = tNoise(vTerrainWPos.xz * 1.45);
+           float orgShade = 0.80 + nMacro * 0.24 + nMid * 0.10 + (nFine - 0.5) * 0.08;
+           diffuseColor.rgb *= orgShade;
+
+           // Steep cliff & mountain rock strata blending
+           float slope = 1.0 - clamp(vTerrainWNorm.y, 0.0, 1.0);
+           float rockMask = smoothstep(0.14, 0.36, slope);
+           float strata = sin(vTerrainWPos.y * 2.6 + nMid * 3.0) * 0.5 + 0.5;
+           vec3 rockCol = mix(vec3(0.24, 0.23, 0.22), vec3(0.42, 0.40, 0.38), strata * 0.6 + nFine * 0.4);
+           diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockMask * 0.88);
+
+           // Wet shoreline darkening near water level (-0.85m)
+           float wetMask = 1.0 - smoothstep(-0.95, -0.20, vTerrainWPos.y);
+           diffuseColor.rgb *= mix(1.0, 0.58, wetMask);`
+        );
+      };
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(worldOffsetX, 0, worldOffsetZ);
