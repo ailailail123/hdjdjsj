@@ -76,6 +76,7 @@
         const bound = G.CONFIG.WORLD_HALF_SIZE - 15;
         this.pos.x = Math.max(-bound, Math.min(bound, this.pos.x + moveDirX * spd * dt));
         this.pos.z = Math.max(-bound, Math.min(bound, this.pos.z + moveDirZ * spd * dt));
+        if (G.WorldProps && G.WorldProps.resolveCollision) G.WorldProps.resolveCollision(this.pos, 0.48);
         this.yaw = Math.atan2(moveDirX, moveDirZ);
         this.rig.root.rotation.y = this.yaw;
 
@@ -138,7 +139,7 @@
     const preset = G.CONFIG.QUALITY_PRESETS[qualityKey] || G.CONFIG.QUALITY_PRESETS.medium;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
     renderer.shadowMap.enabled = preset.shadows;
-    if (bloomPass) bloomPass.enabled = (qualityKey !== 'low');
+    if (bloomPass) bloomPass.enabled = (qualityKey === 'high');
     if (composer) composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
     if (G.Lighting) G.Lighting.applyQuality(qualityKey);
   };
@@ -215,7 +216,7 @@
     camera.position.lerp(targetCamPos, 0.18);
     camera.lookAt(G.PlayerEntity.pos.x, G.PlayerEntity.pos.y + 1.45, G.PlayerEntity.pos.z);
 
-    if (composer && G.state.quality !== 'low') {
+    if (composer && G.state.quality === 'high') {
       composer.render();
     } else {
       renderer.render(scene, camera);
@@ -285,7 +286,7 @@
             0.30,
             0.94
           );
-          bloomPass.enabled = (G.state.quality !== 'low');
+          bloomPass.enabled = (G.state.quality === 'high');
           composer.addPass(bloomPass);
 
           if (THREE.ShaderPass) {

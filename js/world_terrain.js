@@ -95,8 +95,8 @@
       if (typeof THREE.Water !== 'undefined' && waterNormals) {
         const waterGeo = new THREE.PlaneGeometry(520, 520);
         this.waterMesh = new THREE.Water(waterGeo, {
-          textureWidth: 512,
-          textureHeight: 512,
+          textureWidth: 256,
+          textureHeight: 256,
           waterNormals: waterNormals,
           alpha: 0.92,
           sunDirection: new THREE.Vector3(0.45, 0.75, 0.35),
@@ -105,6 +105,13 @@
           distortionScale: 2.8,
           fog: scene.fog !== undefined
         });
+        const origOnBeforeRender = this.waterMesh.onBeforeRender;
+        let waterFrame = 0;
+        this.waterMesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+          waterFrame++;
+          if (waterFrame % 3 !== 1) return;
+          if (origOnBeforeRender) origOnBeforeRender.call(this, renderer, scene, camera, geometry, material, group);
+        };
         this.waterMesh.rotation.x = -Math.PI / 2;
         this.waterMesh.position.y = -0.85;
         scene.add(this.waterMesh);

@@ -6,7 +6,7 @@
     STORAGE_KEY: 'aetheria_sky_shards_save_v2',
     WORLD_HALF_SIZE: 1200, // 2400m x 2400m fixed Erangel-scale continent
     CHUNK_SIZE: 80,
-    CHUNK_SEGMENTS: 36,
+    CHUNK_SEGMENTS: 24,
     VIEW_RADIUS: 2,
     GRAVITY: -26,
     PLAYER_SPEED: 12.5,
@@ -19,7 +19,7 @@
     QUALITY_PRESETS: {
       high: {
         label: 'عالية (أفضل ظلال وتفاصيل)',
-        pixelRatioCap: 2,
+        pixelRatioCap: 1.5,
         shadowMapSize: 2048,
         shadows: true,
         particleMultiplier: 1.0,
@@ -27,7 +27,7 @@
       },
       medium: {
         label: 'متوسطة (توازن مثالي للآيباد والأندرويد)',
-        pixelRatioCap: 1.5,
+        pixelRatioCap: 1.25,
         shadowMapSize: 1024,
         shadows: true,
         particleMultiplier: 0.7,

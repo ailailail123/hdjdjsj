@@ -59,7 +59,7 @@
       [0.1, 4.3, -0.2, 0.95]
     ];
     const puffGeos = puffSpecs.map(function (p) {
-      const pg = new THREE.DodecahedronGeometry(p[3], 1);
+      const pg = new THREE.DodecahedronGeometry(p[3], 0);
       pg.translate(p[0], p[1], p[2]);
       return pg;
     });
@@ -139,7 +139,7 @@
 
     // 3. Realistic Curved Tapered Grass Clump (4 arched multi-segment blades)
     function makeCurvedBlade(h, w, bend, rotY, offX, offZ) {
-      const g = new THREE.PlaneGeometry(w, h, 1, 3);
+      const g = new THREE.PlaneGeometry(w, h, 1, 2);
       g.translate(0, h * 0.5, 0);
       const pos = g.attributes.position;
       for (let i = 0; i < pos.count; i++) {
@@ -153,12 +153,10 @@
       g.computeVertexNormals();
       return g;
     }
-    const gb1 = makeCurvedBlade(0.82, 0.14, 0.22, 0.2, 0.0, 0.0);
-    const gb2 = makeCurvedBlade(0.72, 0.13, 0.24, 1.8, 0.08, 0.05);
-    const gb3 = makeCurvedBlade(0.68, 0.13, 0.20, 3.4, -0.07, 0.04);
-    const gb4 = makeCurvedBlade(0.76, 0.12, 0.26, 4.9, 0.02, -0.08);
-    const grassGeo = mergeGeos([gb1, gb2, gb3, gb4]);
-    gb1.dispose(); gb2.dispose(); gb3.dispose(); gb4.dispose();
+    const gb1 = makeCurvedBlade(0.80, 0.16, 0.22, 0.3, 0.0, 0.0);
+    const gb2 = makeCurvedBlade(0.72, 0.15, 0.24, 2.2, 0.07, 0.04);
+    const grassGeo = mergeGeos([gb1, gb2]);
+    gb1.dispose(); gb2.dispose();
 
     const grassMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -184,12 +182,16 @@
 
          vec2 toGrass = wXZ - uPlayerPos.xz;
          float pDist = length(toGrass);
-         if (pDist < 1.65 && pDist > 0.01) {
-           float push = (1.0 - pDist / 1.65) * 0.55 * vGrassH;
-           vec2 dir = normalize(toGrass);
-           transformed.x += dir.x * push;
-           transformed.z += dir.y * push;
-           transformed.y -= push * 0.25;
+         if (pDist > 72.0) {
+           transformed *= 0.0;
+         } else {
+           if (pDist < 1.65 && pDist > 0.01) {
+             float push = (1.0 - pDist / 1.65) * 0.55 * vGrassH;
+             vec2 dir = normalize(toGrass);
+             transformed.x += dir.x * push;
+             transformed.z += dir.y * push;
+             transformed.y -= push * 0.25;
+           }
          }`
       );
       shader.fragmentShader = 'varying float vGrassH;\n' + shader.fragmentShader;
@@ -431,6 +433,8 @@
   G.WorldProps = {
     scene: null,
     chests: [],
+    colliders: {},
+    staticColliders: [{ type: 'circle', x: 0, z: 0, r: 5.0 }, { type: 'circle', x: -2.4, z: -22, r: 0.55 }, { type: 'circle', x: 2.4, z: -22, r: 0.55 }],
     fountain: null,
     grassUniformTime: { value: 0 },
     grassUniformPlayer: { value: new THREE.Vector3(0, 0, 0) },
@@ -483,6 +487,8 @@
       const houseTransforms = [];
       const houseRoofColors = [];
       const houseWallColors = [];
+      const chunkCols = [];
+      const chunkKey = cx + ',' + cz;
 
       const dummy = new THREE.Object3D();
       const tmpColor = new THREE.Color();
@@ -512,23 +518,28 @@
               dummy.scale.setScalar(sc);
               dummy.updateMatrix();
               treeTransforms.push(dummy.matrix.clone());
+              chunkCols.push({ type: 'circle', x: px, z: pz, r: 0.42 * sc });
               tmpColor.setHex(reg.treeColor).offsetHSL((r1 - 0.5) * 0.04, 0, (r2 - 0.5) * 0.08);
               treeColors.push(tmpColor.clone());
             } else if (r > 0.66 && idx % 5 === 0) {
               const stall = createMarketStall(reg.roofColor);
               stall.position.set(px, 0.25, pz);
-              stall.rotation.y = Math.floor(r * 4) * (Math.PI / 2);
+              const sRot = Math.floor(r * 4) * (Math.PI / 2);
+              stall.rotation.y = sRot;
+              chunkCols.push({ type: 'box', x: px, z: pz, hw: 1.7, hd: 0.85, cos: Math.cos(sRot), sin: Math.sin(sRot) });
               group.add(stall);
             } else {
               // Dense multi-story anime houses
               const w = 3.8 + r1 * 3.0;
               const h = 3.4 + r * 5.2;
               const d = 3.8 + r2 * 2.8;
+              const hRot = Math.atan2(reg.cx - px, reg.cz - pz);
               dummy.position.set(px, 0.25, pz);
-              dummy.rotation.set(0, Math.atan2(reg.cx - px, reg.cz - pz), 0);
+              dummy.rotation.set(0, hRot, 0);
               dummy.scale.set(w, h, d);
               dummy.updateMatrix();
               houseTransforms.push(dummy.matrix.clone());
+              chunkCols.push({ type: 'box', x: px, z: pz, hw: w * 0.5, hd: d * 0.5, cos: Math.cos(hRot), sin: Math.sin(hRot) });
               tmpColor.setHex(reg.roofColor).offsetHSL((r1 - 0.5) * 0.05, 0, (r2 - 0.5) * 0.1);
               houseRoofColors.push(tmpColor.clone());
               tmpColor.setHex(reg.wallColor).offsetHSL(0, 0, (r1 - 0.5) * 0.06);
@@ -554,9 +565,11 @@
             const lz = wz - reg.cz;
             if (Math.abs(lx) < 10 || Math.abs(lz) < 10) continue;
             const seg = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 2.4), assets.wallMat);
+            const wRot = Math.atan2(lx, lz);
             seg.position.set(wx, 3.2, wz);
-            seg.rotation.y = Math.atan2(lx, lz);
+            seg.rotation.y = wRot;
             seg.castShadow = true;
+            chunkCols.push({ type: 'box', x: wx, z: wz, hw: 8.0, hd: 1.2, cos: Math.cos(wRot), sin: Math.sin(wRot) });
             group.add(seg);
           }
         }
@@ -587,6 +600,7 @@
           dummy.scale.setScalar(sc);
           dummy.updateMatrix();
           treeTransforms.push(dummy.matrix.clone());
+          chunkCols.push({ type: 'circle', x: px, z: pz, r: 0.42 * sc });
           tmpColor.setHex(biome.region.treeColor).offsetHSL((r1 - 0.5) * 0.05, 0, (r2 - 0.5) * 0.12);
           treeColors.push(tmpColor.clone());
         }
@@ -601,11 +615,15 @@
           if (py < 0.0) continue;
 
           const biome = G.WorldTerrain.getBiomeAt(px, pz);
+          const cw = 4.2 + r1 * 2.2;
+          const cd = 4.0 + r2 * 2.0;
+          const cRot = r1 * Math.PI * 2;
           dummy.position.set(px, py - 0.1, pz);
-          dummy.rotation.set(0, r1 * Math.PI * 2, 0);
-          dummy.scale.set(4.2 + r1 * 2.2, 3.2 + r2 * 2.4, 4.0 + r2 * 2.0);
+          dummy.rotation.set(0, cRot, 0);
+          dummy.scale.set(cw, 3.2 + r2 * 2.4, cd);
           dummy.updateMatrix();
           houseTransforms.push(dummy.matrix.clone());
+          chunkCols.push({ type: 'box', x: px, z: pz, hw: cw * 0.5, hd: cd * 0.5, cos: Math.cos(cRot), sin: Math.sin(cRot) });
           tmpColor.setHex(biome.region.roofColor);
           houseRoofColors.push(tmpColor.clone());
           tmpColor.setHex(biome.region.wallColor);
@@ -646,8 +664,8 @@
         const tCount = treeTransforms.length;
         const trunkInst = new THREE.InstancedMesh(assets.trunkGeo, assets.trunkMat, tCount);
         const canopyInst = new THREE.InstancedMesh(assets.canopyGeo, assets.canopyMat, tCount);
-        trunkInst.castShadow = true;
-        canopyInst.castShadow = true;
+        trunkInst.castShadow = false;
+        canopyInst.castShadow = false;
         canopyInst.receiveShadow = true;
         trunkInst.userData.sharedAsset = true;
         canopyInst.userData.sharedAsset = true;
@@ -671,7 +689,7 @@
         const winInst = new THREE.InstancedMesh(assets.winGeo, assets.houseWinMat, hCount);
         bodyInst.castShadow = true;
         bodyInst.receiveShadow = true;
-        roofInst.castShadow = true;
+        roofInst.castShadow = false;
         roofInst.receiveShadow = true;
         bodyInst.userData.sharedAsset = true;
         roofInst.userData.sharedAsset = true;
@@ -693,7 +711,7 @@
       }
 
       // ULTRA-DENSE GPU-ANIMATED GRASS ON EVERY CHUNK (1,600 clumps = 4,800 blades/chunk!)
-      const grassMax = inCityZone ? 900 : 1650;
+      const grassMax = inCityZone ? 280 : 540;
       const grassInst = new THREE.InstancedMesh(assets.grassGeo, assets.grassMat, grassMax);
       grassInst.receiveShadow = true;
       grassInst.userData.sharedAsset = true;
@@ -729,14 +747,69 @@
       if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
       group.add(grassInst);
 
+      this.colliders[chunkKey] = chunkCols;
       this.scene.add(group);
       return group;
     },
 
     removeChunkChests: function (chunkKey) {
+      delete this.colliders[chunkKey];
       this.chests = this.chests.filter(function (ch) {
         return ch.chunkKey !== chunkKey;
       });
+    },
+
+    resolveCollision: function (pos, radius) {
+      const r = radius || 0.48;
+      const size = G.CONFIG.CHUNK_SIZE;
+      const pcx = Math.round(pos.x / size);
+      const pcz = Math.round(pos.z / size);
+
+      function pushList(list) {
+        if (!list) return;
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          if (c.type === 'circle') {
+            const dx = pos.x - c.x;
+            const dz = pos.z - c.z;
+            const minD = c.r + r;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < minD * minD && dSq > 0.00001) {
+              const d = Math.sqrt(dSq);
+              const push = (minD - d) / d;
+              pos.x += dx * push;
+              pos.z += dz * push;
+            }
+          } else {
+            const dx = pos.x - c.x;
+            const dz = pos.z - c.z;
+            // Transform into OBB local space
+            const lx = dx * c.cos - dz * c.sin;
+            const lz = dx * c.sin + dz * c.cos;
+            const ex = c.hw + r;
+            const ez = c.hd + r;
+            if (Math.abs(lx) < ex && Math.abs(lz) < ez) {
+              const ox = ex - Math.abs(lx);
+              const oz = ez - Math.abs(lz);
+              let plx = 0, plz = 0;
+              if (ox < oz) {
+                plx = lx >= 0 ? ox : -ox;
+              } else {
+                plz = lz >= 0 ? oz : -oz;
+              }
+              pos.x += plx * c.cos + plz * c.sin;
+              pos.z += -plx * c.sin + plz * c.cos;
+            }
+          }
+        }
+      }
+
+      pushList(this.staticColliders);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          pushList(this.colliders[(pcx + dx) + ',' + (pcz + dz)]);
+        }
+      }
     },
 
     update: function (timeSec, playerPos) {
