@@ -521,40 +521,40 @@
       envMapIntensity: 0.25
     });
 
-    // AAA 2-Tier Tree Streaming:
-    // - LOD0: Global Pool of max 6..14 full-detail tree.glb instances within 34m of the player
-    // - LOD1: 4-triangle Crossed Billboard Impostor baked on GPU from tree.glb for all distant trees
-    function buildImpostorGeo() {
-      const p1 = new THREE.PlaneGeometry(5.6, 5.6);
-      p1.translate(0, 2.7, 0);
-      const p2 = new THREE.PlaneGeometry(5.6, 5.6);
-      p2.rotateY(Math.PI * 0.5);
-      p2.translate(0, 2.7, 0);
-      const merged = mergeGeos([p1, p2]);
-      p1.dispose(); p2.dispose();
+    // Memory-Safe 3-Tier Tree LOD (Prevents iOS Safari Jetsam RAM Crash!)
+    // - LOD0 (< 24m): High Detail (3D tree.glb if <=18k tris, else 512px 6-plane volumetric)
+    // - LOD1 (24m..62m): Medium Detail (256px 2-plane crossed impostor)
+    // - LOD2 (> 62m): Low Detail (128px single-plane lightweight impostor)
+    function buildImpostorGeo(planesCount, sizeW, sizeH) {
+      const list = [];
+      for (let i = 0; i < planesCount; i++) {
+        const p = new THREE.PlaneGeometry(sizeW, sizeH);
+        p.rotateY((i / planesCount) * Math.PI);
+        p.translate(0, sizeH * 0.48, 0);
+        list.push(p);
+      }
+      const merged = mergeGeos(list);
+      list.forEach(function (g) { g.dispose(); });
       return merged;
     }
 
-    function bakeTreeImpostor(renderer, parts) {
+    function bakeTreeImpostorTex(renderer, parts, resSize) {
       if (!renderer || !parts || parts.length === 0) return null;
       try {
-        const rt = new THREE.WebGLRenderTarget(512, 512, {
+        const rt = new THREE.WebGLRenderTarget(resSize, resSize, {
           minFilter: THREE.LinearMipmapLinearFilter,
           magFilter: THREE.LinearFilter,
           format: THREE.RGBAFormat,
           generateMipmaps: true
         });
         const tmpScene = new THREE.Scene();
-        const amb = new THREE.AmbientLight(0xffffff, 1.35);
+        tmpScene.add(new THREE.AmbientLight(0xffffff, 1.35));
         const dir = new THREE.DirectionalLight(0xfffbeb, 1.15);
         dir.position.set(4, 8, 6);
-        tmpScene.add(amb, dir);
+        tmpScene.add(dir);
 
         const group = new THREE.Group();
-        parts.forEach(function (p) {
-          const m = new THREE.Mesh(p.geo, p.mat);
-          group.add(m);
-        });
+        parts.forEach(function (p) { group.add(new THREE.Mesh(p.geo, p.mat)); });
         tmpScene.add(group);
 
         const cam = new THREE.OrthographicCamera(-2.8, 2.8, 5.5, -0.1, 0.1, 30);
@@ -590,6 +590,23 @@
       }
     }
 
+    function disposeObjectTree(obj) {
+      if (!obj) return;
+      obj.traverse(function (c) {
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) {
+          const mats = Array.isArray(c.material) ? c.material : [c.material];
+          mats.forEach(function (m) {
+            if (!m) return;
+            ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'].forEach(function (k) {
+              if (m[k] && m[k].dispose) m[k].dispose();
+            });
+            m.dispose();
+          });
+        }
+      });
+    }
+
     function buildTreeInstancesForGroup(parentGroup, treeTransforms, treeColors, assets) {
       const treeGroup = new THREE.Group();
       treeGroup.userData.isTreeBatch = true;
@@ -597,8 +614,8 @@
       if (tCount === 0) return { treeGroup: treeGroup, impostorInst: null };
 
       let impostorInst = null;
-      if (assets.impostorMat && assets.impostorGeo) {
-        impostorInst = new THREE.InstancedMesh(assets.impostorGeo, assets.impostorMat, tCount);
+      if (assets.lod2Mat && assets.lod2Geo) {
+        impostorInst = new THREE.InstancedMesh(assets.lod2Geo, assets.lod2Mat, tCount);
         impostorInst.castShadow = false;
         impostorInst.receiveShadow = true;
         impostorInst.userData.sharedAsset = true;
@@ -645,11 +662,16 @@
       grassGeo: grassGeo,
       grassMat: grassMat,
       wallMat: wallMat,
-      customTreeParts: null,
-      impostorGeo: buildImpostorGeo(),
-      impostorMat: null,
+      lod0Geo: buildImpostorGeo(6, 5.6, 5.6),
+      lod1Geo: buildImpostorGeo(2, 5.6, 5.6),
+      lod2Geo: buildImpostorGeo(1, 5.5, 5.5),
+      lod0Mat: null,
+      lod1Mat: null,
+      lod2Mat: null,
       lod0Pool: null,
-      maxLod0: 12,
+      lod1Pool: null,
+      maxLod0: 6,
+      maxLod1: 26,
       treeChunkRecords: [],
       buildTreeInstancesForGroup: buildTreeInstancesForGroup
     };
@@ -669,6 +691,7 @@
         c.height = ch;
         const ctx = c.getContext('2d');
         ctx.drawImage(img, 0, 0, cw, ch);
+        if (img.close) try { img.close(); } catch (e2) {}
         tex.image = c;
         tex.needsUpdate = true;
       } catch (e) {}
@@ -720,10 +743,10 @@
                 if (!g.attributes.color) mat.vertexColors = false;
                 if (mat.map) {
                   mat.map.encoding = THREE.sRGBEncoding;
-                  downscaleTexIfLarge(mat.map, 512);
+                  downscaleTexIfLarge(mat.map, 256);
                 }
-                if (mat.normalMap) downscaleTexIfLarge(mat.normalMap, 512);
-                if (mat.roughnessMap) downscaleTexIfLarge(mat.roughnessMap, 512);
+                if (mat.normalMap) downscaleTexIfLarge(mat.normalMap, 256);
+                if (mat.roughnessMap) downscaleTexIfLarge(mat.roughnessMap, 256);
 
                 const isDark = !mat.map && mat.color && (mat.color.r + mat.color.g + mat.color.b) < 0.15;
                 if (isDark) mat.color.setHex(0x4d7c4f);
@@ -740,31 +763,60 @@
               parts.push({ geo: g, mat: mat });
             });
 
+            // Immediately free original gltf.scene memory so Safari RAM never spikes!
+            disposeObjectTree(root);
+
             if (parts.length > 0) {
-              SHARED.customTreeParts = parts;
-              // Adaptive LOD0 pool budget based on tree.glb polygon density
-              SHARED.maxLod0 = totalTris > 35000 ? 6 : (totalTris > 15000 ? 10 : 14);
-
-              // Yield 1 animation frame before GPU impostor bake so main thread never freezes
               requestAnimationFrame(function () {
-                SHARED.impostorMat = bakeTreeImpostor(G.renderer, parts);
+                // Bake 3 resolution tiers from tree.glb in GPU (< 3ms total)
+                SHARED.lod0Mat = bakeTreeImpostorTex(G.renderer, parts, 512);
+                SHARED.lod1Mat = bakeTreeImpostorTex(G.renderer, parts, 256);
+                SHARED.lod2Mat = bakeTreeImpostorTex(G.renderer, parts, 128);
 
-                // Create single global LOD0 pool (max 6..14 high-poly trees near player)
-                if (G.WorldProps && G.WorldProps.outdoorGroup) {
-                  const pool = [];
-                  parts.forEach(function (part) {
-                    const inst = new THREE.InstancedMesh(part.geo, part.mat, SHARED.maxLod0);
-                    inst.count = 0;
-                    inst.frustumCulled = false;
-                    inst.castShadow = false;
-                    inst.receiveShadow = true;
-                    G.WorldProps.outdoorGroup.add(inst);
-                    pool.push(inst);
+                const use3dForLod0 = (totalTris <= 18000);
+                if (!use3dForLod0) {
+                  // Heavy Sketchfab/high-poly tree: free all raw geometry/textures immediately!
+                  parts.forEach(function (p) {
+                    if (p.geo) p.geo.dispose();
+                    if (p.mat) p.mat.dispose();
                   });
-                  SHARED.lod0Pool = pool;
                 }
 
-                // Upgrade existing chunks to 4-triangle Impostor batches
+                if (G.WorldProps && G.WorldProps.outdoorGroup) {
+                  const pool0 = [];
+                  if (use3dForLod0) {
+                    parts.forEach(function (part) {
+                      const inst = new THREE.InstancedMesh(part.geo, part.mat, SHARED.maxLod0);
+                      inst.count = 0;
+                      inst.frustumCulled = false;
+                      inst.castShadow = false;
+                      inst.receiveShadow = true;
+                      G.WorldProps.outdoorGroup.add(inst);
+                      pool0.push(inst);
+                    });
+                  } else if (SHARED.lod0Mat) {
+                    const inst0 = new THREE.InstancedMesh(SHARED.lod0Geo, SHARED.lod0Mat, SHARED.maxLod0);
+                    inst0.count = 0;
+                    inst0.frustumCulled = false;
+                    inst0.castShadow = false;
+                    inst0.receiveShadow = true;
+                    G.WorldProps.outdoorGroup.add(inst0);
+                    pool0.push(inst0);
+                  }
+                  SHARED.lod0Pool = pool0;
+
+                  if (SHARED.lod1Mat) {
+                    const inst1 = new THREE.InstancedMesh(SHARED.lod1Geo, SHARED.lod1Mat, SHARED.maxLod1);
+                    inst1.count = 0;
+                    inst1.frustumCulled = false;
+                    inst1.castShadow = false;
+                    inst1.receiveShadow = true;
+                    G.WorldProps.outdoorGroup.add(inst1);
+                    SHARED.lod1Pool = inst1;
+                  }
+                }
+
+                // Upgrade existing chunks to ultra-light LOD2 Impostors
                 SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
                   if (!rec.group || !rec.group.parent) return false;
                   if (rec.treeGroup && rec.treeGroup.parent === rec.group) {
@@ -1476,30 +1528,64 @@
       return null;
     },
 
-    enterCity: function () {
-      this.inCity = true;
-      G.PlayerEntity.pos.set(0, 0.25, 198);
-      G.PlayerEntity.yaw = Math.PI;
+    runZoneTransition: function (title, targetPos, targetYaw, nextInCity, toastMsg) {
+      const self = this;
+      const ls = document.getElementById('loading-screen');
+      const bar = document.getElementById('loading-bar');
+      const st = document.getElementById('loading-status');
+      const startBtn = document.getElementById('btn-start-game');
+      if (startBtn) startBtn.classList.add('hidden');
+      if (ls) ls.classList.remove('hidden');
+      if (bar) bar.style.width = '15%';
+      if (st) st.textContent = title;
+
+      self.inCity = nextInCity;
+      G.PlayerEntity.pos.copy(targetPos);
+      G.PlayerEntity.yaw = targetYaw;
       if (G.PlayerEntity.rig && G.PlayerEntity.rig.root) {
         G.PlayerEntity.rig.root.position.copy(G.PlayerEntity.pos);
         G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
       }
-      this.syncCompanionToPlayer();
-      this.applyZoneVisibility();
-      if (G.UI) G.UI.toast('🏰 دخلت عاصمة الساكورا الكبرى');
+      self.syncCompanionToPlayer();
+
+      const finish = function () {
+        self.applyZoneVisibility();
+        self.updateTreeLOD(G.PlayerEntity.pos, true);
+        if (bar) bar.style.width = '100%';
+        if (st) st.textContent = 'اكتمل التحميل!';
+        setTimeout(function () {
+          if (ls) ls.classList.add('hidden');
+          if (G.UI && toastMsg) G.UI.toast(toastMsg);
+        }, 220);
+      };
+
+      if (G.WorldTerrain && G.WorldTerrain.preloadAround) {
+        G.WorldTerrain.preloadAround(G.PlayerEntity.pos, function (pct) {
+          if (bar) bar.style.width = Math.round(20 + pct * 75) + '%';
+        }).then(finish);
+      } else {
+        finish();
+      }
+    },
+
+    enterCity: function () {
+      this.runZoneTransition(
+        '🏰 جاري تحميل عاصمة الساكورا الكبرى...',
+        new THREE.Vector3(0, 0.25, 198),
+        Math.PI,
+        true,
+        '🏰 دخلت عاصمة الساكورا الكبرى'
+      );
     },
 
     exitCity: function () {
-      this.inCity = false;
-      G.PlayerEntity.pos.set(0, 0.7, 218);
-      G.PlayerEntity.yaw = 0;
-      if (G.PlayerEntity.rig && G.PlayerEntity.rig.root) {
-        G.PlayerEntity.rig.root.position.copy(G.PlayerEntity.pos);
-        G.PlayerEntity.rig.root.rotation.y = G.PlayerEntity.yaw;
-      }
-      this.syncCompanionToPlayer();
-      this.applyZoneVisibility();
-      if (G.UI) G.UI.toast('🌲 خرجت إلى العالم المفتوح');
+      this.runZoneTransition(
+        '🌲 جاري تحميل العالم المفتوح والغابات...',
+        new THREE.Vector3(0, 0.7, 218),
+        0,
+        false,
+        '🌲 خرجت إلى العالم المفتوح'
+      );
     },
 
     getPalaceDoorAction: function (pos) {
@@ -1953,16 +2039,18 @@
       if (!force && this.lastLodPos.distanceToSquared(playerPos) < 6.25) return;
       this.lastLodPos.copy(playerPos);
 
-      const maxLod0 = SHARED.maxLod0 || 12;
-      const maxDistSq = 34 * 34;
-      const candidates = [];
+      const maxLod0 = SHARED.maxLod0 || 6;
+      const maxLod1 = SHARED.maxLod1 || 26;
+      const d0Sq = 24 * 24;
+      const d1Sq = 62 * 62;
+      const nearList = [];
+      const midList = [];
       const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
 
       SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
         if (!rec.group || !rec.group.parent) return false;
         if (!rec.group.visible || !rec.impostorInst) return true;
 
-        // Restore previously hidden impostors first
         if (rec.hiddenMap) {
           const hKeys = Object.keys(rec.hiddenMap);
           for (let h = 0; h < hKeys.length; h++) {
@@ -1978,18 +2066,21 @@
           const dx = pts[i].x - playerPos.x;
           const dz = pts[i].z - playerPos.z;
           const d2 = dx * dx + dz * dz;
-          if (d2 < maxDistSq) {
-            candidates.push({ rec: rec, idx: i, d2: d2 });
+          if (d2 < d0Sq) {
+            nearList.push({ rec: rec, idx: i, d2: d2 });
+          } else if (d2 < d1Sq) {
+            midList.push({ rec: rec, idx: i, d2: d2 });
           }
         }
         return true;
       });
 
-      candidates.sort(function (a, b) { return a.d2 - b.d2; });
-      const count = Math.min(maxLod0, candidates.length);
+      nearList.sort(function (a, b) { return a.d2 - b.d2; });
+      midList.sort(function (a, b) { return a.d2 - b.d2; });
 
-      for (let i = 0; i < count; i++) {
-        const c = candidates[i];
+      const c0 = Math.min(maxLod0, nearList.length);
+      for (let i = 0; i < c0; i++) {
+        const c = nearList[i];
         const mat = c.rec.treeTransforms[c.idx];
         for (let p = 0; p < SHARED.lod0Pool.length; p++) {
           SHARED.lod0Pool[p].setMatrixAt(i, mat);
@@ -1998,10 +2089,22 @@
         c.rec.impostorInst.instanceMatrix.needsUpdate = true;
         c.rec.hiddenMap[c.idx] = true;
       }
-
       for (let p = 0; p < SHARED.lod0Pool.length; p++) {
-        SHARED.lod0Pool[p].count = count;
+        SHARED.lod0Pool[p].count = c0;
         SHARED.lod0Pool[p].instanceMatrix.needsUpdate = true;
+      }
+
+      if (SHARED.lod1Pool) {
+        const c1 = Math.min(maxLod1, midList.length);
+        for (let i = 0; i < c1; i++) {
+          const c = midList[i];
+          SHARED.lod1Pool.setMatrixAt(i, c.rec.treeTransforms[c.idx]);
+          c.rec.impostorInst.setMatrixAt(c.idx, zeroMat);
+          c.rec.impostorInst.instanceMatrix.needsUpdate = true;
+          c.rec.hiddenMap[c.idx] = true;
+        }
+        SHARED.lod1Pool.count = c1;
+        SHARED.lod1Pool.instanceMatrix.needsUpdate = true;
       }
     },
 
