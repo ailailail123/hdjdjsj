@@ -1,6 +1,13 @@
 (function () {
   const G = (window.AETHERIA = window.AETHERIA || {});
 
+  // أسماء ملفات البيوت الثلاثة في المجلد الرئيسي بجانب index.html
+  G.CUSTOM_BUILDINGS = {
+    house1: 'house1.glb', // الشارع الغربي
+    house2: 'house2.glb', // الشارع الشرقي
+    house3: 'house3.glb'  // الشارع الجنوبي
+  };
+
   function seededRand(seed) {
     const x = Math.sin(seed * 9301 + 49297) * 233280;
     return x - Math.floor(x);
@@ -1484,6 +1491,180 @@
       this.palaceOutdoorMesh = createGrandRoyalPalace();
       this.palaceOutdoorMesh.position.set(0, 0.25, -155);
       this.outdoorGroup.add(this.palaceOutdoorMesh);
+
+      this.initCapitalStreetLayouts();
+    },
+
+    capitalStreetPlans: null,
+    cityHousesPromise: null,
+
+    initCapitalStreetLayouts: function () {
+      const dummy = new THREE.Object3D();
+      const plans = { house1: [], house2: [], house3: [] };
+      const self = this;
+
+      function addHouseSlot(key, x, z, rotY) {
+        dummy.position.set(x, 0.25, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        plans[key].push(dummy.matrix.clone());
+        self.staticColliders.push({ type: 'box', x: x, z: z, hw: 5.0, hd: 5.0, cos: 1, sin: 0 });
+      }
+
+      // 1) الشارع الغربي (West Avenue: z = 0) -> house1.glb
+      [-36, -60, -84, -108, -132, -156].forEach(function (hx) {
+        addHouseSlot('house1', hx, -16, 0);
+        addHouseSlot('house1', hx, 16, Math.PI);
+      });
+
+      // 2) الشارع الشرقي (East Avenue: z = 0) -> house2.glb
+      [36, 60, 84, 108, 132, 156].forEach(function (hx) {
+        addHouseSlot('house2', hx, -16, 0);
+        addHouseSlot('house2', hx, 16, Math.PI);
+      });
+
+      // 3) الشارع الجنوبي (South Boulevard: x = 0, south of river) -> house3.glb
+      [56, 80, 104, 128, 152, 176].forEach(function (hz) {
+        addHouseSlot('house3', -17, hz, Math.PI * 0.5);
+        addHouseSlot('house3', 17, hz, -Math.PI * 0.5);
+      });
+
+      this.capitalStreetPlans = plans;
+    },
+
+    waitForCityHousesLoad: function () {
+      if (this.cityHousesPromise) return this.cityHousesPromise;
+      const self = this;
+      const keys = ['house1', 'house2', 'house3'];
+
+      function loadOneHouse(key) {
+        const url = (G.CUSTOM_BUILDINGS && G.CUSTOM_BUILDINGS[key]) || (key + '.glb');
+        const transforms = (self.capitalStreetPlans && self.capitalStreetPlans[key]) || [];
+        return new Promise(function (resolve) {
+          if (typeof THREE.GLTFLoader === 'undefined' || transforms.length === 0) {
+            if (G.AssetTracker) G.AssetTracker.finish(url);
+            resolve();
+            return;
+          }
+          let settled = false;
+          const done = function () {
+            if (!settled) {
+              settled = true;
+              if (G.AssetTracker) G.AssetTracker.finish(url);
+              resolve();
+            }
+          };
+          setTimeout(done, 7000);
+
+          const loader = new THREE.GLTFLoader();
+          loader.load(
+            url,
+            function (gltf) {
+              try {
+                const root = gltf.scene;
+                root.updateMatrixWorld(true);
+                const box = new THREE.Box3().setFromObject(root);
+                const size = new THREE.Vector3();
+                const center = new THREE.Vector3();
+                box.getSize(size);
+                box.getCenter(center);
+
+                // Normalize footprint to ~10m wide & grounded at y=0
+                const maxFoot = Math.max(0.5, size.x, size.z);
+                const normScale = 10.0 / maxFoot;
+                const normMat = new THREE.Matrix4().makeScale(normScale, normScale, normScale);
+                const transMat = new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z);
+                normMat.multiply(transMat);
+
+                let totalTris = 0;
+                const parts = [];
+                root.traverse(function (child) {
+                  if (!child.isMesh || !child.geometry) return;
+                  const g = child.geometry.clone();
+                  const m = new THREE.Matrix4().multiplyMatrices(normMat, child.matrixWorld);
+                  g.applyMatrix4(m);
+                  if (!g.attributes.normal) g.computeVertexNormals();
+                  totalTris += g.index ? (g.index.count / 3) : (g.attributes.position.count / 3);
+
+                  const rawMats = Array.isArray(child.material) ? child.material : [child.material];
+                  const srcMat = rawMats[0];
+                  let mat;
+                  if (srcMat) {
+                    mat = srcMat.clone();
+                    mat.metalness = Math.min(0.25, mat.metalness || 0.05);
+                    mat.roughness = Math.max(0.55, mat.roughness !== undefined ? mat.roughness : 0.78);
+                    if (mat.envMapIntensity !== undefined) mat.envMapIntensity = 0.85;
+                    if (!g.attributes.color) mat.vertexColors = false;
+                    ['map', 'normalMap', 'roughnessMap'].forEach(function (tk) {
+                      const tex = mat[tk];
+                      if (!tex || !tex.image) return;
+                      if (tk === 'map') tex.encoding = THREE.sRGBEncoding;
+                      const img = tex.image;
+                      const w = img.width || img.videoWidth || 0;
+                      const h = img.height || img.videoHeight || 0;
+                      if (w > 256 || h > 256) {
+                        try {
+                          const r = Math.min(256 / w, 256 / h);
+                          const c = document.createElement('canvas');
+                          c.width = Math.max(64, Math.round(w * r));
+                          c.height = Math.max(64, Math.round(h * r));
+                          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                          if (img.close) try { img.close(); } catch (e2) {}
+                          tex.image = c;
+                          tex.needsUpdate = true;
+                        } catch (e) {}
+                      }
+                    });
+                    mat.needsUpdate = true;
+                  } else {
+                    mat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 });
+                  }
+                  parts.push({ geo: g, mat: mat });
+                });
+
+                // Dispose original gltf.scene RAM immediately
+                root.traverse(function (c) {
+                  if (c.geometry) c.geometry.dispose();
+                  if (c.material) {
+                    const ms = Array.isArray(c.material) ? c.material : [c.material];
+                    ms.forEach(function (mm) { if (mm && mm.dispose) mm.dispose(); });
+                  }
+                });
+
+                if (parts.length > 0 && self.outdoorGroup) {
+                  parts.forEach(function (part) {
+                    const inst = new THREE.InstancedMesh(part.geo, part.mat, transforms.length);
+                    inst.castShadow = false;
+                    inst.receiveShadow = true;
+                    for (let i = 0; i < transforms.length; i++) {
+                      inst.setMatrixAt(i, transforms[i]);
+                    }
+                    inst.instanceMatrix.needsUpdate = true;
+                    self.outdoorGroup.add(inst);
+                  });
+                }
+              } catch (err) {}
+              done();
+            },
+            function (xhr) {
+              if (G.AssetTracker && xhr) G.AssetTracker.update(url, xhr.loaded || 0, xhr.total || 0);
+            },
+            function () { done(); }
+          );
+        });
+      }
+
+      let chain = Promise.resolve();
+      keys.forEach(function (k) {
+        chain = chain.then(function () {
+          return new Promise(function (res) {
+            requestAnimationFrame(function () { loadOneHouse(k).then(res); });
+          });
+        });
+      });
+      this.cityHousesPromise = chain;
+      return this.cityHousesPromise;
     },
 
     waitForTreeLoad: function () {
@@ -1739,8 +1920,8 @@
               stall.rotation.y = sRot;
               chunkCols.push({ type: 'box', x: px, z: pz, hw: 1.7, hd: 0.85, cos: Math.cos(sRot), sin: Math.sin(sRot) });
               group.add(stall);
-            } else {
-              // Dense multi-story anime houses
+            } else if (reg.id !== 'sakura') {
+              // Dense multi-story anime houses (for outer 5 cities only; Capital uses house1/2/3.glb streets!)
               const w = 3.8 + r1 * 3.0;
               const h = 3.4 + r * 5.2;
               const d = 3.8 + r2 * 2.8;

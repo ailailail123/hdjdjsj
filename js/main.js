@@ -533,7 +533,7 @@
       }
 
       // Register real 3D asset files for accurate byte-level loading meter
-      ['tree.glb', 'hero.vrm', 'companion.vrm', 'sword.glb'].forEach(function (fname) {
+      ['tree.glb', 'hero.vrm', 'companion.vrm', 'sword.glb', 'house1.glb', 'house2.glb', 'house3.glb'].forEach(function (fname) {
         G.AssetTracker.register(fname);
       });
       G.AssetTracker.active = true;
@@ -547,6 +547,8 @@
         return G.CustomCharLoader.waitForAll ? G.CustomCharLoader.waitForAll() : Promise.resolve();
       }).then(function () {
         return G.WorldProps.waitForTreeLoad ? G.WorldProps.waitForTreeLoad() : Promise.resolve();
+      }).then(function () {
+        return G.WorldProps.waitForCityHousesLoad ? G.WorldProps.waitForCityHousesLoad() : Promise.resolve();
       }).then(function () {
         G.AssetTracker.active = false;
         setProgress(97, 'جاري تجهيز المشهد النهائي...');

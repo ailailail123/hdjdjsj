@@ -172,7 +172,7 @@
       const dist = Math.hypot(lx, lz);
       if (dist > 225) return false;
       // 40-meter grid avenues + Main Cross Avenues + Ring Roads
-      if (Math.abs(lx) < 5.0 || Math.abs(lz) < 5.0) return true;
+      if (Math.abs(lx) < 7.0 || Math.abs(lz) < 7.0) return true;
       if (Math.abs(Math.abs(lx) % 56 - 28) < 3.0 && dist < 200) return true;
       if (Math.abs(Math.abs(lz) % 56 - 28) < 3.0 && dist < 200) return true;
       if (Math.abs(dist - 120) < 4.5 || Math.abs(dist - 205) < 4.5) return true;
