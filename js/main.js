@@ -390,6 +390,7 @@
         antialias: G.state.quality !== 'low',
         powerPreference: 'high-performance'
       });
+      G.renderer = renderer;
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
       renderer.shadowMap.enabled = preset.shadows;

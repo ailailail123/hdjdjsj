@@ -521,24 +521,92 @@
       envMapIntensity: 0.25
     });
 
+    // AAA 2-Tier Tree Streaming:
+    // - LOD0: Global Pool of max 6..14 full-detail tree.glb instances within 34m of the player
+    // - LOD1: 4-triangle Crossed Billboard Impostor baked on GPU from tree.glb for all distant trees
+    function buildImpostorGeo() {
+      const p1 = new THREE.PlaneGeometry(5.6, 5.6);
+      p1.translate(0, 2.7, 0);
+      const p2 = new THREE.PlaneGeometry(5.6, 5.6);
+      p2.rotateY(Math.PI * 0.5);
+      p2.translate(0, 2.7, 0);
+      const merged = mergeGeos([p1, p2]);
+      p1.dispose(); p2.dispose();
+      return merged;
+    }
+
+    function bakeTreeImpostor(renderer, parts) {
+      if (!renderer || !parts || parts.length === 0) return null;
+      try {
+        const rt = new THREE.WebGLRenderTarget(512, 512, {
+          minFilter: THREE.LinearMipmapLinearFilter,
+          magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat,
+          generateMipmaps: true
+        });
+        const tmpScene = new THREE.Scene();
+        const amb = new THREE.AmbientLight(0xffffff, 1.35);
+        const dir = new THREE.DirectionalLight(0xfffbeb, 1.15);
+        dir.position.set(4, 8, 6);
+        tmpScene.add(amb, dir);
+
+        const group = new THREE.Group();
+        parts.forEach(function (p) {
+          const m = new THREE.Mesh(p.geo, p.mat);
+          group.add(m);
+        });
+        tmpScene.add(group);
+
+        const cam = new THREE.OrthographicCamera(-2.8, 2.8, 5.5, -0.1, 0.1, 30);
+        cam.position.set(0, 0, 12);
+        cam.lookAt(0, 2.7, 0);
+
+        const prevTarget = renderer.getRenderTarget();
+        const prevClearColor = renderer.getClearColor(new THREE.Color());
+        const prevClearAlpha = renderer.getClearAlpha();
+        const prevTone = renderer.toneMapping;
+
+        renderer.toneMapping = THREE.NoToneMapping;
+        renderer.setRenderTarget(rt);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear(true, true, true);
+        renderer.render(tmpScene, cam);
+
+        renderer.setRenderTarget(prevTarget);
+        renderer.setClearColor(prevClearColor, prevClearAlpha);
+        renderer.toneMapping = prevTone;
+
+        return new THREE.MeshStandardMaterial({
+          map: rt.texture,
+          alphaTest: 0.35,
+          transparent: false,
+          side: THREE.DoubleSide,
+          roughness: 0.85,
+          metalness: 0.02,
+          envMapIntensity: 0.45
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
     function buildTreeInstancesForGroup(parentGroup, treeTransforms, treeColors, assets) {
       const treeGroup = new THREE.Group();
       treeGroup.userData.isTreeBatch = true;
       const tCount = treeTransforms.length;
-      if (tCount === 0) return treeGroup;
+      if (tCount === 0) return { treeGroup: treeGroup, impostorInst: null };
 
-      if (assets.customTreeParts && assets.customTreeParts.length > 0) {
-        assets.customTreeParts.forEach(function (part) {
-          const inst = new THREE.InstancedMesh(part.geo, part.mat, tCount);
-          inst.castShadow = false;
-          inst.receiveShadow = true;
-          inst.userData.sharedAsset = true;
-          for (let i = 0; i < tCount; i++) {
-            inst.setMatrixAt(i, treeTransforms[i]);
-          }
-          inst.instanceMatrix.needsUpdate = true;
-          treeGroup.add(inst);
-        });
+      let impostorInst = null;
+      if (assets.impostorMat && assets.impostorGeo) {
+        impostorInst = new THREE.InstancedMesh(assets.impostorGeo, assets.impostorMat, tCount);
+        impostorInst.castShadow = false;
+        impostorInst.receiveShadow = true;
+        impostorInst.userData.sharedAsset = true;
+        for (let i = 0; i < tCount; i++) {
+          impostorInst.setMatrixAt(i, treeTransforms[i]);
+        }
+        impostorInst.instanceMatrix.needsUpdate = true;
+        treeGroup.add(impostorInst);
       } else {
         const trunkInst = new THREE.InstancedMesh(assets.trunkGeo, assets.trunkMat, tCount);
         const canopyInst = new THREE.InstancedMesh(assets.canopyGeo, assets.canopyMat, tCount);
@@ -560,7 +628,7 @@
       }
 
       parentGroup.add(treeGroup);
-      return treeGroup;
+      return { treeGroup: treeGroup, impostorInst: impostorInst };
     }
 
     SHARED = {
@@ -578,6 +646,10 @@
       grassMat: grassMat,
       wallMat: wallMat,
       customTreeParts: null,
+      impostorGeo: buildImpostorGeo(),
+      impostorMat: null,
+      lod0Pool: null,
+      maxLod0: 12,
       treeChunkRecords: [],
       buildTreeInstancesForGroup: buildTreeInstancesForGroup
     };
@@ -606,7 +678,7 @@
       if (typeof THREE.GLTFLoader === 'undefined') { resolve(); return; }
       let settled = false;
       const done = function () { if (!settled) { settled = true; resolve(); } };
-      setTimeout(done, 6000);
+      setTimeout(done, 8000);
 
       const treeLoader = new THREE.GLTFLoader();
       treeLoader.load(
@@ -628,12 +700,14 @@
             normMat.multiply(transMat);
 
             const parts = [];
+            let totalTris = 0;
             root.traverse(function (child) {
               if (!child.isMesh || !child.geometry) return;
               const g = child.geometry.clone();
               const m = new THREE.Matrix4().multiplyMatrices(normMat, child.matrixWorld);
               g.applyMatrix4(m);
               if (!g.attributes.normal) g.computeVertexNormals();
+              totalTris += g.index ? (g.index.count / 3) : (g.attributes.position.count / 3);
 
               const rawMats = Array.isArray(child.material) ? child.material : [child.material];
               const srcMat = rawMats[0];
@@ -662,33 +736,54 @@
               } else {
                 mat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.8, metalness: 0.04 });
               }
-
-              mat.onBeforeCompile = function (shader) {
-                shader.uniforms.uPlayerPos = G.WorldProps.grassUniformPlayer;
-                shader.vertexShader = 'uniform vec3 uPlayerPos;\n' + shader.vertexShader;
-                shader.vertexShader = shader.vertexShader.replace(
-                  '#include <begin_vertex>',
-                  `#include <begin_vertex>
-                   vec2 tWXZ = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
-                   if (length(tWXZ - uPlayerPos.xz) > 95.0) {
-                     transformed *= 0.0;
-                   }`
-                );
-              };
               mat.needsUpdate = true;
               parts.push({ geo: g, mat: mat });
             });
 
             if (parts.length > 0) {
               SHARED.customTreeParts = parts;
-              SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
-                if (!rec.group || !rec.group.parent) return false;
-                if (rec.treeGroup && rec.treeGroup.parent === rec.group) {
-                  rec.group.remove(rec.treeGroup);
+              // Adaptive LOD0 pool budget based on tree.glb polygon density
+              SHARED.maxLod0 = totalTris > 35000 ? 6 : (totalTris > 15000 ? 10 : 14);
+
+              // Yield 1 animation frame before GPU impostor bake so main thread never freezes
+              requestAnimationFrame(function () {
+                SHARED.impostorMat = bakeTreeImpostor(G.renderer, parts);
+
+                // Create single global LOD0 pool (max 6..14 high-poly trees near player)
+                if (G.WorldProps && G.WorldProps.outdoorGroup) {
+                  const pool = [];
+                  parts.forEach(function (part) {
+                    const inst = new THREE.InstancedMesh(part.geo, part.mat, SHARED.maxLod0);
+                    inst.count = 0;
+                    inst.frustumCulled = false;
+                    inst.castShadow = false;
+                    inst.receiveShadow = true;
+                    G.WorldProps.outdoorGroup.add(inst);
+                    pool.push(inst);
+                  });
+                  SHARED.lod0Pool = pool;
                 }
-                rec.treeGroup = buildTreeInstancesForGroup(rec.group, rec.treeTransforms, rec.treeColors, SHARED);
-                return true;
+
+                // Upgrade existing chunks to 4-triangle Impostor batches
+                SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
+                  if (!rec.group || !rec.group.parent) return false;
+                  if (rec.treeGroup && rec.treeGroup.parent === rec.group) {
+                    rec.group.remove(rec.treeGroup);
+                  }
+                  const res = buildTreeInstancesForGroup(rec.group, rec.treeTransforms, rec.treeColors, SHARED);
+                  rec.treeGroup = res.treeGroup;
+                  rec.impostorInst = res.impostorInst;
+                  rec.hiddenMap = {};
+                  return true;
+                });
+
+                if (G.WorldProps && G.WorldProps.updateTreeLOD && G.PlayerEntity) {
+                  G.WorldProps.updateTreeLOD(G.PlayerEntity.pos, true);
+                }
+                if (G.AssetTracker) G.AssetTracker.finish('tree.glb');
+                done();
               });
+              return;
             }
           } catch (err) {}
           if (G.AssetTracker) G.AssetTracker.finish('tree.glb');
@@ -1368,6 +1463,7 @@
           }
         });
       }
+      if (G.PlayerEntity) this.updateTreeLOD(G.PlayerEntity.pos, true);
     },
 
     getCityGateAction: function (pos) {
@@ -1698,17 +1794,21 @@
         }
       }
 
-      // Build Batched InstancedMesh for Trees (Uses tree.glb when loaded, or high-detail fallback)
+      // Build Batched InstancedMesh for Trees (LOD1 4-tri Impostor + Global LOD0 Pool)
       if (treeTransforms.length > 0) {
-        const treeGroup = assets.buildTreeInstancesForGroup(group, treeTransforms, treeColors, assets);
-        if (!assets.customTreeParts) {
-          assets.treeChunkRecords.push({
-            group: group,
-            treeGroup: treeGroup,
-            treeTransforms: treeTransforms,
-            treeColors: treeColors
-          });
-        }
+        const res = assets.buildTreeInstancesForGroup(group, treeTransforms, treeColors, assets);
+        const treePosXZ = treeTransforms.map(function (mat) {
+          return { x: mat.elements[12], z: mat.elements[14] };
+        });
+        assets.treeChunkRecords.push({
+          group: group,
+          treeGroup: res.treeGroup,
+          impostorInst: res.impostorInst,
+          treeTransforms: treeTransforms,
+          treePosXZ: treePosXZ,
+          treeColors: treeColors,
+          hiddenMap: {}
+        });
       }
 
       // Build Batched InstancedMesh for Houses (Only 3 Draw Calls for 80+ Houses!)
@@ -1846,9 +1946,71 @@
       }
     },
 
+    lastLodPos: new THREE.Vector3(9999, 0, 9999),
+
+    updateTreeLOD: function (playerPos, force) {
+      if (!SHARED || !SHARED.lod0Pool || !playerPos || this.inPalace) return;
+      if (!force && this.lastLodPos.distanceToSquared(playerPos) < 6.25) return;
+      this.lastLodPos.copy(playerPos);
+
+      const maxLod0 = SHARED.maxLod0 || 12;
+      const maxDistSq = 34 * 34;
+      const candidates = [];
+      const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+
+      SHARED.treeChunkRecords = SHARED.treeChunkRecords.filter(function (rec) {
+        if (!rec.group || !rec.group.parent) return false;
+        if (!rec.group.visible || !rec.impostorInst) return true;
+
+        // Restore previously hidden impostors first
+        if (rec.hiddenMap) {
+          const hKeys = Object.keys(rec.hiddenMap);
+          for (let h = 0; h < hKeys.length; h++) {
+            const idx = parseInt(hKeys[h], 10);
+            rec.impostorInst.setMatrixAt(idx, rec.treeTransforms[idx]);
+          }
+          if (hKeys.length > 0) rec.impostorInst.instanceMatrix.needsUpdate = true;
+          rec.hiddenMap = {};
+        }
+
+        const pts = rec.treePosXZ;
+        for (let i = 0; i < pts.length; i++) {
+          const dx = pts[i].x - playerPos.x;
+          const dz = pts[i].z - playerPos.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < maxDistSq) {
+            candidates.push({ rec: rec, idx: i, d2: d2 });
+          }
+        }
+        return true;
+      });
+
+      candidates.sort(function (a, b) { return a.d2 - b.d2; });
+      const count = Math.min(maxLod0, candidates.length);
+
+      for (let i = 0; i < count; i++) {
+        const c = candidates[i];
+        const mat = c.rec.treeTransforms[c.idx];
+        for (let p = 0; p < SHARED.lod0Pool.length; p++) {
+          SHARED.lod0Pool[p].setMatrixAt(i, mat);
+        }
+        c.rec.impostorInst.setMatrixAt(c.idx, zeroMat);
+        c.rec.impostorInst.instanceMatrix.needsUpdate = true;
+        c.rec.hiddenMap[c.idx] = true;
+      }
+
+      for (let p = 0; p < SHARED.lod0Pool.length; p++) {
+        SHARED.lod0Pool[p].count = count;
+        SHARED.lod0Pool[p].instanceMatrix.needsUpdate = true;
+      }
+    },
+
     update: function (timeSec, playerPos) {
       this.grassUniformTime.value = timeSec;
-      if (playerPos) this.grassUniformPlayer.value.copy(playerPos);
+      if (playerPos) {
+        this.grassUniformPlayer.value.copy(playerPos);
+        this.updateTreeLOD(playerPos, false);
+      }
       if (this.palaceOutdoorMesh && this.palaceOutdoorMesh.userData.emblem) { this.palaceOutdoorMesh.userData.emblem.rotation.y = timeSec * 0.9; }
       if (this.fountain && this.fountain.userData.crystal) {
         this.fountain.userData.crystal.rotation.y = timeSec * 1.2;
