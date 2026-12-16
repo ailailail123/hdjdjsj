@@ -510,6 +510,47 @@
     applyRot('rightToes', rToesX, 0, 0);
   }
 
+  function sanitizeModelTextures(root, maxDim) {
+    if (!root) return 0;
+    let tris = 0;
+    const seenTex = {};
+    root.traverse(function (obj) {
+      if (!obj.isMesh) return;
+      if (obj.geometry) {
+        const g = obj.geometry;
+        tris += g.index ? (g.index.count / 3) : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+      }
+      if (!obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach(function (m) {
+        if (!m) return;
+        ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'].forEach(function (k) {
+          const tex = m[k];
+          if (!tex || !tex.image || seenTex[tex.uuid]) return;
+          seenTex[tex.uuid] = true;
+          const img = tex.image;
+          const w = img.width || img.videoWidth || 0;
+          const h = img.height || img.videoHeight || 0;
+          if (w > maxDim || h > maxDim) {
+            try {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              const cw = Math.max(64, Math.round(w * ratio));
+              const ch = Math.max(64, Math.round(h * ratio));
+              const c = document.createElement('canvas');
+              c.width = cw;
+              c.height = ch;
+              c.getContext('2d').drawImage(img, 0, 0, cw, ch);
+              if (img.close) try { img.close(); } catch (e2) {}
+              tex.image = c;
+              tex.needsUpdate = true;
+            } catch (e) {}
+          }
+        });
+      });
+    });
+    return tris;
+  }
+
   function buildFallbackCrimsonSword() {
     const g = new THREE.Group();
     const bladeMat = new THREE.MeshStandardMaterial({
@@ -591,6 +632,7 @@
   G.CustomCharLoader = {
     mixers: [],
     pendingLoads: [],
+    queuedJobs: [],
     swordTemplate: null,
     swordActiveTimer: 0,
     swordDrawTimer: 0,
@@ -618,6 +660,20 @@
           function (gltf) {
             try {
               const root = gltf.scene;
+              const sTris = sanitizeModelTextures(root, 256);
+              if (sTris > 25000) {
+                root.traverse(function (c) {
+                  if (c.geometry) c.geometry.dispose();
+                  if (c.material) {
+                    const ms = Array.isArray(c.material) ? c.material : [c.material];
+                    ms.forEach(function (m) { if (m && m.dispose) m.dispose(); });
+                  }
+                });
+                self.swordTemplate = buildFallbackCrimsonSword();
+                if (G.AssetTracker) G.AssetTracker.finish(cfg.modelUrl || 'sword.glb');
+                done();
+                return;
+              }
               root.updateMatrixWorld(true);
               const box = new THREE.Box3().setFromObject(root);
               const size = new THREE.Vector3();
@@ -663,8 +719,20 @@
     },
 
     waitForAll: function () {
-      this.loadSwordAsset();
-      return Promise.all(this.pendingLoads);
+      const self = this;
+      let chain = Promise.resolve();
+      this.queuedJobs.forEach(function (job) {
+        chain = chain.then(function () {
+          return new Promise(function (res) {
+            requestAnimationFrame(function () { job().then(res); });
+          });
+        });
+      });
+      return chain.then(function () {
+        return new Promise(function (res) {
+          requestAnimationFrame(function () { self.loadSwordAsset().then(res); });
+        });
+      });
     },
 
     buildSlot: function (slotKey, scene) {
@@ -678,10 +746,10 @@
         const placeholder = createEmptySlotPlaceholder(fallbackColor);
         container.add(placeholder.root);
 
-        this.loadSwordAsset();
         const selfLoader = this;
-        const loader = new THREE.GLTFLoader();
-        const loadProm = new Promise(function (resolveLoad) {
+        const startVrmLoad = function () {
+          return new Promise(function (resolveLoad) {
+            const loader = new THREE.GLTFLoader();
           let settled = false;
           const doneLoad = function () { if (!settled) { settled = true; resolveLoad(); } };
           setTimeout(doneLoad, 6000);
@@ -690,6 +758,7 @@
             function (gltf) {
               container.remove(placeholder.root);
             const model = gltf.scene;
+            sanitizeModelTextures(model, 512);
             model.scale.setScalar(scale);
             model.position.y = cfg.yOffset || 0;
             model.traverse(function (child) {
@@ -723,8 +792,9 @@
             doneLoad();
           }
         );
-        });
-        this.pendingLoads.push(loadProm);
+          });
+        };
+        this.queuedJobs.push(startVrmLoad);
 
         if (scene) scene.add(container);
         return rig;

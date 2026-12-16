@@ -544,15 +544,13 @@
         G.AssetTracker.chunkPct = pct;
         G.AssetTracker.refreshUI();
       }).then(function () {
-        return Promise.all([
-          G.WorldProps.waitForTreeLoad ? G.WorldProps.waitForTreeLoad() : Promise.resolve(),
-          G.CustomCharLoader.waitForAll ? G.CustomCharLoader.waitForAll() : Promise.resolve()
-        ]);
+        return G.CustomCharLoader.waitForAll ? G.CustomCharLoader.waitForAll() : Promise.resolve();
+      }).then(function () {
+        return G.WorldProps.waitForTreeLoad ? G.WorldProps.waitForTreeLoad() : Promise.resolve();
       }).then(function () {
         G.AssetTracker.active = false;
-        setProgress(96, 'جاري تجهيز معالج الرسوميات لمنع التقطيع...');
+        setProgress(97, 'جاري تجهيز المشهد النهائي...');
         if (G.WorldProps.applyZoneVisibility) G.WorldProps.applyZoneVisibility();
-        try { renderer.compile(scene, camera); } catch (e) {}
         setProgress(100, 'اكتمل تحميل جميع ملفات العالم! جاهز للمغامرة');
         if (startBtn) startBtn.classList.remove('hidden');
       });
