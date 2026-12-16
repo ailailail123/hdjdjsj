@@ -530,7 +530,7 @@
       for (let i = 0; i < planesCount; i++) {
         const p = new THREE.PlaneGeometry(sizeW, sizeH);
         p.rotateY((i / planesCount) * Math.PI);
-        p.translate(0, sizeH * 0.48, 0);
+        p.translate(0, sizeH * 0.50, 0);
         list.push(p);
       }
       const merged = mergeGeos(list);
@@ -557,8 +557,8 @@
         parts.forEach(function (p) { group.add(new THREE.Mesh(p.geo, p.mat)); });
         tmpScene.add(group);
 
-        const cam = new THREE.OrthographicCamera(-2.8, 2.8, 5.5, -0.1, 0.1, 30);
-        cam.position.set(0, 0, 12);
+        const cam = new THREE.OrthographicCamera(-2.8, 2.8, 2.8, -2.8, 0.1, 30);
+        cam.position.set(0, 2.7, 12);
         cam.lookAt(0, 2.7, 0);
 
         const prevTarget = renderer.getRenderTarget();

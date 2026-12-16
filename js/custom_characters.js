@@ -136,7 +136,17 @@
       leftFoot: ['J_Bip_L_Foot', 'LeftFoot', 'leftFoot', 'mixamorigLeftFoot'],
       rightFoot: ['J_Bip_R_Foot', 'RightFoot', 'rightFoot', 'mixamorigRightFoot'],
       leftToes: ['J_Bip_L_ToeBase', 'LeftToes', 'leftToes', 'mixamorigLeftToeBase'],
-      rightToes: ['J_Bip_R_ToeBase', 'RightToes', 'rightToes', 'mixamorigRightToeBase']
+      rightToes: ['J_Bip_R_ToeBase', 'RightToes', 'rightToes', 'mixamorigRightToeBase'],
+      rightThumbProximal: ['J_Bip_R_Thumb1', 'RightThumbProximal'],
+      rightThumbIntermediate: ['J_Bip_R_Thumb2', 'RightThumbIntermediate'],
+      rightIndexProximal: ['J_Bip_R_Index1', 'RightIndexProximal'],
+      rightIndexIntermediate: ['J_Bip_R_Index2', 'RightIndexIntermediate'],
+      rightMiddleProximal: ['J_Bip_R_Middle1', 'RightMiddleProximal'],
+      rightMiddleIntermediate: ['J_Bip_R_Middle2', 'RightMiddleIntermediate'],
+      rightRingProximal: ['J_Bip_R_Ring1', 'RightRingProximal'],
+      rightRingIntermediate: ['J_Bip_R_Ring2', 'RightRingIntermediate'],
+      rightLittleProximal: ['J_Bip_R_Little1', 'RightLittleProximal'],
+      rightLittleIntermediate: ['J_Bip_R_Little2', 'RightLittleIntermediate']
     };
     Object.keys(fallbackMap).forEach(function (key) {
       if (!bones[key]) {
@@ -216,6 +226,17 @@
 
     container.updateMatrixWorld(true);
     const tmpV = new THREE.Vector3();
+    const tmpV2 = new THREE.Vector3();
+
+    // Auto-detect VRM facing (-Z vs +Z) using toes vs foot and align to +Z forward
+    if (bones.leftToes && bones.leftFoot) {
+      bones.leftToes.getWorldPosition(tmpV);
+      bones.leftFoot.getWorldPosition(tmpV2);
+      if (tmpV.z - tmpV2.z < -0.02) {
+        model.rotation.y += Math.PI;
+        container.updateMatrixWorld(true);
+      }
+    }
 
     if (bones.leftUpperLeg && bones.leftLowerLeg) {
       const z0 = bones.leftLowerLeg.getWorldPosition(tmpV).z;
@@ -402,16 +423,25 @@
       chestX = spF * (0.01 + runMix * 0.03 + s2 * 0.012);
       upperChestX = spF * (s2 * 0.01);
 
-      // Natural arm swing opposite to legs + elbow pump
+      // Natural arm swing opposite to legs + elbow pump (with dedicated Sword-in-Hand Combat Run!)
       const armSwing = 0.28 + runMix * 0.30;
       lArmZ = sL * (1.20 - runMix * 0.06);
-      rArmZ = sR * (1.20 - runMix * 0.06);
       lArmX = armF * -s * armSwing;
-      rArmX = armF * s * armSwing;
       lElbowX = armF * (0.24 + runMix * 0.34 + Math.max(0, -s) * (0.18 + runMix * 0.28));
-      rElbowX = armF * (0.24 + runMix * 0.34 + Math.max(0, s) * (0.18 + runMix * 0.28));
       lShoulderZ = sL * (-0.03 * s);
-      rShoulderZ = sR * (0.03 * s);
+
+      if (state.swordDrawn) {
+        // Hold sword angled cleanly back & outward while running, with subtle stride bounce
+        rArmZ = sR * (0.94 - runMix * 0.08);
+        rArmX = armF * (-0.36 - runMix * 0.14 + s * 0.14);
+        rElbowX = armF * (0.42 + runMix * 0.18 + Math.abs(c) * 0.08);
+        rShoulderZ = sR * 0.04;
+      } else {
+        rArmZ = sR * (1.20 - runMix * 0.06);
+        rArmX = armF * s * armSwing;
+        rElbowX = armF * (0.24 + runMix * 0.34 + Math.max(0, s) * (0.18 + runMix * 0.28));
+        rShoulderZ = sR * (0.03 * s);
+      }
       headX = spF * (-0.01 - runMix * 0.04);
     } else {
       // 4. NATURAL LIVING IDLE (Breathing, Relaxed Arms, Subtle Weight Shift & Look-Around)
@@ -508,6 +538,21 @@
     applyRot('rightFoot', rFootX, 0, 0);
     applyRot('leftToes', lToesX, 0, 0);
     applyRot('rightToes', rToesX, 0, 0);
+
+    // Right-hand finger fist grip around sword hilt when drawn
+    const grip = state.swordDrawn ? 1.0 : 0.0;
+    const fingerCurl = grip * 1.15 * sR;
+    const thumbCurl = grip * 0.65 * sR;
+    applyRot('rightIndexProximal', 0, 0, fingerCurl);
+    applyRot('rightIndexIntermediate', 0, 0, fingerCurl * 0.9);
+    applyRot('rightMiddleProximal', 0, 0, fingerCurl);
+    applyRot('rightMiddleIntermediate', 0, 0, fingerCurl * 0.9);
+    applyRot('rightRingProximal', 0, 0, fingerCurl);
+    applyRot('rightRingIntermediate', 0, 0, fingerCurl * 0.9);
+    applyRot('rightLittleProximal', 0, 0, fingerCurl);
+    applyRot('rightLittleIntermediate', 0, 0, fingerCurl * 0.9);
+    applyRot('rightThumbProximal', 0, thumbCurl, 0);
+    applyRot('rightThumbIntermediate', 0, thumbCurl * 0.8, 0);
   }
 
   function sanitizeModelTextures(root, maxDim) {
@@ -604,7 +649,7 @@
 
     // Back Mount: cleanly behind the back (negative Z) so it never clips into torso
     const backMount = new THREE.Group();
-    backMount.position.set(0.05, 0.12, -0.23);
+    backMount.position.set(0.05, 0.12, -0.22 * (vrmData.spineForwardSign || 1));
     backMount.rotation.set(0.08, 0.0, 2.55);
     const backSword = applyCrimsonGlowToSword(swordTemplate.clone());
     backMount.add(backSword);
@@ -682,7 +727,7 @@
               box.getCenter(center);
 
               const maxDim = Math.max(0.1, size.x, size.y, size.z);
-              const s = (1.28 / maxDim) * (cfg.scale || 1.0);
+              const s = (0.95 / maxDim) * (cfg.scale || 1.0);
               const wrapper = new THREE.Group();
               root.scale.setScalar(s);
               root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
@@ -878,6 +923,7 @@
           moveMag: moveMag,
           isDashing: isDashing,
           walkPhase: pe.walkPhase,
+          swordDrawn: drawn,
           drawTimer: this.swordDrawTimer,
           swingTimer: pe.swingTimer,
           grounded: pe.grounded,
